@@ -36,14 +36,14 @@ export default function Safety() {
         <h2 className="mt-3 text-3xl">Nothing behind your back.</h2>
         <div className="mt-8 grid gap-10 md:grid-cols-3">
           {[
-            ["No network", "Armourless makes no network requests. The update buttons open your browser at the manufacturer's page."],
-            ["No account, no telemetry", "Nothing is collected. Settings are one file on your laptop:"],
+            ["Update checks", "From 0.1.1, Armourless checks GitHub for new releases and asks before downloading an update."],
+            ["No account, no telemetry", "Hardware preferences stay on your laptop."],
             ["Your services stay", "Vendor background services keep running unless you choose to stop one in details. Restore is one click."],
           ].map(([t, d], i) => (
             <div key={t}>
               <h3 className="text-lg">{t}</h3>
               <p className="mt-2 text-[15px] text-muted">{d}</p>
-              {i === 1 && <code className="mt-2 block font-mono text-sm text-fg">%APPDATA%\Armourless\settings.json</code>}
+              {i === 1 && <code className="mt-2 block break-all font-mono text-sm text-fg">%APPDATA%\Armourless\settings.json</code>}
             </div>
           ))}
         </div>

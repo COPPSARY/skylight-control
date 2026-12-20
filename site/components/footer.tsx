@@ -4,7 +4,7 @@ import { repo } from "@/lib/site";
 const cols = [
   { title: "Product", links: [["Features", "/features"], ["Lightweight", "/lightweight"], ["Safety", "/safety"], ["Compatibility", "/compatibility"], ["Download", "/download"]] },
   { title: "Project", links: [["Source code", repo], ["Releases", `${repo}/releases`], ["License", `${repo}/blob/main/LICENSE`]] },
-  { title: "Help", links: [["FAQ", "/faq"], ["Report a problem", `${repo}/issues`]] },
+  { title: "Help", links: [["FAQ", "/faq"], ["Code signing policy", "/code-signing"], ["Privacy policy", "/privacy"], ["Report a problem", `${repo}/issues`]] },
 ];
 
 export function Footer() {

@@ -15,7 +15,12 @@ export function Tabs({ tabs, label }: { tabs: Tab[]; label: string }) {
         onKeyDown={(e) => {
           const i = tabs.findIndex((t) => t.value === active);
           const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-          if (d) setActive(tabs[(i + d + tabs.length) % tabs.length].value);
+          if (d) {
+            e.preventDefault();
+            const next = tabs[(i + d + tabs.length) % tabs.length];
+            setActive(next.value);
+            document.getElementById(`${id}-${next.value}`)?.focus();
+          }
         }}>
         {tabs.map((t) => (
           <button
@@ -26,7 +31,7 @@ export function Tabs({ tabs, label }: { tabs: Tab[]; label: string }) {
             aria-controls={`${id}-panel`}
             tabIndex={t.value === active ? 0 : -1}
             onClick={() => setActive(t.value)}
-            className="relative rounded-md px-4 py-2 text-[15px] font-medium text-muted transition-colors duration-150 hover:text-fg aria-selected:text-fg"
+            className="relative rounded-md px-2 sm:px-4 py-2 text-[15px] font-medium text-muted transition-colors duration-150 hover:text-fg aria-selected:text-fg"
           >
             {t.value === active && (
               <motion.span layoutId={`${id}-pill`} className="absolute inset-0 rounded-md bg-surface-3" transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }} />

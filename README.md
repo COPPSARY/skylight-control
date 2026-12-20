@@ -1,49 +1,39 @@
 # Armourless
 
-A focused ASUS laptop utility built with Rust, React, and Tauri 2. Windows 11 is the initial target.
+Armourless is a lightweight, open-source Windows 11 control panel for ASUS laptops. Switch fan modes, set a battery charge limit, adjust keyboard lighting and manage graphics from the tray or keyboard.
+
+[Download the preview](https://armourless.vercel.app/download) · [Compatibility](https://armourless.vercel.app/compatibility) · [Code signing policy](https://armourless.vercel.app/code-signing) · [Privacy policy](https://armourless.vercel.app/privacy) · [Windows builds](https://github.com/nithkidd/Armourless/actions/workflows/windows.yml)
+
+![Armourless control panel and fan curves](site/public/shots/details.png)
+
+## Install and remove
+
+Download from [GitHub Releases](https://github.com/nithkidd/Armourless/releases). The v0.1.0 preview is unsigned. Check the SHA-256 on the download page before running the installer. Press M4 or click the tray icon to open the panel. Uninstall through Windows Settings → Apps → Installed apps. Hardware settings can persist after removal.
+
+The initial test device is the ROG Zephyrus M16 GU604VI. Controls depend on model and firmware. Save your work before switching graphics modes. Some changes close apps or require a restart.
+
+## Code signing policy
+
+Armourless is seeking SignPath Foundation support. No certificate has been granted. The [code signing policy](https://armourless.vercel.app/code-signing) describes the proposed signing process. [@nithkidd](https://github.com/nithkidd) maintains the project, reviews outside contributions and manually approves signing requests. In-app update signatures are separate from Windows code signing.
+
+## Contributing
+
+Use [GitHub Issues](https://github.com/nithkidd/Armourless/issues) for reproducible bugs. Include your model, Windows version, app version and steps to reproduce. Remove personal data and serial numbers. For changes, open a pull request and describe your tests. Hardware-specific changes should identify the models tested and any limits. All outside contributions require maintainer review.
 
 ## Development
 
-Install Node.js, Rust (MSVC), Microsoft C++ Build Tools, and WebView2. Run `npm install`, then `npm run tauri dev`. Use `npm run dev` for a browser-only interface; hardware values remain unavailable there.
+Install Node.js 22, Rust (MSVC), Microsoft C++ Build Tools and WebView2. Run `npm ci` and `npm run tauri dev`. Use `npm run dev` for a browser preview with simulated data. Build with `npm run tauri build`. Run `npm test` for Rust tests and `npm run test:browser` with Chrome and the site dependencies installed for browser tests.
 
-Checks: `npm run build`, `npm test`, and `cargo test --manifest-path src-tauri/Cargo.toml`.
+The [Next.js website](site/README.md) has its own lockfile. Run `npm --prefix site ci` and `npm run site:dev`.
 
-## Delivery sequence
+## Windows updates
 
-1. Project foundation and reproducible build.
-2. Neutral glass dashboard and compact panel, accessibility, honest availability states.
-3. Native read-only device detection, telemetry, window and tray lifecycle.
-4. Validated hardware adapters, sensitive-action confirmations and core controls.
-5. Automation, model coverage, performance measurements and packaging.
+Starting with 0.1.1, the panel checks GitHub Releases for a newer signed build. The user chooses Update and confirms the app restart. The current-user NSIS update runs silently. Older versions need a one-time installation of an updater-enabled build.
 
-Each completed step is verified, committed, and pushed separately. Initial hardware target: Zephyrus M16 GU604VI. Other models require feature-level validation. No compatibility or performance claim is made before measurement.
+For each release, increment the version in package.json, package-lock.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json. Run `npm run release:windows` on the Windows x64 signing machine. Keep the private signing key at `%USERPROFILE%\.tauri\armourless.key` and its matching .pub file together. Back them up securely outside the repository. Losing the private key prevents updating existing clients.
 
-## Safety and design
+Publish the generated setup executable and latest.json from `src-tauri/target/release/bundle/nsis` together in a stable GitHub release tagged `v<version>` in nithkidd/Armourless. The manifest embeds the signature. Mark the release latest after attaching both files. Keep the website download version, size and SHA-256 synchronized with the published executable.
 
-Sensitive changes require a fresh explanation and confirmation every time. Unsupported controls never simulate successful changes. Firmware remains responsible for cooling by default. Neutral materials and monochrome icons take priority over colored tiles; color communicates status only.
+## License
 
-Licensed under GPL-3.0-only. See LICENSE. Dependencies retain their respective licenses.
-
-## Current implementation
-
-The dashboard and compact panel use dark appearance only. Settings offers full refraction or reduced effects. Short CSS transitions use opacity and transforms; reduced-motion disables animation. Hardware polling pauses while the document is hidden.
-
-Native read-only detection was exercised on the M16 GU604VI: model, AC source, battery percentage, CPU temperature, and both fan speeds returned readings. GPU temperature, firmware preset, and charge-limit readback were unavailable on this machine. Those controls remain disabled. Firmware writes are experimental, require fresh confirmation, and have not been physically tested. Advanced tuning, graphics routing, lighting, automation, broader model support, hidden-webview teardown, and release packaging remain unfinished.
-
-Use `cargo run --manifest-path src-tauri/Cargo.toml -- --diagnostics` for a single read-only snapshot. No settings are changed by diagnostics or tests.
-
-## Product website
-
-`site/` is an independent Vite project with its own package manifest and lockfile. See [website setup and Vercel instructions](site/README.md). Use `npm --prefix site ci`, then `npm run site:dev` from this directory, or run `npm ci` and `npm run dev` inside `site/`. The website runs at http://localhost:1421; the app preview runs at http://localhost:1420.
-
-Browser regression checks: `npm run test:browser` (requires locally installed Google Chrome). Tests launch a separate headless browser and do not use your open browser. App and website Vite caches are isolated to avoid missing optimized dependency modules when both servers run.
-
-## Services, setup, and panel key
-
-The Windows app offers a first-run setup review and a Services page. Setup saves a local snapshot of readable device settings and service status after confirmation. It cannot yet import all existing profiles or replace the vendor control app; removal is blocked until replacement coverage is validated. Protected or encrypted vendor configuration is not decoded or bypassed.
-
-Service Start/Stop is restricted to a described utility allowlist. Every change requires confirmation and a Windows UAC prompt for an on-demand helper. Startup configuration is never changed. Input, optimization, shared integration, certificate, driver and unknown services cannot be stopped here. No live service changes were performed during development tests.
-
-M4/control-key toggling subscribes to ASUS WMI events without polling the keyboard. The M16 control-key event (56), Flow Z13 side key (95 on Z13), and ProArt key (139 on ProArt) are scoped explicitly. Physical key delivery still needs validation on each model. Ctrl+Shift+F12 is the fallback; Ctrl+Alt+F12 is available under Lighting & Keys. The app must stay running in the tray. Existing vendor software may also respond; Armourless does not silently disable it. Launching another instance activates the existing app.
-
-The mini panel is organized around controls with inline sensor readings. Scrolling is contained within the content pane; the title bar stays fixed. The design uses a flat dark background and clear content surfaces, with glass restricted to controls for readability.
+[GPL-3.0-only](LICENSE). Dependencies retain their respective licenses. Armourless is an independent project with no affiliation with ASUS.

@@ -17,6 +17,7 @@ mod services;
 mod settings;
 mod startup;
 mod support;
+mod updates;
 
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem},
@@ -155,8 +156,11 @@ fn main() {
 
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _, _| hotkeys::show(app)))
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(updates::Updates::default())
         .plugin(hotkeys::plugin())
         .invoke_handler(tauri::generate_handler![
+            updates::check_update, updates::install_update,
             get_state, set_mode, set_charge_limit, set_gpu, set_overdrive, set_refresh, set_keyboard,
             list_services, change_service, hotkey_status, restart_pc, quit, set_autostart, osd_last,
             automation::set_auto_hz, automation::set_auto_gpu,
@@ -169,7 +173,7 @@ fn main() {
             hotkeys::start(app.handle().clone());
             automation::start(app.handle().clone());
             let open = MenuItem::with_id(app, "open", "Show Armourless", true, None::<&str>)?;
-            let auto = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, startup::enabled(), None::<&str>)?;
+            let auto = CheckMenuItem::with_id(app, "autostart", "Run on startup", true, startup::enabled(), None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &auto, &quit])?;
             app.manage(StartupItem(auto));
@@ -198,10 +202,8 @@ fn main() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
-            // Launched by Windows at sign-in: stay in the tray until called.
-            if !std::env::args().any(|a| a == "--hidden") {
-                hotkeys::show(app.handle());
-            }
+            // Older installations may still pass --hidden at sign-in.
+            hotkeys::show(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

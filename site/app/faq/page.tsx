@@ -11,8 +11,8 @@ const groups: { title: string; items: [string, React.ReactNode][] }[] = [
     title: "Getting started",
     items: [
       ["Is it free?", "Yes. Armourless is free and open source under GPL-3.0. You can read the code, build it yourself and change it."],
-      ["Windows says “Windows protected your PC”. Is it safe?", <>That warning appears for new apps that aren't code-signed yet. Choose More info → Run anyway. To be sure the file is the real one, compare its fingerprint with the one on the <Link href="/download" className="link">download page</Link>.</>],
-      ["Does it start with Windows?", "Only if you turn on Start with Windows, in details or the tray menu. It then starts hidden in the tray and puts your settings back."],
+      ["Why does Windows warn me?", <>The preview installer is unsigned. Check its SHA-256 against the <Link href="/download" className="link">download page</Link>. If the file differs or its origin is unclear, do not run it.</>],
+      ["Does it start with Windows?", "In 0.1.0 you can enable startup in Details or the tray menu. From 0.1.1, new installations open the panel at sign-in by default. You can turn off Run on startup in either place."],
       ["Which laptops does it support?", <>It was built and tested on an ROG Zephyrus M16 (GU604VI). See <Link href="/compatibility" className="link">compatibility</Link> for what has been checked.</>],
     ],
   },
@@ -28,7 +28,7 @@ const groups: { title: string; items: [string, React.ReactNode][] }[] = [
     title: "Safety",
     items: [
       ["Can it damage my laptop?", "It only uses controls your laptop's firmware already offers. Fan curves can't go below the firmware's minimums, power caps only lower the limit, and risky changes ask first."],
-      ["Does it collect anything?", "No. There is no account, no telemetry and no network traffic."],
+      ["Does it collect anything?", <>There is no account or telemetry. From 0.1.1 the app checks GitHub for updates. See the <Link href="/privacy" className="link">privacy policy</Link>.</>],
       ["Is this a finished release?", <>Not yet. 0.1.0 is a preview. If something doesn't work, <a href={`${repo}/issues`} className="link">report it on GitHub</a> with your model name.</>],
     ],
   },

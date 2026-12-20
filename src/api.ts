@@ -82,7 +82,7 @@ const preview: State = {
   keyboardSupported: true,
   display: { hz: 240, rates: [60, 240] },
   power: { rateMw: 0, charging: false, remainingMwh: 50600, fullMwh: 63300, designMwh: 90000, cycles: null, health: 70 },
-  autostart: false,
+  autostart: true,
   autoHz: false,
   autoGpu: false,
   customFans: false,

@@ -187,7 +187,8 @@ kbd.taken { color: var(--faint); text-decoration: line-through; }
 }
 .osd.in { opacity: 1; transform: none; }
 .osd-icon { display: grid; place-items: center; height: 56px; margin-bottom: 4px; }
-.osd strong { font-size: 17px; font-weight: 600; }
+.osd strong { max-width: 144px; text-align: center; font-size: 17px; font-weight: 600; }
+.osd-changes { display: block; font-size: 14px; line-height: 1.3; text-wrap: balance; }
 .osd small { font-size: 11.5px; color: var(--muted); }
 .osd-bar { width: 104px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); margin-top: 8px; overflow: hidden; }
 .osd-bar span { display: block; height: 100%; border-radius: 2px; transition: width 0.25s; }

@@ -1,3 +1,4 @@
+import { Airflow } from "@/components/airflow";
 import Link from "next/link";
 import { ArrowRight, Download } from "lucide-react";
 import { KeyDemo } from "@/components/key-demo";
@@ -17,11 +18,11 @@ const figures = [
 
 function TabBody({ src, alt, points }: { src: string; alt: string; points: [string, string][] }) {
   return (
-    <div className="grid items-center gap-10 md:grid-cols-[360px_1fr]">
+    <div className="showcase grid items-center gap-10 md:grid-cols-[minmax(260px,340px)_1fr]">
       <Shot src={src} alt={alt} w={680} h={1000} className="w-full max-w-[360px]" />
       <dl className="max-w-md border-t border-line">
         {points.map(([k, v]) => (
-          <div key={k} className="flex justify-between gap-6 border-b border-line py-3.5 text-[15px]">
+          <div key={k} className="flex flex-wrap justify-between gap-2 border-b border-line py-3.5 text-[15px]">
             <dt className="text-muted">{k}</dt>
             <dd className="text-right">{v}</dd>
           </div>
@@ -34,27 +35,27 @@ function TabBody({ src, alt, points }: { src: string; alt: string; points: [stri
 export default function Home() {
   return (
     <main>
-      <section className="container-page pb-16 pt-16 md:pt-24">
-        <div className="grid items-end gap-8 md:grid-cols-[1fr_auto]">
-          <div>
-            <h1 className="text-5xl md:text-7xl">Your laptop.<br />In balance.</h1>
-            <p className="mt-6 max-w-xl text-xl text-muted">A {release.size} control panel for ASUS laptops. Fan modes, GPU, screen, battery and lighting, one key away.</p>
-          </div>
-          <div className="md:pb-2">
-            <div className="flex flex-wrap items-center gap-4">
-              <a href="/download" className="btn-primary h-12 px-6 text-base"><Download size={18} /> Download for Windows</a>
-              <a href={repo} className="btn-secondary h-12 px-5 text-base"><GithubIcon size={17} /> Source</a>
+      <section className="container-page pb-16">
+        <div className="hero">
+          <div className="intro">
+            <p className="eyebrow">Armourless / Windows 11</p>
+            <h1>Your laptop.<br /><span>In balance.</span></h1>
+            <p className="lead">Control fans, graphics, charging and lighting on your ASUS laptop from one <span className="whitespace-nowrap">{release.size}</span> panel.</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <Link href="/download" className="btn-primary h-12 px-5"><Download size={18} /> Download for Windows</Link>
+              <a href={repo} className="btn-secondary h-12 px-4"><GithubIcon size={17} /> Source</a>
             </div>
-            <p className="mt-3 text-[13px] text-dim">v{release.version} preview · Free · GPL-3.0 · Windows 11 x64</p>
+            <p className="mt-4 text-sm text-muted">v{release.version} preview · Free and open source · x64</p>
           </div>
+          <Airflow />
         </div>
-        <div className="mt-14">
+        <div id="demo">
           <KeyDemo />
         </div>
       </section>
 
       <section className="container-page">
-        <div className="grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-4">
+        <div className="figures grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-4">
           {figures.map(([n, label]) => (
             <div key={label} className="bg-bg px-6 py-7">
               <strong className="tnum block text-3xl font-semibold sm:text-4xl tracking-tight">{n}</strong>
@@ -81,7 +82,7 @@ export default function Home() {
 
       <section className="container-page border-t border-line py-24">
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <h2 className="max-w-2xl text-4xl">The details, when you want them.</h2>
+          <h2 className="max-w-2xl text-4xl">Fine-tune your setup.</h2>
           <Link href="/features" className="link">All features <ArrowRight size={16} /></Link>
         </div>
         <div className="mt-10">
@@ -92,10 +93,10 @@ export default function Home() {
             <BentoCell title="Battery health" text="Real capacity against what it shipped with.">
               <img src="/shots/battery.png" alt="Battery level, health and capacity" width={662} height={254} loading="lazy" className="w-full" />
             </BentoCell>
-            <BentoCell title="Plug in, unplug" text="Refresh rate and GPU can follow the charger.">
+            <BentoCell title="Power automation" text="Refresh rate and GPU can follow the charger.">
               <img src="/shots/automation.png" alt="Automation switches for plugging in and unplugging" width={662} height={252} loading="lazy" className="w-full" />
             </BentoCell>
-            <BentoCell className="md:col-span-3" title="Every key tells you what changed" text="A tile in the middle of the screen for a moment. It never takes focus.">
+            <BentoCell className="md:col-span-3" title="Every key tells you what changed" text="A brief indicator shows your new setting without interrupting your work.">
               <div className="grid w-full grid-cols-3 gap-4 px-6 pb-6 sm:grid-cols-6">
                 {["balanced", "turbo", "silent", "mic", "lighting", "brightness"].map((n) => (
                   <img key={n} src={`/shots/osd-${n}.png`} alt="" width={320} height={320} loading="lazy" className="w-full rounded-[22%]" />

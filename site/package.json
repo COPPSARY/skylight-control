@@ -12,6 +12,7 @@
     "start": "npx serve out -l 1421"
   },
   "dependencies": {
+    "animejs": "^4.5.0",
     "lucide-react": "^1.94.0",
     "motion": "^15.0.3",
     "next": "^16.5.3",

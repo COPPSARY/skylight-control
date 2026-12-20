@@ -55,6 +55,25 @@ export function App() {
   };
   const target = <T,>(key: string) => (pending?.key === key ? (pending.target as T) : undefined);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
+  const [update, setUpdate] = useState<string | null>(null);
+  useEffect(() => {
+    if (!native) return;
+    let active = true;
+    const check = () => {
+      if (document.hidden) return;
+      call<string | null>("check_update").then(version => {
+        if (active) setUpdate(version);
+      }).catch(() => {}); // Offline checks should not interrupt hardware controls.
+    };
+    check();
+    const timer = window.setInterval(check, 15 * 60 * 1000);
+    document.addEventListener("visibilitychange", check);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", check);
+    };
+  }, []);
   const [expanded, setExpanded] = useState(false);
   const [lighting, setLighting] = useState(false);
   const noticeTimer = useRef<number>(undefined);
@@ -210,6 +229,23 @@ export function App() {
           </span>
           {!native && <span className="badge">Preview data</span>}
           <span className="spacer" data-tauri-drag-region />
+          {update && <button className="link" disabled={!!pending || !!restartPending}
+            title={restartPending ? "Restart Windows to finish the GPU change first." : `Update to v${update}`}
+            onClick={() => setConfirm({
+              title: `Update to v${update}?`,
+              body: "Armourless will download and verify the update, then restart automatically. Windows will stay open.",
+              action: "Update and restart",
+              run: async () => {
+                setPending({ key: "update", target: update, text: "Downloading and verifying update…" });
+                try {
+                  await call("install_update", { version: update });
+                } catch (error) {
+                  say(String(error), true);
+                } finally {
+                  setPending(null);
+                }
+              },
+            })}>{pending?.key === "update" ? "Updating…" : "Update"}</button>}
           <button className="icon" aria-label={expanded ? "Hide details" : "Show details"} title={expanded ? "Hide details" : "Show details"} onClick={toggleDetails}>
             {expanded ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </button>

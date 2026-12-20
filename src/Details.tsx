@@ -38,7 +38,7 @@ export function Details({ s, onConfirm, say, onHint, refresh, onPending }: { s: 
       <div className="details-scroll">
         <Group title="General">
           <div className="item">
-            <Toggle label="Start with Windows" hint="Starts quietly in the tray when you sign in. Press M4 or click the tray icon to open." on={s.autostart} onHint={onHint}
+            <Toggle label="Run on startup" hint="Opens the Armourless panel when you sign in to Windows." on={s.autostart} onHint={onHint}
               onChange={(on) => call("set_autostart", { on }).then(refresh, (e) => say(String(e), true))} />
           </div>
         </Group>

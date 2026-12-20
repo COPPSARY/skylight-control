@@ -1,4 +1,4 @@
-//! "Start with Windows" via the per-user Run key. Starts hidden in the tray.
+//! "Run on startup" via the per-user Run key. Keep in sync with startup.nsh.
 use windows::core::{w, PCWSTR};
 use windows::Win32::System::Registry::*;
 
@@ -12,7 +12,7 @@ pub fn enabled() -> bool {
 pub fn set(on: bool) -> Result<(), String> {
     let r = if on {
         let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-        let cmd: Vec<u16> = format!("\"{}\" --hidden", exe.display()).encode_utf16().chain(Some(0)).collect();
+        let cmd: Vec<u16> = format!("\"{}\"", exe.display()).encode_utf16().chain(Some(0)).collect();
         unsafe { RegSetKeyValueW(HKEY_CURRENT_USER, RUN, NAME, REG_SZ.0, Some(cmd.as_ptr().cast()), (cmd.len() * 2) as u32) }
     } else {
         unsafe { RegDeleteKeyValueW(HKEY_CURRENT_USER, RUN, NAME) }

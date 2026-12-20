@@ -31,6 +31,61 @@ test("sensitive GPU switches ask first and can be cancelled", async ({ page }) =
   await expect(page.getByRole("button", { name: "Restart" })).toBeVisible();
 });
 
+test("update requires confirmation and can be retried after failure", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.assign(window, {
+      isTauri: true,
+      __TAURI_EVENT_PLUGIN_INTERNALS__: { unregisterListener: () => {} },
+      __TAURI_INTERNALS__: {
+        transformCallback: () => 1,
+        unregisterCallback: () => {},
+        invoke: async (cmd: string, args: { version?: string }) => {
+          if (cmd === "get_state") return { driver: "Test device" };
+          if (cmd === "check_update") return "0.2.0";
+          if (cmd === "install_update") {
+            sessionStorage.setItem("attempt", String(args.version));
+            throw "Update failed. Try again.";
+          }
+        },
+      },
+    });
+  });
+  await page.goto("http://127.0.0.1:1420");
+  const button = page.getByRole("button", { name: "Update", exact: true });
+  await button.click();
+  await expect(page.getByRole("alertdialog")).toContainText("0.2.0");
+  await page.getByRole("button", { name: "Cancel" }).click();
+  expect(await page.evaluate(() => sessionStorage.getItem("attempt"))).toBeNull();
+  await button.click();
+  await page.getByRole("button", { name: "Update and restart" }).click();
+  await expect(page.locator("footer")).toContainText("Update failed");
+  expect(await page.evaluate(() => sessionStorage.getItem("attempt"))).toBe("0.2.0");
+  await expect(button).toBeEnabled();
+});
+
+test("power notifications center the source and changes on separate lines", async ({ page }) => {
+  for (const message of ["Plugged in · Balanced", "On battery · Silent · 60 Hz", "Plugged in · Balanced · 240 Hz · GPU on"]) {
+    await page.goto(`http://127.0.0.1:1420/?power:${encodeURIComponent(message)}:1#osd`);
+    const status = page.getByRole("status");
+    await expect(status.locator("strong")).toHaveCSS("text-align", "center");
+    await expect(status.locator(".osd-changes")).toHaveText(message.split(" · ").slice(1).join(" · "));
+    await expect(status.locator(".osd-changes")).toHaveCSS("display", "block");
+    expect(await status.evaluate(el => el.scrollHeight <= el.clientHeight && el.scrollWidth <= el.clientWidth)).toBe(true);
+  }
+});
+
+test("Run on startup defaults on and can be toggled", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 560 });
+  await page.goto("http://127.0.0.1:1420");
+  await page.getByRole("button", { name: "Show details" }).click();
+  const startup = page.getByRole("switch", { name: "Run on startup" });
+  await expect(startup).toBeChecked();
+  await startup.click();
+  await expect(startup).not.toBeChecked();
+  await startup.click();
+  await expect(startup).toBeChecked();
+});
+
 test("details pane is optional extra information", async ({ page }) => {
   await page.setViewportSize({ width: 700, height: 560 });
   await page.goto("http://127.0.0.1:1420");

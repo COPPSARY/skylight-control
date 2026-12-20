@@ -36,12 +36,16 @@ export function OsdView() {
   }, []);
   if (!o) return null;
   const [Icon, color, title] = look(o);
+  const [label, ...changes] = o.kind === "power" ? o.label.split(" · ") : [o.label];
   return (
     <div className={`osd${shown ? " in" : ""}`} role="status">
       <span className="osd-icon" style={{ color }}>
         <Icon size={44} strokeWidth={1.8} />
       </span>
-      <strong>{o.label}</strong>
+      <strong>
+        {label}
+        {changes.length > 0 && <span className="osd-changes">{changes.join(" · ")}</span>}
+      </strong>
       <small>{title}</small>
       {(o.kind === "brightness" || o.kind === "keyboard") && (
         <span className="osd-bar"><span style={{ width: `${o.kind === "brightness" ? o.value : (o.value / 3) * 100}%`, background: color }} /></span>

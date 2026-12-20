@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { Metadata } from "next";
 import { Download as DownloadIcon } from "lucide-react";
 import { PageHead } from "@/components/page-head";
@@ -9,18 +10,20 @@ import { downloadUrl, release, repo } from "@/lib/site";
 export const metadata: Metadata = { title: "Download" };
 
 const steps: [string, React.ReactNode][] = [
-  ["Download and run the installer", "It installs for your Windows account only, so it doesn't need administrator rights."],
-  ["If Windows warns you", <>New apps that aren't code-signed yet show <b className="font-semibold text-fg">Windows protected your PC</b>. Choose <b className="font-semibold text-fg">More info → Run anyway</b>.</>],
+  ["Verify the installer", "This preview is unsigned. Compare the SHA-256 hash before opening the file. If the hashes differ or you are unsure of the source, stop. Replace the file with a fresh copy from the official release."],
+  ["Install for your account", "Open the verified installer and follow the prompts. Armourless installs for your Windows account."],
   ["Press M4", "The panel opens at the edge of the screen. Press M4 again, or click away, to hide it."],
 ];
 
 export default function Download() {
   return (
     <main>
-      <PageHead title="Download Armourless" />
+      <PageHead title="Download Armourless" lead="Manage fan modes, graphics, charging and lighting on supported ASUS laptops running Windows 11.">
+        <p className="mt-5 max-w-2xl text-muted">The preview is unsigned. Armourless is seeking Windows code signing through the SignPath Foundation. See our <Link className="link" href="/code-signing">Code signing policy</Link> and <Link className="link" href="/privacy">Privacy policy</Link>.</p>
+      </PageHead>
 
       <section className="container-page py-16">
-        <div className="grid items-center gap-8 rounded-xl border border-line-strong bg-surface p-8 md:grid-cols-[1fr_auto]">
+        <div className="grid items-center gap-8 rounded-xl border border-line-strong bg-surface p-5 sm:p-8 md:grid-cols-[1fr_auto]">
           <div>
             <h2 className="text-2xl">Armourless {release.version} <span className="ml-2 align-middle text-sm font-medium text-warn">Preview</span></h2>
             <dl className="mt-5 grid grid-cols-2 gap-x-10 gap-y-3 sm:grid-cols-4">
