@@ -57,7 +57,7 @@ export default function Home() {
         <div className="grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-4">
           {figures.map(([n, label]) => (
             <div key={label} className="bg-bg px-6 py-7">
-              <strong className="tnum block text-4xl font-semibold tracking-tight">{n}</strong>
+              <strong className="tnum block text-3xl font-semibold sm:text-4xl tracking-tight">{n}</strong>
               <span className="text-[15px] text-muted">{label}</span>
             </div>
           ))}

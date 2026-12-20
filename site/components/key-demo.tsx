@@ -78,7 +78,7 @@ export function KeyDemo() {
               key="panel"
               src={PANEL[MODES[mode]]}
               alt="Armourless panel"
-              className="absolute bottom-[10%] right-[2%] w-[29%] rounded-lg border border-[#3a3d48] md:w-[25%]"
+              className="absolute bottom-[10%] right-[2%] w-[34%] rounded-lg border border-[#3a3d48] md:w-[25%]"
               initial={still ? false : { opacity: 0, x: 12 }}
               animate={{ opacity: 1, x: 0, transition: { duration: 0.25, ease } }}
               exit={{ opacity: 0, x: 12, transition: { duration: 0.18 } }}
