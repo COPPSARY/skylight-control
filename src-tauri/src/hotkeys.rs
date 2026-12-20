@@ -81,6 +81,8 @@ fn set_listener(state: &str, detail: String) {
 
 static LAST_TOGGLE: Mutex<Option<Instant>> = Mutex::new(None);
 static PLACED: AtomicBool = AtomicBool::new(false);
+/// Whether the vendor service was seen toggling the mic on M3 (assumed until proven otherwise).
+static VENDOR_MIC: AtomicBool = AtomicBool::new(true);
 
 pub fn toggle(app: &AppHandle) {
     if let Ok(mut last) = LAST_TOGGLE.lock() {
@@ -186,16 +188,25 @@ pub fn perform(app: &AppHandle, action: Action) {
             }
         }
         Action::MicMute => {
-            // The vendor service may toggle the mic too. If it already did, only report it;
-            // otherwise toggle it ourselves. Either way one press = one change.
             let Some(before) = crate::mic::muted() else { return failed(&app, "No microphone found.".into()) };
-            std::thread::sleep(Duration::from_millis(400));
-            let now = match crate::mic::muted() {
-                Some(after) if after != before => Ok(after),
-                _ => crate::mic::set_muted(!before).map(|_| !before),
-            };
-            match now {
-                Ok(m) => feedback(&app, Osd { kind: "mic".into(), label: if m { "Muted" } else { "On" }.into(), value: m as u32 }),
+            // If the vendor service handles M3 too, let it act and follow its result
+            // instead of toggling a second time. Learn whether it does, so the wait is
+            // only paid while it actually reacts.
+            let mut after = None;
+            if VENDOR_MIC.load(Ordering::Relaxed) && vendor_service_running("ASUSOptimization") {
+                for _ in 0..12 {
+                    std::thread::sleep(Duration::from_millis(100));
+                    if let Some(m) = crate::mic::muted().filter(|m| *m != before) {
+                        after = Some(m);
+                        break;
+                    }
+                }
+                VENDOR_MIC.store(after.is_some(), Ordering::Relaxed);
+            }
+            let target = after.unwrap_or(!before);
+            // Bring every microphone in line, whoever made the change.
+            match crate::mic::set_muted(target) {
+                Ok(()) => feedback(&app, Osd { kind: "mic".into(), label: if target { "Muted" } else { "On" }.into(), value: target as u32 }),
                 Err(e) => failed(&app, e),
             }
         }
