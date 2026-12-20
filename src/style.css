@@ -655,3 +655,43 @@ dialog p {
     outline: 2px solid Highlight;
   }
 }
+
+.system-tools {
+  display: grid;
+  gap: 16px;
+}
+.system-tools ul {
+  font-size: 12px;
+  color: var(--secondary);
+  line-height: 2;
+}
+.tool-action {
+  min-height: 38px;
+  padding: 8px 16px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--surface);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.service-row {
+  display: flex;
+  gap: 20px;
+  align-items: center;
+  justify-content: space-between;
+}
+.service-row > div {
+  flex: 1;
+  min-width: 0;
+}
+.service-row code {
+  font-size: 10px;
+  color: var(--secondary);
+  overflow-wrap: anywhere;
+}
+.system-tools .notice {
+  margin: 16px 0;
+}
+.system-tools h2 {
+  margin-bottom: 4px;
+}

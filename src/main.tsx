@@ -33,7 +33,11 @@ import {
 import logo from "../amourless.svg";
 import "./style.css";
 import "./liquid.css";
+import "./workspace.css";
 import { GlassFilters } from "./GlassFilters";
+import { SystemTools } from "./SystemTools";
+import { HotkeySettings } from "./HotkeySettings";
+import { listen } from "@tauri-apps/api/event";
 
 type Snapshot = {
   model: string;
@@ -68,6 +72,8 @@ const pages = [
   { name: "Battery", icon: Battery },
   { name: "Lighting & Keys", icon: Keyboard },
   { name: "Settings", icon: Settings },
+  { name: "Services", icon: ShieldCheck },
+  { name: "Switch to Armourless", icon: ArrowUpRight },
 ];
 function preference() {
   try {
@@ -114,6 +120,28 @@ function App() {
     reason: string;
   } | null>(null);
   const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    if (!isTauri()) return;
+    let disposed = false;
+    let unlisten: (() => void) | undefined;
+    void listen("panel-open", () => setCompact(true)).then((stop) => {
+      if (disposed) stop();
+      else unlisten = stop;
+    });
+    return () => {
+      disposed = true;
+      unlisten?.();
+    };
+  }, []);
+  useEffect(() => {
+    if (!isTauri()) return;
+    try {
+      if (!localStorage.getItem("setup-reviewed")) {
+        setPage("Switch to Armourless");
+        localStorage.setItem("setup-reviewed", "1");
+      }
+    } catch {}
+  }, []);
   async function refresh() {
     if (isTauri())
       try {
@@ -196,7 +224,13 @@ function App() {
         <div className="section-label">
           <Gauge size={16} />
           <h2>Performance</h2>
-          <span className="tag">Firmware presets</span>
+          {compact ? (
+            <span className="sensor-inline">
+              CPU {data.cpuTemp ?? "\u2014"}?C / {data.cpuFan ?? "\u2014"} RPM
+            </span>
+          ) : (
+            <span className="tag">Firmware presets</span>
+          )}
         </div>
         <div className="segmented">
           {["Quiet", "Balanced", "Turbo"].map((name, i) => {
@@ -236,8 +270,8 @@ function App() {
         </div>
         <p className="hint">
           {data.mode === null
-            ? data.reason
-            : "Cooling managed by your firmware."}
+            ? "Unavailable on this connection."
+            : "Firmware cooling"}
         </p>
       </section>
     );
@@ -247,19 +281,16 @@ function App() {
       <section className="card">
         <div className="section-label">
           <Battery size={16} />
-          <h2>Battery care</h2>
-          <span className="tag">
-            {data.battery === null ? "Unavailable" : `${data.battery}%`}
+          <h2>Battery</h2>
+          <span className={compact ? "sensor-inline" : "tag"}>
+            {data.battery === null
+              ? "Unavailable"
+              : `${data.battery}% / ${data.ac ? "AC" : "Battery"}`}
           </span>
         </div>
         <div className="setting-row">
           <div>
             <strong>Charge limit</strong>
-            <p>
-              Less time at full charge.
-              <br />
-              More battery longevity.
-            </p>
           </div>
           <span className="big-number">
             {data.chargeLimit ?? "—"}
@@ -377,48 +408,72 @@ function App() {
                   className={page === name ? "selected" : ""}
                   aria-current={page === name ? "page" : undefined}
                   onClick={() => setPage(name)}
+                  title={name}
                 >
                   <Icon size={18} />
                   {name}
                 </button>
               ))}
             </nav>
-            <div className="sidebar-bottom">
-              <ShieldCheck size={17} />
-              <span>
-                On your device.
-                <br />
-                Under your control.
-              </span>
-            </div>
           </aside>
         )}
         <main key={compact ? "compact" : page}>
-          <div className="page-heading">
-            <div>
-              <span className="eyebrow">
-                {compact ? "QUICK CONTROLS" : "YOUR LAPTOP, IN BALANCE"}
-              </span>
-              <h1>
-                {compact
-                  ? "At a glance"
-                  : page === "Overview"
-                    ? "A quieter kind of control."
-                    : page}
-              </h1>
-              <p>
-                {compact
-                  ? data.model.split("_")[0]
-                  : "The essentials, thoughtfully within reach."}
-              </p>
-            </div>
-            {!compact && (
+          {!compact && (
+            <div className="page-heading">
+              <div>
+                <h1>{page}</h1>
+                <p className="device-name" title={data.model}>
+                  {data.model}
+                </p>
+              </div>
               <span className="connection">
-                {isTauri() ? "Desktop connected" : "Browser preview"}
+                {isTauri() ? "Live device" : "Preview"}
               </span>
-            )}
-          </div>
-          {!isTauri() && (
+            </div>
+          )}
+          {compact && (
+            <>
+              <div className="quick-heading">
+                <h1>Quick controls</h1>
+                <span title={data.model}>
+                  {data.model === empty.model
+                    ? "No device"
+                    : data.model.replace("ROG ", "").split("_")[0]}
+                </span>
+              </div>
+              <div className="quick-controls">
+                {modes()}
+                <section className="quick-graphics">
+                  <div className="section-label">
+                    <Monitor size={16} />
+                    <h2>Graphics</h2>
+                    <span className="sensor-inline">
+                      GPU {data.gpuTemp ?? "\u2014"}?C /{" "}
+                      {data.gpuFan ?? "\u2014"} RPM
+                    </span>
+                  </div>
+                  <div className="availability-row">
+                    <span>Routing control unavailable</span>
+                    <button
+                      onClick={() => {
+                        setPage("Graphics & Display");
+                        void switchView();
+                      }}
+                    >
+                      Details <ChevronRight size={14} />
+                    </button>
+                  </div>
+                </section>
+                {battery()}
+              </div>
+              <div className="quick-status" title={data.reason}>
+                {data.mode === null || data.chargeLimit === null
+                  ? "Limited controls - see dashboard"
+                  : "Firmware connected"}
+              </div>
+            </>
+          )}
+          {!isTauri() && !compact && (
             <div className="notice">
               <ShieldCheck size={17} />
               <span>
@@ -426,7 +481,7 @@ function App() {
               </span>
             </div>
           )}
-          {(compact || page === "Overview") && (
+          {!compact && page === "Overview" && (
             <>
               <div className="metrics">
                 {[
@@ -500,8 +555,8 @@ function App() {
                     >
                       <Monitor size={25} strokeWidth={1.3} />
                       <div>
-                        <h2>A clearer view</h2>
-                        <p>Display and graphics compatibility</p>
+                        <h2>Device compatibility</h2>
+                        <p>Graphics and display support</p>
                       </div>
                       <ChevronRight size={18} />
                     </button>
@@ -556,6 +611,9 @@ function App() {
               "Keyboard effects and hotkey support depend on the exact keyboard and firmware. No changes are made until that hardware is supported.",
               Keyboard,
             )}
+          {!compact && page === "Services" && <SystemTools />}
+          {!compact && page === "Switch to Armourless" && <SystemTools setup />}
+          {!compact && page === "Lighting & Keys" && <HotkeySettings />}
           {!compact && page === "Settings" && (
             <div className="control-grid">
               <section className="card">
@@ -598,10 +656,6 @@ function App() {
               Open full dashboard <ArrowUpRight size={15} />
             </button>
           )}
-          <footer>
-            <span>Armourless · Early access</span>
-            <span>Built to stay out of the way.</span>
-          </footer>
         </main>
       </div>
       {message && (

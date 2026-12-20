@@ -37,3 +37,13 @@ Use `cargo run --manifest-path src-tauri/Cargo.toml -- --diagnostics` for a sing
 `site/` is an independent Vite project with its own package manifest and lockfile. See [website setup and Vercel instructions](site/README.md). Use `npm --prefix site ci`, then `npm run site:dev` from this directory, or run `npm ci` and `npm run dev` inside `site/`. The website runs at http://localhost:1421; the app preview runs at http://localhost:1420.
 
 Browser regression checks: `npm run test:browser` (requires locally installed Google Chrome). Tests launch a separate headless browser and do not use your open browser. App and website Vite caches are isolated to avoid missing optimized dependency modules when both servers run.
+
+## Services, setup, and panel key
+
+The Windows app offers a first-run setup review and a Services page. Setup saves a local snapshot of readable device settings and service status after confirmation. It cannot yet import all existing profiles or replace the vendor control app; removal is blocked until replacement coverage is validated. Protected or encrypted vendor configuration is not decoded or bypassed.
+
+Service Start/Stop is restricted to a described utility allowlist. Every change requires confirmation and a Windows UAC prompt for an on-demand helper. Startup configuration is never changed. Input, optimization, shared integration, certificate, driver and unknown services cannot be stopped here. No live service changes were performed during development tests.
+
+M4/control-key toggling subscribes to ASUS WMI events without polling the keyboard. The M16 control-key event (56), Flow Z13 side key (95 on Z13), and ProArt key (139 on ProArt) are scoped explicitly. Physical key delivery still needs validation on each model. Ctrl+Shift+F12 is the fallback; Ctrl+Alt+F12 is available under Lighting & Keys. The app must stay running in the tray. Existing vendor software may also respond; Armourless does not silently disable it. Launching another instance activates the existing app.
+
+The mini panel is organized around controls with inline sensor readings. Scrolling is contained within the content pane; the title bar stays fixed. The design uses a flat dark background and clear content surfaces, with glass restricted to controls for readability.
