@@ -25,7 +25,9 @@ export type State = {
   autoHz: boolean;
   autoGpu: boolean;
   customFans: boolean;
+  lighting: Lighting | null;
 };
+export type Lighting = { effect: number; color: number[]; speed: number };
 export type Power = {
   rateMw: number | null;
   charging: boolean;
@@ -76,6 +78,7 @@ const preview: State = {
   autoHz: false,
   autoGpu: false,
   customFans: false,
+  lighting: { effect: 0, color: [255, 255, 255], speed: 1 },
 };
 
 // Factory curves read from a GU604VI, resampled to 30-100 °C.
@@ -109,6 +112,7 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
       delete customCurves[args!.mode as number];
       if (args!.mode === preview.mode) preview.customFans = false;
       break;
+    case "set_lighting": preview.lighting = args!.lighting as Lighting; break;
     case "set_auto_hz": preview.autoHz = args!.on as boolean; break;
     case "set_auto_gpu":
       preview.autoGpu = args!.on as boolean;

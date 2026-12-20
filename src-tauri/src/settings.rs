@@ -17,6 +17,7 @@ pub struct Settings {
     pub auto_gpu: bool,
     /// Custom fan curves keyed by mode ("0" Balanced, "1" Turbo, "2" Silent).
     pub fan_curves: crate::fans::Saved,
+    pub lighting: Option<crate::keyboard::Lighting>,
 }
 
 fn path() -> Option<PathBuf> {

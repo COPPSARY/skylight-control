@@ -88,6 +88,19 @@ test("fan curve: guardrail holds, apply asks first, panel shows tag", async ({ p
   await expect(page.locator(".auto-tag", { hasText: "Custom fans" })).toHaveCount(0);
 });
 
+test("keyboard lighting sheet applies effects live", async ({ page }) => {
+  await page.goto("http://127.0.0.1:1420");
+  await page.getByRole("button", { name: /Keyboard lighting: Static · White/ }).click();
+  const sheet = page.getByRole("dialog", { name: "Keyboard lighting" });
+  await sheet.getByRole("radio", { name: "Blue" }).click();
+  await expect(sheet.getByRole("radio", { name: "Blue" })).toHaveAttribute("aria-checked", "true");
+  await sheet.getByRole("radio", { name: "Rainbow" }).click();
+  await expect(sheet.getByRole("radiogroup", { name: "Lighting colour" })).toHaveCount(0);
+  await expect(sheet.getByRole("radiogroup", { name: "Lighting speed" })).toBeVisible();
+  await sheet.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByRole("button", { name: "Keyboard lighting: Rainbow" })).toBeVisible();
+});
+
 test.describe("website", () => {
   test.use({ viewport: { width: 1120, height: 760 } });
   test("independent website loads and answers release questions", async ({

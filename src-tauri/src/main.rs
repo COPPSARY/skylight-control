@@ -64,6 +64,10 @@ async fn set_keyboard(level: u32) -> Result<(), String> {
     blocking(move || keyboard::set_brightness(level)).await
 }
 #[tauri::command]
+async fn set_lighting(lighting: keyboard::Lighting) -> Result<(), String> {
+    blocking(move || keyboard::set_lighting(lighting)).await
+}
+#[tauri::command]
 async fn list_services() -> Result<Vec<services::Service>, String> {
     blocking(services::list).await
 }
@@ -128,7 +132,7 @@ fn main() {
             get_state, set_mode, set_charge_limit, set_gpu, set_overdrive, set_refresh, set_keyboard,
             list_services, change_service, hotkey_status, restart_pc, quit, set_autostart, osd_last,
             automation::set_auto_hz, automation::set_auto_gpu,
-            fan_curves, set_fan_curve, reset_fan_curve
+            fan_curves, set_fan_curve, reset_fan_curve, set_lighting
         ])
         .setup(|app| {
             std::thread::spawn(device::reapply_saved);

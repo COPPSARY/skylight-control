@@ -5,6 +5,7 @@ import { PanelLeftOpen, PanelLeftClose, X, Plug, Gauge, Cpu, Monitor, BatteryCha
 import { call, native, type Gpu, type State } from "./api";
 import { Segmented, Toggle, type Option } from "./Segmented";
 import { Details } from "./Details";
+import { LightingSheet, LightingSwatch } from "./Lighting";
 import { Logo } from "./Logo";
 
 const PANEL_W = 340;
@@ -53,6 +54,7 @@ export function App() {
   const target = <T,>(key: string) => (pending?.key === key ? (pending.target as T) : undefined);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [expanded, setExpanded] = useState(false);
+  const [lighting, setLighting] = useState(false);
   const noticeTimer = useRef<number>(undefined);
   const chooseGpuRef = useRef<(g: GpuChoice) => void>(() => {});
 
@@ -277,7 +279,8 @@ export function App() {
             )}
 
             {s.keyboardSupported && (
-              <Row label="Keyboard" icon={Keyboard} color={s.keyboard ? C.yellow : C.gray}>
+              <Row label="Keyboard" icon={Keyboard} color={s.keyboard ? C.yellow : C.gray}
+                extra={<LightingSwatch l={s.lighting} onClick={() => setLighting(true)} onHint={setHint} />}>
                 <Segmented label="Keyboard backlight" options={lights} value={s.keyboard} pending={target<number>("keyboard")} onHint={setHint}
                   onChange={(v) => apply("keyboard", v, "set_keyboard", { level: v })} />
               </Row>
@@ -299,6 +302,7 @@ export function App() {
         </footer>
 
         {confirm && <Sheet c={confirm} close={() => setConfirm(null)} />}
+        {lighting && s && <LightingSheet value={s.lighting} close={() => setLighting(false)} say={say} refresh={refresh} onHint={setHint} />}
       </section>
     </div>
   );

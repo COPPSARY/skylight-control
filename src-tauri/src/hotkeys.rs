@@ -17,6 +17,7 @@ pub enum Action {
     Gpu(&'static str),
     KeyboardUp,
     KeyboardDown,
+    NextLighting,
 }
 
 /// Keyboard shortcuts. Shown in the details pane in this order.
@@ -40,6 +41,7 @@ fn key_action(model: &str, id: u32) -> Option<Action> {
         95 if m.contains("z13") => Some(Action::TogglePanel),          // Flow Z13 control key
         139 if m.contains("proart") => Some(Action::TogglePanel),      // ProArt dial key
         174 => Some(Action::NextMode),                                 // Fn+F5
+        179 => Some(Action::NextLighting),                             // Fn+F4
         196 => Some(Action::KeyboardUp),                               // Fn+F3
         197 => Some(Action::KeyboardDown),                             // Fn+F2
         _ => None,
@@ -181,6 +183,10 @@ pub fn perform(app: &AppHandle, action: Action) {
                 Err(e) => failed(&app, e),
             }
         }
+        Action::NextLighting => match crate::keyboard::next_effect() {
+            Ok(l) => feedback(&app, Osd { kind: "lighting".into(), label: ["Static", "Breathe", "Color cycle", "Rainbow"][l.effect as usize].into(), value: l.effect as u32 }),
+            Err(e) => failed(&app, e),
+        },
         _ => {}
     });
 }
@@ -205,7 +211,16 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
 /// True when the vendor service that normally handles Fn+F2/F3 is running,
 /// in which case Armourless leaves those keys alone so a press never counts twice.
 fn vendor_handles_backlight() -> bool {
-    crate::services::list().map(|l| l.iter().any(|s| s.id.eq_ignore_ascii_case("ASUSOptimization") && s.state == "Running")).unwrap_or(true)
+    vendor_service_running("ASUSOptimization")
+}
+fn vendor_service_running(name: &str) -> bool {
+    let Ok(c) = wmi::WMIConnection::new() else { return true };
+    #[derive(Deserialize)]
+    #[serde(rename_all = "PascalCase")]
+    struct Svc {
+        state: String,
+    }
+    c.raw_query::<Svc>(format!("SELECT State FROM Win32_Service WHERE Name='{name}'")).map(|v| v.iter().any(|s| s.state == "Running")).unwrap_or(false)
 }
 
 pub fn start(app: AppHandle) {
@@ -231,6 +246,9 @@ pub fn start(app: AppHandle) {
                 let id = event.map_err(|e| e.to_string())?.id;
                 let Some(action) = key_action(&model, id) else { continue };
                 if matches!(action, Action::KeyboardUp | Action::KeyboardDown) && vendor_handles_backlight() {
+                    continue;
+                }
+                if action == Action::NextLighting && vendor_service_running("LightingService") {
                     continue;
                 }
                 set_listener("working", format!("Last key event {id}"));

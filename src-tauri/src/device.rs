@@ -36,6 +36,7 @@ pub struct State {
     pub auto_gpu: bool,
     /// The active mode uses a custom fan curve.
     pub custom_fans: bool,
+    pub lighting: Option<crate::keyboard::Lighting>,
 }
 
 pub fn model() -> String {
@@ -94,6 +95,7 @@ pub fn state() -> State {
     s.custom_fans = saved.mode.is_some_and(|m| saved.fan_curves.contains_key(&m.to_string()));
     s.keyboard_supported = crate::keyboard::available();
     s.keyboard = saved.keyboard.filter(|_| s.keyboard_supported);
+    s.lighting = saved.lighting.filter(|_| s.keyboard_supported);
     let acpi = match Acpi::open() {
         Ok(a) => a,
         Err(e) => {
@@ -264,6 +266,9 @@ pub fn reapply_saved() {
     drop(_g);
     if saved.auto_hz {
         let _ = crate::automation::apply_auto_hz();
+    }
+    if let Some(l) = saved.lighting {
+        let _ = crate::keyboard::set_lighting(l);
     }
     if let Some(k) = saved.keyboard {
         let _ = crate::keyboard::set_brightness(k);
