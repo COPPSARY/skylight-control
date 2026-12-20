@@ -51,6 +51,7 @@ export type Service = {
   startMode: string;
   consequence: string;
   manageable: boolean;
+  replaces: string | null;
 };
 export type HotkeyStatus = {
   listener: "starting" | "listening" | "working" | "unavailable";
@@ -95,6 +96,10 @@ const preview: State = {
   modelCode: "GU604VI",
 };
 const powerCaps: Record<number, number> = {};
+const mockServices: Service[] = [
+  { id: "ASUSOptimization", title: "Hotkeys and optimization", state: "Running", startMode: "Auto", consequence: "Handles the laptop's special keys alongside Armourless.", manageable: false, replaces: "M3, M4, Fn+F4, Fn+F5, the keyboard backlight keys and the screen brightness keys" },
+  { id: "ASUSSystemAnalysis", title: "System analysis", state: "Running", startMode: "Auto", consequence: "Stops vendor usage reporting until restarted.", manageable: true, replaces: null },
+];
 
 // Factory curves read from a GU604VI, resampled to 30-100 °C.
 const factory: Record<number, number[]> = { 0: [10, 13, 15, 18, 31, 54, 54, 54], 1: [18, 20, 23, 25, 46, 92, 92, 92], 2: [0, 0, 0, 0, 15, 31, 31, 31] };
@@ -151,10 +156,15 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
       return restart as T;
     }
     case "list_services":
-      return [
-        { id: "ASUSSystemAnalysis", title: "System analysis", state: "Running", startMode: "Auto", consequence: "Stops vendor usage reporting until restarted.", manageable: true },
-        { id: "ASUSOptimization", title: "Hotkeys and optimization", state: "Running", startMode: "Auto", consequence: "Protected: needed for Fn hotkeys.", manageable: false },
-      ] as T;
+      return structuredClone(mockServices) as T;
+    case "change_service": {
+      const svc = mockServices.find((x) => x.id === args!.id)!;
+      const a = args!.action as string;
+      svc.state = a === "stop" || a === "replace" ? "Stopped" : "Running";
+      if (a === "replace") svc.startMode = "Manual";
+      if (a === "restore") svc.startMode = "Auto";
+      return undefined as T;
+    }
     case "hotkey_status":
       return {
         listener: "listening",

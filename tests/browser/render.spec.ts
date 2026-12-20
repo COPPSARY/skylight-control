@@ -112,9 +112,25 @@ test("power cap asks first and tags the mode; extras live in details", async ({ 
   await expect(page.locator(".auto-tag", { hasText: "35 W cap" })).toBeVisible();
   await cap.getByRole("radio", { name: "Off" }).click();
   await expect(page.locator(".auto-tag", { hasText: "W cap" })).toHaveCount(0);
-  await expect(page.getByRole("switch", { name: "Microphone muted" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Microphone" })).toBeVisible();
   await expect(page.getByText("GU604VI.313")).toBeVisible();
   await expect(page.getByRole("button", { name: "Drivers" })).toBeVisible();
+});
+
+test("shared-key service is never stopped unasked; stop and restore live in details", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 500 });
+  await page.goto("http://127.0.0.1:1420");
+  await page.waitForTimeout(1500);
+  await expect(page.getByRole("alertdialog")).toHaveCount(0);
+  await page.getByRole("button", { name: "Show details" }).click();
+  await expect(page.getByText("Running · shares keys with Armourless")).toBeVisible();
+  await page.locator(".svc", { hasText: "Hotkeys and optimization" }).getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("touchpad toggle");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Stop it" }).click();
+  await expect(page.getByText("Stopped by Armourless")).toBeVisible();
+  await page.getByRole("button", { name: "Restore" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Restore" }).click();
+  await expect(page.getByText("Running · shares keys with Armourless")).toBeVisible();
 });
 
 test.describe("website", () => {

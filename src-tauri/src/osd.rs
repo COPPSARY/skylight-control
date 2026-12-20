@@ -13,8 +13,8 @@ pub struct Osd {
 
 static LAST: Mutex<Option<Osd>> = Mutex::new(None);
 static GENERATION: AtomicU64 = AtomicU64::new(0);
-const W: f64 = 220.0;
-const H: f64 = 56.0;
+const W: f64 = 200.0;
+const H: f64 = 200.0;
 
 /// The indicator page asks for this on first load, so the first message is never lost.
 pub fn last() -> Option<Osd> {
@@ -53,7 +53,7 @@ pub fn show(app: &AppHandle, osd: Osd) {
             let a = m.work_area();
             let s = m.scale_factor();
             let x = a.position.x + (a.size.width as i32 - (W * s) as i32) / 2;
-            let y = a.position.y + a.size.height as i32 - ((H + 72.0) * s) as i32;
+            let y = a.position.y + (a.size.height as i32 - (H * s) as i32) / 2;
             let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
         }
         let _ = w.emit("osd", osd);

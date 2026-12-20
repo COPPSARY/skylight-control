@@ -19,6 +19,7 @@ pub enum Action {
     KeyboardDown,
     NextLighting,
     MicMute,
+    Brightness(bool),
 }
 
 /// Keyboard shortcuts. Shown in the details pane in this order.
@@ -44,6 +45,8 @@ fn key_action(model: &str, id: u32) -> Option<Action> {
         174 => Some(Action::NextMode),                                 // Fn+F5
         179 => Some(Action::NextLighting),                             // Fn+F4
         124 => Some(Action::MicMute),                                  // M3
+        16 => Some(Action::Brightness(false)),                         // Fn+F7
+        32 => Some(Action::Brightness(true)),                          // Fn+F8
         196 => Some(Action::KeyboardUp),                               // Fn+F3
         197 => Some(Action::KeyboardDown),                             // Fn+F2
         _ => None,
@@ -206,7 +209,20 @@ pub fn perform(app: &AppHandle, action: Action) {
             let target = after.unwrap_or(!before);
             // Bring every microphone in line, whoever made the change.
             match crate::mic::set_muted(target) {
-                Ok(()) => feedback(&app, Osd { kind: "mic".into(), label: if target { "Muted" } else { "On" }.into(), value: target as u32 }),
+                Ok(()) => feedback(&app, Osd { kind: "mic".into(), label: if target { "Off" } else { "On" }.into(), value: target as u32 }),
+                Err(e) => failed(&app, e),
+            }
+        }
+        Action::Brightness(up) => {
+            // Windows may already step brightness on its own; follow it rather than doubling.
+            let before = crate::brightness::get();
+            std::thread::sleep(Duration::from_millis(250));
+            let now = match crate::brightness::get() {
+                Some(after) if Some(after) != before => Ok(after),
+                _ => crate::brightness::step(up),
+            };
+            match now {
+                Ok(v) => feedback(&app, Osd { kind: "brightness".into(), label: format!("{v}%"), value: v as u32 }),
                 Err(e) => failed(&app, e),
             }
         }
@@ -273,6 +289,9 @@ pub fn start(app: AppHandle) {
                 let id = event.map_err(|e| e.to_string())?.id;
                 let Some(action) = key_action(&model, id) else { continue };
                 if matches!(action, Action::KeyboardUp | Action::KeyboardDown) && vendor_handles_backlight() {
+                    continue;
+                }
+                if matches!(action, Action::Brightness(_)) && vendor_service_running("ASUSOptimization") {
                     continue;
                 }
                 if action == Action::NextLighting && vendor_service_running("LightingService") {

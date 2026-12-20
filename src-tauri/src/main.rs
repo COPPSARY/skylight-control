@@ -2,6 +2,7 @@
 mod acpi;
 mod automation;
 mod battery;
+mod brightness;
 mod device;
 mod display;
 mod fans;
@@ -125,6 +126,12 @@ fn main() {
     if args.get(1).is_some_and(|a| a == "--service-action") {
         let ok = args.len() == 5 && args[4] == "--confirmed" && services::change(&args[3], &args[2], true).is_ok();
         std::process::exit(if ok { 0 } else { 1 });
+    }
+    // Debug-only: re-sends the current brightness to exercise the write path.
+    #[cfg(debug_assertions)]
+    if args.iter().any(|a| a == "--brightness-test") {
+        let now = brightness::get();
+        return println!("brightness={now:?} rewrite -> {:?}", now.map(brightness::set));
     }
     if args.iter().any(|a| a == "--probe") {
         return device::probe();

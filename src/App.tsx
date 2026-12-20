@@ -6,6 +6,8 @@ import { call, native, type Gpu, type State } from "./api";
 import { Segmented, Toggle, type Option } from "./Segmented";
 import { Details } from "./Details";
 import { LightingSheet, LightingSwatch } from "./Lighting";
+import { replaceConfirm } from "./conflicts";
+import type { Service } from "./api";
 import { Logo } from "./Logo";
 
 const PANEL_W = 340;

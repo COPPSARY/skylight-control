@@ -11,12 +11,18 @@ const CATALOG: &[(&str, &str, &str, bool)] = &[
     ("ASUSLinkNear", "Nearby-device connection", "Stopping can break nearby-device linking and transfer features until restarted.", true),
     ("ASUSLinkRemote", "Remote-device connection", "Stopping can break remote-device linking features until restarted.", true),
     ("ASUSSwitch", "Device migration utility", "Stopping can interrupt the vendor's device migration feature. Finish transfers first.", true),
-    ("ASUSOptimization", "Hotkeys and optimization", "Protected: may be needed for hotkeys, OLED care and device integration. Armourless does not replace all of these yet.", false),
+    ("ASUSOptimization", "Hotkeys and optimization", "Handles the laptop's special keys alongside Armourless, so a press can act twice.", false),
     ("AsHidService", "Hardware input support", "Protected: input and keyboard integration may depend on this service.", false),
     ("AsusAppService", "Vendor app integration", "Protected: shared vendor app features may depend on this service.", false),
     ("AsusCertService", "Certificate support", "Protected: vendor certificate functionality is not replaced by Armourless.", false),
     ("ArmouryCrateControlInterface", "Existing control-app interface", "Protected until replacement controls and hotkeys are validated. No automatic removal.", false),
     ("ArmouryCrateService", "Existing control-app service", "Protected until replacement controls and hotkeys are validated. No automatic removal.", false),
+];
+
+/// Services that fight Armourless over the same keys, and what Armourless takes over when
+/// they are replaced. Replacing stops them and keeps them off after restarts; Restore undoes it.
+const REPLACEABLE: &[(&str, &str)] = &[
+    ("ASUSOptimization", "M3, M4, Fn+F4, Fn+F5, the keyboard backlight keys and the screen brightness keys"),
 ];
 
 #[derive(Deserialize)]
@@ -35,6 +41,7 @@ pub struct Service {
     pub start_mode: String,
     pub consequence: String,
     pub manageable: bool,
+    pub replaces: Option<String>,
 }
 
 pub fn list() -> Result<Vec<Service>, String> {
@@ -55,6 +62,7 @@ pub fn list() -> Result<Vec<Service>, String> {
                     start_mode: s.start_mode.clone(),
                     consequence: (*consequence).into(),
                     manageable: *manageable,
+                    replaces: REPLACEABLE.iter().find(|(n, _)| n.eq_ignore_ascii_case(id)).map(|(_, r)| (*r).into()),
                 })
         })
         .collect())
@@ -63,6 +71,9 @@ pub fn list() -> Result<Vec<Service>, String> {
 pub fn validate(id: &str, action: &str, confirmed: bool) -> Result<(), String> {
     if !confirmed {
         return Err("A fresh confirmation is required.".into());
+    }
+    if matches!(action, "replace" | "restore") {
+        return if REPLACEABLE.iter().any(|(n, _)| *n == id) { Ok(()) } else { Err("Only services that conflict with Armourless can be replaced.".into()) };
     }
     if !matches!(action, "start" | "stop") {
         return Err(
@@ -87,9 +98,26 @@ struct ServiceResult {
     code: u32,
 }
 
+#[derive(Serialize)]
+#[serde(rename_all = "PascalCase")]
+struct StartMode {
+    start_mode: &'static str,
+}
+
 pub fn change(id: &str, action: &str, confirmed: bool) -> Result<(), String> {
     validate(id, action, confirmed)?;
     let connection = WMIConnection::new().map_err(|e| e.to_string())?;
+    let path = format!("Win32_Service.Name=\"{id}\"");
+    // Replace keeps the service off across restarts; Restore puts the default back first.
+    if let Some(mode) = match action { "replace" => Some("Manual"), "restore" => Some("Automatic"), _ => None } {
+        let r: ServiceResult = connection
+            .exec_instance_method::<ServiceClass, _>(&path, "ChangeStartMode", StartMode { start_mode: mode })
+            .map_err(|e| e.to_string())?;
+        if r.code != 0 {
+            return Err(format!("Windows rejected the startup change (code {}).", r.code));
+        }
+    }
+    let action = match action { "replace" => "stop", "restore" => "start", a => a };
     let result: ServiceResult = connection
         .exec_instance_method::<ServiceClass, _>(
             &format!("Win32_Service.Name=\"{id}\""),
@@ -101,6 +129,11 @@ pub fn change(id: &str, action: &str, confirmed: bool) -> Result<(), String> {
             (),
         )
         .map_err(|e| e.to_string())?;
+    // 5 = already stopped, 10 = already running.
+    let already = (result.code == 5 && action == "stop") || (result.code == 10 && action == "start");
+    if already {
+        return Ok(());
+    }
     if result.code != 0 {
         return Err(format!("Windows rejected the service request (code {}). Access denied is code 2; disabled services cannot be started. Startup configuration was not changed.",result.code));
     }
@@ -169,7 +202,7 @@ pub fn elevated_change(id: &str, action: &str, confirmed: bool) -> Result<(), St
             return Err("Windows could not complete the service request. No startup configuration was changed. Refresh for the current state.".into());
         }
     }
-    let expected = if action == "stop" {
+    let expected = if matches!(action, "stop" | "replace") {
         "Stopped"
     } else {
         "Running"
@@ -188,6 +221,10 @@ mod tests {
     #[test]
     fn protects_input_and_unknown_services() {
         assert!(validate("ASUSOptimization", "stop", true).is_err());
+        assert!(validate("ASUSOptimization", "replace", false).is_err());
+        assert!(validate("ASUSOptimization", "replace", true).is_ok());
+        assert!(validate("ASUSSystemAnalysis", "replace", true).is_err());
+        assert!(validate("AsHidService", "restore", true).is_err());
         assert!(validate("WinDefend", "stop", true).is_err());
     }
     #[test]

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { call, type HotkeyStatus, type Service, type State } from "./api";
 import { Segmented, Toggle } from "./Segmented";
+import { replaceConfirm } from "./conflicts";
 import { FanCurve } from "./FanCurve";
 
 type Confirm = { title: string; body: string; action: string; run: () => Promise<void> };
@@ -76,8 +77,8 @@ export function Details({ s, onConfirm, say, onHint, refresh, onPending }: { s: 
         <Group title="Microphone">
           {s.micMuted != null && (
             <div className="item">
-              <Toggle label="Microphone muted" hint="Same as the M3 key. Mutes the default microphone for every app." on={s.micMuted} onHint={onHint}
-                onChange={(on) => run("set_mic_muted", { on }, "")} />
+              <Toggle label="Microphone" hint="Same as the M3 key. Turns every microphone off or on for all apps." on={!s.micMuted} onHint={onHint}
+                onChange={(on) => run("set_mic_muted", { on: !on }, "")} />
             </div>
           )}
         </Group>
@@ -160,6 +161,19 @@ export function Details({ s, onConfirm, say, onHint, refresh, onPending }: { s: 
           {services?.length === 0 && <p className="muted">No vendor services found.</p>}
           {services?.map((svc) => {
             const on = svc.state === "Running";
+            if (svc.replaces)
+              return (
+                <div className="svc" key={svc.id} title={svc.consequence}>
+                  <div className="svc-text">
+                    <span>{svc.title}</span>
+                    <span className="muted">{on ? "Running · shares keys with Armourless" : "Stopped by Armourless"}</span>
+                  </div>
+                  <button className="btn small" disabled={working === svc.id}
+                    onClick={() => onConfirm(replaceConfirm(svc, say, () => loadServices()))}>
+                    {on ? "Stop" : "Restore"}
+                  </button>
+                </div>
+              );
             return (
               <div className="svc" key={svc.id} title={svc.consequence}>
                 <div className="svc-text">

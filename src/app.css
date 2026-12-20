@@ -179,16 +179,18 @@ kbd.taken { color: var(--faint); text-decoration: line-through; }
 .osd-page, .osd-page body, .osd-page #root { background: transparent; }
 .osd-page #root { display: grid; place-items: center; }
 .osd {
-  display: flex; align-items: center; gap: 10px; min-width: 160px; height: 44px; padding: 0 16px 0 8px; border-radius: 22px;
-  background: linear-gradient(180deg, rgba(70, 70, 74, 0.92), rgba(38, 38, 41, 0.94));
-  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 8px 24px rgba(0, 0, 0, 0.45);
-  opacity: 0; transform: scale(0.9) translateY(6px); transition: opacity 0.2s, transform 0.3s var(--spring);
+  width: 160px; height: 160px; border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px;
+  background: linear-gradient(180deg, rgba(64, 64, 68, 0.9), rgba(34, 34, 37, 0.92));
+  -webkit-backdrop-filter: blur(24px) saturate(1.4); backdrop-filter: blur(24px) saturate(1.4);
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 12px 32px rgba(0, 0, 0, 0.45);
+  opacity: 0; transform: scale(0.92); transition: opacity 0.2s, transform 0.3s var(--spring);
 }
 .osd.in { opacity: 1; transform: none; }
-.tile.big { width: 28px; height: 28px; border-radius: 14px; }
-.osd-text { display: flex; flex-direction: column; line-height: 1.15; }
-.osd-text small { font-size: 10.5px; color: var(--muted); }
-.osd-text strong { font-size: 14px; font-weight: 600; }
+.osd-icon { display: grid; place-items: center; height: 56px; margin-bottom: 4px; }
+.osd strong { font-size: 17px; font-weight: 600; }
+.osd small { font-size: 11.5px; color: var(--muted); }
+.osd-bar { width: 104px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.14); margin-top: 8px; overflow: hidden; }
+.osd-bar span { display: block; height: 100%; border-radius: 2px; transition: width 0.25s; }
 
 .item .toggle { width: 100%; justify-content: space-between; font-size: 13px; color: var(--text); }
 .btn.small { display: inline-flex; align-items: center; gap: 6px; }
