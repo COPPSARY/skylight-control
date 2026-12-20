@@ -25,8 +25,8 @@ pub enum Action {
 /// Keyboard shortcuts. Shown in the details pane in this order.
 pub const SHORTCUTS: &[(&str, Action, &str)] = &[
     ("Ctrl+Shift+F12", Action::TogglePanel, "Show or hide the panel"),
-    ("Ctrl+Shift+F5", Action::NextMode, "Next performance mode"),
-    ("Ctrl+Shift+Alt+F5", Action::PrevMode, "Previous performance mode"),
+    ("Ctrl+Shift+F5", Action::NextMode, "Next fan mode"),
+    ("Ctrl+Shift+Alt+F5", Action::PrevMode, "Previous fan mode"),
     ("Ctrl+Shift+Alt+F13", Action::ToggleRefresh, "Switch refresh rate"),
     ("Ctrl+Shift+Alt+F14", Action::Gpu("eco"), "GPU Eco (asks first)"),
     ("Ctrl+Shift+Alt+F15", Action::Gpu("standard"), "GPU Standard"),
@@ -123,10 +123,6 @@ pub fn show(app: &AppHandle) {
     let _ = w.set_focus();
 }
 
-fn panel_visible(app: &AppHandle) -> bool {
-    app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false))
-}
-
 // ---------- actions ----------
 
 const MODE_ORDER: [u32; 3] = [0, 1, 2]; // Balanced -> Turbo -> Silent
@@ -135,12 +131,10 @@ fn mode_name(m: u32) -> &'static str {
 }
 
 /// Feedback: refresh the panel if it is open, otherwise show the on-screen indicator.
+/// Every key change shows the indicator, and refreshes the panel if it is open.
 pub fn feedback(app: &AppHandle, osd: crate::osd::Osd) {
-    if panel_visible(app) {
-        let _ = app.emit_to("main", "state-changed", ());
-    } else {
-        crate::osd::show(app, osd);
-    }
+    let _ = app.emit_to("main", "state-changed", ());
+    crate::osd::show(app, osd);
 }
 fn failed(app: &AppHandle, e: String) {
     crate::osd::show(app, crate::osd::Osd { kind: "error".into(), label: e, value: 0 });

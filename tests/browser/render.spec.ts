@@ -6,7 +6,7 @@ test("panel shows every control and applies changes", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto("http://127.0.0.1:1420");
-  for (const group of ["Performance mode", "GPU mode", "Refresh rate", "Battery charge limit", "Keyboard backlight"])
+  for (const group of ["Fan mode", "GPU mode", "Refresh rate", "Battery charge limit", "Keyboard backlight"])
     await expect(page.getByRole("radiogroup", { name: group })).toBeVisible();
   const turbo = page.getByRole("radio", { name: "Turbo" });
   await turbo.click();

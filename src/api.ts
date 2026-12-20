@@ -171,7 +171,7 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
         detail: "",
         shortcuts: [
           { keys: "Ctrl+Shift+F12", action: "Show or hide the panel", ok: true },
-          { keys: "Ctrl+Shift+F5", action: "Next performance mode", ok: true },
+          { keys: "Ctrl+Shift+F5", action: "Next fan mode", ok: true },
           { keys: "Ctrl+Shift+Alt+F13", action: "Switch refresh rate", ok: true },
         ],
       } as T;

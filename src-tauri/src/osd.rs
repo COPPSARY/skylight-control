@@ -48,7 +48,6 @@ pub fn show(app: &AppHandle, osd: Osd) {
                 Err(_) => return,
             },
         };
-        let _ = w.set_ignore_cursor_events(true);
         if let Ok(Some(m)) = app.primary_monitor() {
             let a = m.work_area();
             let s = m.scale_factor();
@@ -81,6 +80,10 @@ fn show_no_activate(w: &tauri::WebviewWindow) {
     if let Ok(h) = w.hwnd() {
         let hwnd = HWND(h.0 as _);
         unsafe {
+            // Never focusable, so a game or document in front keeps the keyboard.
+            // (No WS_EX_LAYERED: WebView2 can't draw inside layered windows.)
+            let ex = GetWindowLongW(hwnd, GWL_EXSTYLE);
+            SetWindowLongW(hwnd, GWL_EXSTYLE, ex | WS_EX_NOACTIVATE.0 as i32 | WS_EX_TOOLWINDOW.0 as i32);
             let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
             let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
@@ -88,3 +91,4 @@ fn show_no_activate(w: &tauri::WebviewWindow) {
         let _ = w.show();
     }
 }
+

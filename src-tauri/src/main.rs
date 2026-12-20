@@ -8,6 +8,8 @@ mod display;
 mod fans;
 mod hotkeys;
 mod keyboard;
+#[cfg(debug_assertions)]
+mod keyscan;
 mod mic;
 mod osd;
 mod services;
@@ -132,6 +134,10 @@ fn main() {
     if args.iter().any(|a| a == "--brightness-test") {
         let now = brightness::get();
         return println!("brightness={now:?} rewrite -> {:?}", now.map(brightness::set));
+    }
+    #[cfg(debug_assertions)]
+    if args.iter().any(|a| a == "--key-scan") {
+        return keyscan::run();
     }
     if args.iter().any(|a| a == "--probe") {
         return device::probe();

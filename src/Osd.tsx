@@ -8,7 +8,7 @@ type Osd = { kind: "mode" | "display" | "keyboard" | "power" | "lighting" | "mic
 const MODE: Record<number, [LucideIcon, string]> = { 2: [Moon, "#0a84ff"], 0: [Scale, "#5e5ce6"], 1: [Zap, "#ff9f0a"] };
 
 function look(o: Osd): [LucideIcon, string, string] {
-  if (o.kind === "mode") return [...(MODE[o.value] ?? MODE[0]), "Mode"];
+  if (o.kind === "mode") return [...(MODE[o.value] ?? MODE[0]), "Fan Mode"];
   if (o.kind === "power") return o.value ? [Plug, "#30d158", "Power"] : [BatteryMedium, "#636366", "Power"];
   if (o.kind === "mic") return o.value ? [MicOff, "#ff453a", "Microphone"] : [Mic, "#30d158", "Microphone"];
   if (o.kind === "brightness") return [Sun, "#ffd60a", "Brightness"];

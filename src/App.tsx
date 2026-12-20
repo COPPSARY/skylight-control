@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow, LogicalSize, LogicalPosition } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { PanelLeftOpen, PanelLeftClose, X, Plug, Gauge, Cpu, Monitor, BatteryCharging, Keyboard, Leaf, Scale, Zap, Moon, Layers, Rocket, Sun, SunDim, type LucideIcon } from "lucide-react";
+import { PanelLeftOpen, PanelLeftClose, X, Plug, Fan, Cpu, Monitor, BatteryCharging, Keyboard, Leaf, Scale, Zap, Moon, Layers, Rocket, Sun, SunDim, type LucideIcon } from "lucide-react";
 import { call, native, type Gpu, type State } from "./api";
 import { Segmented, Toggle, type Option } from "./Segmented";
 import { Details } from "./Details";
@@ -233,9 +233,9 @@ export function App() {
             </div>
 
             {s.modeSupported && (
-              <Row label="Mode" icon={Gauge} color={modes.find((m) => m.value === s.mode)?.tint ?? C.gray} tag={[s.customFans && "Custom fans", s.powerCap && `${s.powerCap} W cap`].filter(Boolean).join(" · ") || undefined}
+              <Row label="Fan" icon={Fan} color={modes.find((m) => m.value === s.mode)?.tint ?? C.gray} tag={[s.customFans && "Custom fans", s.powerCap && `${s.powerCap} W cap`].filter(Boolean).join(" · ") || undefined}
                 extra={s.ac != null && <span className="row-note" title="Each power source remembers its own mode">{s.ac ? "Plugged in" : "On battery"}</span>}>
-                <Segmented label="Performance mode" options={modes} value={s.mode} pending={target<number>("mode")} onHint={setHint}
+                <Segmented label="Fan mode" options={modes} value={s.mode} pending={target<number>("mode")} onHint={setHint}
                   onChange={(v) => apply("mode", v, "set_mode", { mode: v }, `Applying ${modes.find((m) => m.value === v)!.label}…`)} />
               </Row>
             )}
