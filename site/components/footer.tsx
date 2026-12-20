@@ -2,7 +2,7 @@ import Link from "next/link";
 import { repo } from "@/lib/site";
 
 const cols = [
-  { title: "Product", links: [["Features", "/features"], ["Lightweight", "/lightweight"], ["Safety", "/safety"], ["Compatibility", "/compatibility"], ["Download", "/download"]] },
+  { title: "Product", links: [["Features", "/features"], ["Memory and disk usage", "/lightweight"], ["Safety", "/safety"], ["Compatibility", "/compatibility"], ["Download", "/download"]] },
   { title: "Project", links: [["Source code", repo], ["Releases", `${repo}/releases`], ["License", `${repo}/blob/main/LICENSE`]] },
   { title: "Help", links: [["FAQ", "/faq"], ["Code signing policy", "/code-signing"], ["Privacy policy", "/privacy"], ["Report a problem", `${repo}/issues`]] },
 ];
@@ -21,9 +21,9 @@ export function Footer() {
               <h4 className="mb-3 text-[13px] font-semibold text-dim">{c.title}</h4>
               {c.links.map(([label, href]) =>
                 href.startsWith("/") ? (
-                  <Link key={href} href={href} className="block py-1 text-muted transition-colors duration-150 hover:text-fg">{label}</Link>
+                  <Link key={href} href={href} className="block py-2 text-muted transition-colors duration-150 hover:text-fg">{label}</Link>
                 ) : (
-                  <a key={href} href={href} className="block py-1 text-muted transition-colors duration-150 hover:text-fg">{label}</a>
+                  <a key={href} href={href} className="block py-2 text-muted transition-colors duration-150 hover:text-fg">{label}</a>
                 ),
               )}
             </div>

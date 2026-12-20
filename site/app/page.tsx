@@ -1,127 +1,76 @@
-import { Airflow } from "@/components/airflow";
 import Link from "next/link";
-import { ArrowRight, Download } from "lucide-react";
+import { ArrowRight, BatteryCharging, Cpu, Download, Fan, Keyboard, Monitor, Plug } from "lucide-react";
 import { KeyDemo } from "@/components/key-demo";
-import { Tabs } from "@/components/ui/tabs";
-import { BentoCell, BentoGrid } from "@/components/ui/bento-grid";
-import { Shot } from "@/components/shot";
-import { Closing } from "@/components/closing";
 import { GithubIcon } from "@/components/github-icon";
-import { memory, release, repo } from "@/lib/site";
+import { memory, release, repo, supportedDevice } from "@/lib/site";
 
-const figures = [
-  [`${release.size}`, "installer"],
-  [`~${memory.tray} MB`, "in the tray (v0.1.0)"],
-  ["0", "services installed"],
-  ["GPL-3.0", "open source"],
-];
-
-function TabBody({ src, alt, points }: { src: string; alt: string; points: [string, string][] }) {
-  return (
-    <div className="showcase grid items-center gap-10 md:grid-cols-[minmax(260px,340px)_1fr]">
-      <Shot src={src} alt={alt} w={680} h={1000} className="w-full max-w-[360px]" />
-      <dl className="max-w-md border-t border-line">
-        {points.map(([k, v]) => (
-          <div key={k} className="flex flex-wrap justify-between gap-2 border-b border-line py-3.5 text-[15px]">
-            <dt className="text-muted">{k}</dt>
-            <dd className="text-right">{v}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
-  );
-}
+const controls = [
+  [Fan, "Fans and power", "Switch between Silent, Balanced and Turbo. Set a fan curve and sustained power cap for each mode."],
+  [Cpu, "Graphics", "Use Eco to turn off the discrete GPU, Standard for hybrid graphics or Ultimate for a direct connection to the display."],
+  [BatteryCharging, "Battery care", "Limit charging to 60%, 80% or 100%. Check how much capacity your battery holds compared with its original rating."],
+  [Monitor, "Display", "Choose a refresh rate for the built-in screen and toggle panel overdrive where available."],
+  [Keyboard, "Keyboard", "Adjust backlight brightness, color and effects. Use the laptop keys to switch modes or mute the microphone."],
+  [Plug, "Power automation", "Keep separate fan modes for battery and AC power. Let the refresh rate follow the charger and get a prompt for Eco when you unplug."],
+] as const;
 
 export default function Home() {
   return (
     <main>
-      <section className="container-page pb-16">
-        <div className="hero">
-          <div className="intro">
-            <p className="eyebrow">Armourless / Windows 11</p>
-            <h1>Your laptop.<br /><span>In balance.</span></h1>
-            <p className="lead">Control fans, graphics, charging and lighting on your ASUS laptop from one compact panel.</p>
-            <div className="flex flex-wrap items-center gap-3">
-              <Link href="/download" className="btn-primary h-12 px-5"><Download size={18} /> Download for Windows</Link>
-              <a href={repo} className="btn-secondary h-12 px-4"><GithubIcon size={17} /> Source</a>
-            </div>
-            <p className="mt-4 text-sm text-muted">v{release.version} · Free and open source · x64</p>
+      <section className="hero container-page">
+        <div>
+          <p className="mb-4 text-sm font-medium text-accent">Open source for Windows 11</p>
+          <h1>Armourless</h1>
+          <p className="mt-5 max-w-[480px] text-lg leading-relaxed text-muted sm:text-xl">
+            Control your ASUS laptop’s fans, graphics, charging and keyboard lighting from the Windows system tray.
+          </p>
+          <div className="mt-8 flex flex-wrap gap-3">
+            <Link href="/download" className="btn-primary h-12"><Download size={18} /> Download for Windows</Link>
+            <a href={repo} className="btn-secondary h-12"><GithubIcon size={17} /> GitHub</a>
           </div>
-          <Airflow />
+          <p className="mt-4 text-sm text-muted">v{release.version} · {release.size} · x64 · Free</p>
+          <Link href="/compatibility" className="link mt-7 text-sm">Check compatibility <ArrowRight size={16} /></Link>
         </div>
-        <div id="demo">
-          <KeyDemo />
-        </div>
+        <KeyDemo />
       </section>
 
-      <section className="container-page">
-        <div className="figures grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-4">
-          {figures.map(([n, label]) => (
-            <div key={label} className="bg-bg px-6 py-7">
-              <strong className="tnum block text-3xl font-semibold sm:text-4xl tracking-tight">{n}</strong>
-              <span className="text-[15px] text-muted">{label}</span>
-            </div>
+      <section className="container-page border-t border-line py-20">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <h2 className="text-4xl">Laptop controls</h2>
+          <Link href="/features" className="link">All features <ArrowRight size={16} /></Link>
+        </div>
+        <p className="mt-3 text-muted">Available settings depend on your model and firmware.</p>
+        <div className="mt-12 grid gap-x-12 gap-y-10 sm:grid-cols-2 lg:grid-cols-3">
+          {controls.map(([Icon, title, text]) => (
+            <article key={title}>
+              <h3 className="flex items-center gap-3 text-xl"><Icon className="text-accent" size={21} strokeWidth={1.7} />{title}</h3>
+              <p className="mt-3 text-muted">{text}</p>
+            </article>
           ))}
         </div>
       </section>
 
-      <section className="container-page py-24">
-        <h2 className="max-w-2xl text-4xl">One panel for every control.</h2>
-        <div className="mt-10">
-          <Tabs
-            label="Panel controls"
-            tabs={[
-              { value: "fan", title: "Fan", content: <TabBody src="/shots/panel-turbo.png" alt="Fan mode set to Turbo" points={[["Modes", "Silent · Balanced · Turbo"], ["Switch with", "Fn + F5 or the panel"], ["Remembered", "Separately on battery and plugged in"], ["Custom curves", "Per mode, within firmware limits"]]} /> },
-              { value: "gpu", title: "GPU", content: <TabBody src="/shots/confirm-gpu.png" alt="Confirmation before switching the GPU to Eco" points={[["Modes", "Eco · Standard · Ultimate"], ["Before switching", "Asks, and says what will close"], ["While switching", "Shows how long it takes"], ["Ultimate", "Takes effect after a restart"]]} /> },
-              { value: "battery", title: "Battery", content: <TabBody src="/shots/panel.png" alt="Charge limit on hold at 80%" points={[["Charge limit", "60% · 80% · 100%"], ["Shown live", "Level, charging, on hold or low"], ["Health", "Real capacity against design capacity"], ["Restored", "At every start"]]} /> },
-              { value: "lighting", title: "Lighting", content: <TabBody src="/shots/lighting.png" alt="Keyboard lighting sheet" points={[["Effects", "Static · Breathe · Cycle · Rainbow"], ["Colours", "10"], ["Speeds", "Slow · Medium · Fast"], ["Cycle effects", "Fn + F4"]]} /> },
-            ]}
-          />
+      <section className="container-page grid items-center gap-10 border-t border-line py-20 md:grid-cols-2">
+        <img src="/shots/details.png" alt="The Details panel with CPU and GPU fan curves" width={1400} height={1000} loading="lazy" className="rounded-xl border border-line-strong" />
+        <div className="max-w-md justify-self-center">
+          <h2 className="text-3xl">A closer look at cooling</h2>
+          <p className="mt-4 text-muted">Open Details to check temperatures and fan speeds. On supported laptops, drag eight points on each curve to choose how fast the fans run as temperatures rise.</p>
+          <p className="mt-4 text-muted">The editor marks the minimum speeds set by your firmware. You can restore the factory curves at any time.</p>
+          <Link href="/safety" className="link mt-5">Hardware limits and safeguards <ArrowRight size={16} /></Link>
         </div>
       </section>
 
-      <section className="container-page border-t border-line py-24">
-        <div className="flex flex-wrap items-end justify-between gap-6">
-          <h2 className="max-w-2xl text-4xl">Fine-tune your setup.</h2>
-          <Link href="/features" className="link">All features <ArrowRight size={16} /></Link>
+      <section className="container-page grid gap-10 border-t border-line py-20 md:grid-cols-2 md:gap-20">
+        <div>
+          <h2 className="text-3xl">Before you install</h2>
+          <p className="mt-4 text-muted">The {supportedDevice} is confirmed on Windows 11 x64. Check your model before installing. The installer is unsigned, so check its SHA-256 before opening it.</p>
+          <Link href="/download" className="link mt-5">Download and setup <ArrowRight size={16} /></Link>
         </div>
-        <div className="mt-10">
-          <BentoGrid>
-            <BentoCell className="md:col-span-2 md:row-span-2" title="Fan curves" text="Drag eight points per fan. The firmware's minimums are drawn in and enforced.">
-              <img src="/shots/details.png" alt="Details view with the fan curve editor" width={1400} height={1000} loading="lazy" className="w-full border-t border-line" />
-            </BentoCell>
-            <BentoCell title="Battery health" text="Real capacity against what it shipped with.">
-              <img src="/shots/battery.png" alt="Battery level, health and capacity" width={662} height={254} loading="lazy" className="w-full" />
-            </BentoCell>
-            <BentoCell title="Power automation" text="Refresh rate and GPU can follow the charger.">
-              <img src="/shots/automation.png" alt="Automation switches for plugging in and unplugging" width={662} height={252} loading="lazy" className="w-full" />
-            </BentoCell>
-            <BentoCell className="md:col-span-3" title="Every key tells you what changed" text="A brief indicator shows your new setting without interrupting your work.">
-              <div className="grid w-full grid-cols-3 gap-4 px-6 pb-6 sm:grid-cols-6">
-                {["balanced", "turbo", "silent", "mic", "lighting", "brightness"].map((n) => (
-                  <img key={n} src={`/shots/osd-${n}.png`} alt="" width={320} height={320} loading="lazy" className="w-full rounded-[22%]" />
-                ))}
-              </div>
-            </BentoCell>
-          </BentoGrid>
+        <div>
+          <h2 className="text-3xl">Running in the tray</h2>
+          <p className="mt-4 text-muted">Press M4 or click the tray icon to open the panel. After 20 seconds hidden, the window closes to free memory. In our v0.1.0 test, the app used about {memory.tray} MB in the tray.</p>
+          <Link href="/lightweight" className="link mt-5">Memory and disk usage <ArrowRight size={16} /></Link>
         </div>
       </section>
-
-      <section className="container-page border-t border-line py-24">
-        <div className="grid items-center gap-10 md:grid-cols-2">
-          <div>
-            <p className="tnum text-7xl font-semibold tracking-tight md:text-8xl">~{memory.tray} MB</p>
-            <p className="mt-3 text-muted">measured in the tray with v0.1.0</p>
-          </div>
-          <div>
-            <h2 className="text-3xl">Light enough to forget about.</h2>
-            <p className="mt-4 max-w-md text-muted">When the panel is hidden, its window closes and the web engine shuts down. Only the small core that listens for your keys keeps running.</p>
-            <Link href="/lightweight" className="link mt-6">How it stays light <ArrowRight size={16} /></Link>
-          </div>
-        </div>
-      </section>
-
-      <Closing />
     </main>
   );
 }

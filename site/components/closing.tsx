@@ -6,12 +6,12 @@ export function Closing() {
   return (
     <section className="border-t border-line py-24 text-center">
       <div className="container-page">
-        <h2 className="text-4xl">Try it on your laptop.</h2>
+        <h2 className="text-4xl">Armourless for Windows 11</h2>
         <div className="mt-8 flex flex-wrap items-center justify-center gap-5">
           <Link href="/download" className="btn-primary h-12 px-6 text-base"><Download size={18} /> Download for Windows</Link>
-          <Link href="/compatibility" className="link">Check compatibility <ArrowRight size={16} /></Link>
+          <Link href="/download#install" className="link">Installation guide <ArrowRight size={16} /></Link>
         </div>
-        <p className="mt-4 text-[13px] text-dim">{release.size} · Free · GPL-3.0</p>
+        <p className="mt-4 text-[13px] text-dim">{release.size} · Free · GPL-3.0-only</p>
       </div>
     </section>
   );

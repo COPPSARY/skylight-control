@@ -196,14 +196,14 @@ test.describe("website", () => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     await page.goto(site);
-    await expect(page.getByRole("heading", { name: /Your laptop/ })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: "Armourless" })).toBeVisible();
     const nav = page.getByRole("navigation");
     for (const [link, heading] of [
-      ["Features", "Everything it does."],
-      ["Lightweight", "Light enough to forget about."],
-      ["Safety", "Careful by design."],
-      ["Compatibility", "Built on a real laptop."],
-      ["FAQ", "Questions, answered."],
+      ["Features", "Features"],
+      ["Lightweight", "Memory and disk usage"],
+      ["Safety", "Hardware safety"],
+      ["Compatibility", "Compatibility"],
+      ["FAQ", "Frequently asked questions"],
     ]) {
       await page.evaluate(() => scrollTo(0, 0));
       await nav.getByRole("link", { name: link, exact: true }).click();
@@ -238,5 +238,56 @@ test.describe("website", () => {
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
       "e7b982b7eaeae664c0c281fe4db2ed3256111d18740abd1e60bae5d872a269a4",
     );
+  });
+  test("compatibility groups confirmed controls under the tested model", async ({ page }) => {
+    await page.goto(`${site}/compatibility`);
+    await expect(page.getByRole("heading", { name: /GU604VI/ })).toBeVisible();
+    await expect(page.getByText("All 11 controls confirmed")).toBeVisible();
+    await page.getByText("Tested controls", { exact: true }).click();
+    await expect(page.locator("details dt")).toHaveCount(11);
+    await expect(page.getByText("Power cap", { exact: true })).toBeVisible();
+  });
+
+  test("community links match the selected laptop and never submit a report", async ({ page }) => {
+    await page.goto(`${site}/compatibility`);
+    await page.setViewportSize({ width: 360, height: 760 });
+    const select = page.getByRole("combobox", { name: "Laptop model" });
+    await select.click();
+    await select.press("ArrowDown");
+    await select.press("Enter");
+    await expect(select).toHaveValue("ROG Zephyrus G14");
+    await select.click();
+    await select.fill("g16");
+    await select.press("Escape");
+    await expect(select).toHaveValue("ROG Zephyrus G14");
+    await select.click();
+    await select.fill("a15");
+    await page.getByRole("option", { name: /TUF Gaming A15/ }).click();
+    await expect(page.getByRole("status")).toContainText("Unverified");
+    const draft = page.getByRole("link", { name: "Share your results" });
+    const url = new URL((await draft.getAttribute("href"))!);
+    expect(url.pathname).toBe("/nithkidd/Armourless/issues/new");
+    expect(url.searchParams.get("body")).toContain("TUF Gaming A15");
+    await select.click();
+    await select.fill("gu604");
+    await select.press("Enter");
+    await expect(page.getByRole("status")).toContainText("Confirmed");
+    await expect(page.getByRole("link", { name: "Find reports" })).toHaveAttribute("href", /GU604VI/);
+    await select.click();
+    await select.fill("not listed");
+    await page.getByRole("option", { name: /isn’t listed/ }).click();
+    await expect(draft).not.toHaveAttribute("href", /GU604VI/);
+  });
+
+  test("mobile navigation and feature details respect reduced motion", async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 760 });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.goto(site);
+    await page.getByRole("button", { name: "Toggle navigation" }).click();
+    await page.getByRole("navigation").getByRole("link", { name: "Features" }).click();
+    await expect(page.locator(".page-content")).toHaveCSS("animation-name", "none");
+    await page.getByText("GPU modes", { exact: true }).click();
+    await expect(page.getByText("Can close apps using the GPU")).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
   });
 });

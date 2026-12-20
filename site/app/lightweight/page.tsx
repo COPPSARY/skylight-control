@@ -14,12 +14,12 @@ const max = memory.open;
 export default function Lightweight() {
   return (
     <main>
-      <PageHead title="Light enough to forget about." lead="Memory and disk figures were measured on Windows 11 with v0.1.0. The installer size is for the latest release." />
+      <PageHead title="Memory and disk usage" lead="Memory and disk figures were measured on Windows 11 with v0.1.0. The installer size is for the latest release." />
 
       <section className="container-page grid gap-12 py-20 md:grid-cols-[5fr_7fr]">
         <div>
-          <p className="tnum text-8xl font-semibold tracking-tight">~{memory.tray} MB</p>
-          <p className="mt-3 text-lg text-muted">memory while it waits in the tray, which is most of the day.</p>
+          <p className="tnum text-6xl lg:text-8xl font-semibold tracking-tight">~{memory.tray} MB</p>
+          <p className="mt-3 text-lg text-muted">of private memory with the panel closed in v0.1.0.</p>
         </div>
         <div className="space-y-8 self-center">
           {rows.map(([label, mb, note]) => (
@@ -29,7 +29,7 @@ export default function Lightweight() {
                 <span className="tnum text-lg font-semibold">~{mb} MB</span>
               </div>
               <div className="mt-2 h-2 rounded bg-surface-2">
-                <div className="h-2 rounded bg-fg" style={{ width: `${Math.max(2, (mb / max) * 100)}%` }} />
+                <div className="h-2 rounded bg-accent" style={{ width: `${Math.max(2, (mb / max) * 100)}%` }} />
               </div>
               <p className="mt-2 text-sm text-dim">{note}</p>
             </div>
@@ -42,7 +42,7 @@ export default function Lightweight() {
         <ol className="mt-10 grid gap-8 md:grid-cols-3">
           {[
             ["The core is native", "Fan modes, keys, battery and lighting run in a small Rust program that talks to the laptop's driver directly."],
-            ["The panel goes away", "20 seconds after you hide the panel, its window closes and the web engine that draws it shuts down."],
+            ["The window closes when idle", "20 seconds after you hide the panel, its window closes and the web engine that draws it shuts down."],
             ["Updates in the panel", "Armourless checks GitHub for updates without installing a background service. You decide when to update."],
           ].map(([t, d], i) => (
             <li key={t} className="border-t border-line-strong pt-5">
@@ -57,8 +57,8 @@ export default function Lightweight() {
       <section className="container-page border-t border-line py-20">
         <div className="grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-4">
           {[[`${release.size}`, "installer"], [`${memory.disk} MB`, "on disk"], [`~${memory.tray} MB`, "in the tray"], [`~${memory.open} MB`, "panel open"]].map(([n, l]) => (
-            <div key={l} className="bg-bg px-6 py-7">
-              <strong className="tnum block text-3xl font-semibold sm:text-4xl tracking-tight">{n}</strong>
+            <div key={l} className="bg-bg px-2 sm:px-6 py-7">
+              <strong className="tnum block text-2xl font-semibold sm:text-3xl tracking-tight">{n}</strong>
               <span className="text-[15px] text-muted">{l}</span>
             </div>
           ))}

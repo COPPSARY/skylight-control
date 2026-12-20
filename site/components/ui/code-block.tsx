@@ -13,7 +13,7 @@ export function CodeBlock({ code, label }: { code: string; label: string }) {
           type="button"
           aria-label={done ? "Copied" : "Copy"}
           onClick={async () => { await navigator.clipboard.writeText(code); setDone(true); setTimeout(() => setDone(false), 1500); }}
-          className={`grid h-7 w-7 place-items-center rounded-md transition-colors duration-150 hover:bg-surface-3 ${done ? "text-ok" : "text-muted hover:text-fg"}`}
+          className={`grid h-11 w-11 place-items-center rounded-md transition-colors duration-150 hover:bg-surface-3 ${done ? "text-ok" : "text-muted hover:text-fg"}`}
         >
           {done ? <Check size={15} /> : <Copy size={15} />}
         </button>

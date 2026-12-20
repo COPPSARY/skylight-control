@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHead } from "@/components/page-head";
 import { Closing } from "@/components/closing";
-import { repo } from "@/lib/site";
+import { repo, supportedDevice } from "@/lib/site";
 
 export const metadata: Metadata = { title: "FAQ" };
 
@@ -10,17 +10,19 @@ const groups: { title: string; items: [string, React.ReactNode][] }[] = [
   {
     title: "Getting started",
     items: [
-      ["Is it free?", "Yes. Armourless is free and open source under GPL-3.0. You can read the code, build it yourself and change it."],
+      ["Is it free?", "Yes. Armourless is free and open source under GPL-3.0-only. You can read the code, build it yourself and change it."],
       ["Why does Windows warn me?", <>The installer has no Windows publisher signature. Check its SHA-256 against the <Link href="/download" className="link">download page</Link>. If the file differs or its origin is unclear, do not run it.</>],
       ["Does it start with Windows?", "In 0.1.0 you can enable startup in Details or the tray menu. From 0.1.1, new installations open the panel at sign-in by default. You can turn off Run on startup in either place."],
       ["How do I update?", "If you have v0.1.0, install v0.1.1 once from the download page. After that, look for Update at the top of the panel when a newer release is available. Confirm to download, verify and restart Armourless."],
-      ["Which laptops does it support?", <>It was built and tested on an ROG Zephyrus M16 (GU604VI). See <Link href="/compatibility" className="link">compatibility</Link> for what has been checked.</>],
+      ["Which laptops does it support?", <>The {supportedDevice} is confirmed. See <Link href="/compatibility" className="link">supported devices</Link> for tested controls and how to find your model code.</>],
     ],
   },
   {
     title: "Using it",
     items: [
-      ["Do I need to remove the vendor's own software?", "No. Armourless works alongside it and follows it on keys you both use, so a press never counts twice."],
+      ["Do I need to uninstall Armoury Crate?", "No. You can leave Armoury Crate installed. If a key triggers twice or a setting keeps changing, check whether another utility controls the same key or setting."],
+      ["Can I use Armourless without an M4 key?", "Click the tray icon or press Ctrl + Shift + F12 to open the panel. Ctrl + Shift + F5 cycles fan modes. Details shows whether another app has claimed a shortcut."],
+      ["Why is a control missing?", "Armourless checks which features your laptop exposes. Check Details for the detected hardware and available display modes. The BIOS and Drivers links open the ASUS support pages for recognized models."],
       ["Why does the panel take a moment to open sometimes?", "After it has been hidden for 20 seconds, the panel's window closes to free memory. Opening it again loads it fresh."],
       ["Where are my settings kept?", "In one file: %APPDATA%\\Armourless\\settings.json. Delete it to start over."],
     ],
@@ -28,7 +30,7 @@ const groups: { title: string; items: [string, React.ReactNode][] }[] = [
   {
     title: "Safety",
     items: [
-      ["Can it damage my laptop?", "It only uses controls your laptop's firmware already offers. Fan curves can't go below the firmware's minimums, power caps only lower the limit, and risky changes ask first."],
+      ["What should I check before switching GPU modes?", "Save your work. Eco can close apps using the discrete GPU. Switching to or from Ultimate requires a restart. Review the prompt before confirming."],
       ["Does it collect anything?", <>There is no account or telemetry. From 0.1.1 the app checks GitHub for updates. See the <Link href="/privacy" className="link">privacy policy</Link>.</>],
       ["Is this a finished release?", <>Armourless is still in early development. If something doesn't work, <a href={`${repo}/issues`} className="link">report it on GitHub</a> with your model name.</>],
     ],
@@ -38,7 +40,7 @@ const groups: { title: string; items: [string, React.ReactNode][] }[] = [
 export default function Faq() {
   return (
     <main>
-      <PageHead title="Questions, answered." />
+      <PageHead title="Frequently asked questions" />
       <div className="container-page">
         {groups.map((g) => (
           <section key={g.title} className="grid gap-8 border-t border-line py-14 first:border-t-0 md:grid-cols-[1fr_2fr]">
@@ -51,7 +53,7 @@ export default function Faq() {
                     <span className="text-xl font-normal text-dim group-open:hidden" aria-hidden>+</span>
                     <span className="hidden text-xl font-normal text-dim group-open:inline" aria-hidden>−</span>
                   </summary>
-                  <p className="max-w-2xl pb-5 text-muted">{a}</p>
+                  <p className="max-w-2xl wrap-anywhere pb-5 text-muted">{a}</p>
                 </details>
               ))}
             </div>

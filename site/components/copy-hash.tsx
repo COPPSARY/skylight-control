@@ -12,7 +12,7 @@ export function CopyHash({ value }: { value: string }) {
         type="button"
         aria-label={done ? "Copied" : "Copy checksum"}
         onClick={async () => { await navigator.clipboard.writeText(value); setDone(true); setTimeout(() => setDone(false), 1500); }}
-        className={`grid h-8 w-8 flex-none place-items-center rounded-md border border-line-strong bg-surface-2 transition-colors duration-150 hover:bg-surface-3 ${done ? "text-ok" : "text-muted hover:text-fg"}`}
+        className={`grid h-11 w-11 flex-none place-items-center rounded-md border border-line-strong bg-surface-2 transition-colors duration-150 hover:bg-surface-3 ${done ? "text-ok" : "text-muted hover:text-fg"}`}
       >
         {done ? <Check size={15} /> : <Copy size={15} />}
       </button>

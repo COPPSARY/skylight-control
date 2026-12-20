@@ -12,22 +12,22 @@ export const metadata: Metadata = { title: "Download" };
 const steps: [string, React.ReactNode][] = [
   ["Verify the installer", "The installer has no Windows publisher signature. Compare the SHA-256 hash before opening the file. If the hashes differ or you are unsure of the source, stop. Replace the file with a fresh copy from the official release."],
   ["Install for your account", "Open the verified installer and follow the prompts. New installations open the panel at sign-in by default. You can turn off Run on startup in Details or the tray menu."],
-  ["Press M4", "The panel opens at the edge of the screen. Press M4 again, or click away, to hide it."],
+  ["Open the panel", "Press M4, click the tray icon or use Ctrl + Shift + F12. Open Details to check your model and available controls."],
 ];
 
 export default function Download() {
   return (
     <main>
       <PageHead title="Download Armourless" lead="Manage fan modes, graphics, charging and lighting on supported ASUS laptops running Windows 11.">
-        <p className="mt-5 max-w-2xl text-muted">The installer has no Windows publisher signature. Armourless is seeking Windows code signing through the SignPath Foundation. See our <Link className="link" href="/code-signing">Code signing policy</Link> and <Link className="link" href="/privacy">Privacy policy</Link>.</p>
+        <p className="mt-5 max-w-2xl text-muted">Check <Link className="link" href="/compatibility">model compatibility</Link> before installing. The installer has no Windows publisher signature. See our <Link className="link" href="/code-signing">Code signing policy</Link> and <Link className="link" href="/privacy">Privacy policy</Link>.</p>
       </PageHead>
 
       <section className="container-page py-16">
-        <div className="grid items-center gap-8 rounded-xl border border-line-strong bg-surface p-5 sm:p-8 md:grid-cols-[1fr_auto]">
+        <div className="grid items-center gap-8 rounded-xl border border-line-strong bg-surface p-5 sm:p-8 md:grid-cols-[minmax(0,1fr)_auto]">
           <div>
             <h2 className="text-2xl">Armourless {release.version}</h2>
-            <dl className="mt-5 grid grid-cols-2 gap-x-10 gap-y-3 sm:grid-cols-4">
-              {[["File", release.file.replace("Armourless_", "").replace("_x64-setup", " setup")], ["Size", release.size], ["System", "Windows 11, x64"], ["License", "GPL-3.0"]].map(([k, v]) => (
+            <dl className="mt-5 grid grid-cols-2 gap-x-10 gap-y-3 lg:grid-cols-4">
+              {[["Package", "Windows installer"], ["Size", release.size], ["System", "Windows 11, x64"], ["License", "GPL-3.0-only"]].map(([k, v]) => (
                 <div key={k}><dt className="text-[13px] text-dim">{k}</dt><dd className="tnum text-[15px]">{v}</dd></div>
               ))}
             </dl>
@@ -35,10 +35,12 @@ export default function Download() {
           <a href={downloadUrl} className="btn-primary h-12 justify-center px-6 text-base"><DownloadIcon size={18} /> Download installer</a>
         </div>
         <p className="mt-5 text-muted">Using v0.1.0? Run this installer once. From v0.1.1 onward, an Update button appears in the panel when a new version is available.</p>
+        <p className="mt-5 text-sm text-muted">In PowerShell, run this command from your downloads folder and compare the result with the checksum below.</p>
+        <code className="mt-2 block break-all text-sm">Get-FileHash .\{release.file} -Algorithm SHA256</code>
         <CopyHash value={release.sha256} />
       </section>
 
-      <section className="container-page border-t border-line py-20">
+      <section id="install" className="container-page border-t border-line py-20">
         <h2 className="text-3xl">Install in three steps</h2>
         <ol className="mt-10 grid gap-8 md:grid-cols-3">
           {steps.map(([t, d], i) => (
@@ -73,7 +75,7 @@ export default function Download() {
       <section className="container-page grid gap-12 border-t border-line py-20 md:grid-cols-2">
         <div>
           <h2 className="text-2xl">Uninstall</h2>
-          <p className="mt-3 max-w-md text-[15px] text-muted">Windows Settings → Apps → Installed apps → Armourless → Uninstall. Your laptop's own settings stay as they were last set.</p>
+          <p className="mt-3 max-w-md text-[15px] text-muted">Windows Settings → Apps → Installed apps → Armourless → Uninstall. Some hardware settings can persist after removal. Restore your preferred settings before uninstalling.</p>
           <h2 className="mt-10 text-2xl">Every release</h2>
           <a href={`${repo}/releases`} className="link mt-3">All releases on GitHub</a>
         </div>

@@ -9,3 +9,5 @@ export const release = {
 export const repo = "https://github.com/nithkidd/Armourless";
 export const downloadUrl = `${repo}/releases/download/v${release.version}/${release.file}`;
 export const memory = { tray: 6, open: 110, disk: 3.8 };
+
+export const supportedDevice = "ROG Zephyrus M16 (GU604VI)";
