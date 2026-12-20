@@ -6,6 +6,8 @@ const config: NextConfig = {
   trailingSlash: false,
   images: { unoptimized: true },
   poweredByHeader: false,
+  // The repo root has its own lockfile (the desktop app); build only this folder.
+  turbopack: { root: __dirname },
 };
 
 export default config;

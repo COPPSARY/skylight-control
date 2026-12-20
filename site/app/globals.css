@@ -41,3 +41,9 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
 }
+
+/* Buttons: tone on hover, a slight press on click. */
+@utility btn-base { display: inline-flex; align-items: center; gap: 8px; height: 40px; padding-inline: 16px; border-radius: 8px; border: 1px solid transparent; font-weight: 600; font-size: 15px; transition: background-color 120ms, border-color 120ms, color 120ms; &:active { scale: 0.98; } }
+@utility btn-primary { @apply btn-base bg-accent text-white hover:bg-accent-hover; }
+@utility btn-secondary { @apply btn-base border-line-strong bg-surface-2 text-fg hover:bg-surface-3; }
+@utility link { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; color: var(--color-accent); transition: color 120ms; &:hover { color: var(--color-accent-hover); } }
