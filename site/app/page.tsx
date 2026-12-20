@@ -56,7 +56,7 @@ export default function Home() {
       <section className="container-page">
         <div className="grid grid-cols-2 gap-px border-y border-line bg-line md:grid-cols-4">
           {figures.map(([n, label]) => (
-            <div key={label} className="bg-bg py-7 pl-6 odd:pl-0 md:odd:pl-6 md:first:pl-0">
+            <div key={label} className="bg-bg px-6 py-7">
               <strong className="tnum block text-4xl font-semibold tracking-tight">{n}</strong>
               <span className="text-[15px] text-muted">{label}</span>
             </div>
