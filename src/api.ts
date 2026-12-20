@@ -24,6 +24,7 @@ export type State = {
   autostart: boolean;
   autoHz: boolean;
   autoGpu: boolean;
+  customFans: boolean;
 };
 export type Power = {
   rateMw: number | null;
@@ -74,7 +75,12 @@ const preview: State = {
   autostart: false,
   autoHz: false,
   autoGpu: false,
+  customFans: false,
 };
+
+// Factory curves read from a GU604VI, resampled to 30-100 °C.
+const factory: Record<number, number[]> = { 0: [10, 13, 15, 18, 31, 54, 54, 54], 1: [18, 20, 23, 25, 46, 92, 92, 92], 2: [0, 0, 0, 0, 15, 31, 31, 31] };
+const customCurves: Record<number, { cpu: number[]; gpu: number[] }> = {};
 
 export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (native) return invoke<T>(cmd, args);
@@ -84,12 +90,25 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
   switch (cmd) {
     case "get_state":
       return { ...preview } as T;
-    case "set_mode": preview.mode = args!.mode as number; break;
+    case "set_mode": preview.mode = args!.mode as number; preview.customFans = !!customCurves[preview.mode]; break;
     case "set_charge_limit": preview.chargeLimit = args!.limit as number; break;
     case "set_overdrive": preview.overdrive = args!.on as boolean; break;
     case "set_keyboard": preview.keyboard = args!.level as number; break;
     case "set_refresh": preview.display!.hz = args!.hz as number; preview.autoHz = false; break;
     case "set_autostart": preview.autostart = args!.on as boolean; break;
+    case "fan_curves": {
+      const m = args!.mode as number;
+      const fan = (k: "cpu" | "gpu") => ({ factory: factory[m], min: factory[2], custom: customCurves[m]?.[k] ?? null });
+      return { mode: m, grid: [30, 40, 50, 60, 70, 80, 90, 100], cpu: fan("cpu"), gpu: fan("gpu") } as T;
+    }
+    case "set_fan_curve":
+      customCurves[args!.mode as number] = { cpu: args!.cpu as number[], gpu: args!.gpu as number[] };
+      preview.customFans = args!.mode === preview.mode;
+      break;
+    case "reset_fan_curve":
+      delete customCurves[args!.mode as number];
+      if (args!.mode === preview.mode) preview.customFans = false;
+      break;
     case "set_auto_hz": preview.autoHz = args!.on as boolean; break;
     case "set_auto_gpu":
       preview.autoGpu = args!.on as boolean;

@@ -4,6 +4,7 @@ mod automation;
 mod battery;
 mod device;
 mod display;
+mod fans;
 mod hotkeys;
 mod keyboard;
 mod osd;
@@ -37,6 +38,18 @@ async fn set_charge_limit(limit: u32) -> Result<(), String> {
 async fn set_gpu(mode: String, confirmed: bool) -> Result<bool, String> {
     // A fixed choice replaces the automatic rule.
     blocking(move || device::set_gpu(&mode, confirmed).inspect(|_| settings::update(|s| s.auto_gpu = false))).await
+}
+#[tauri::command]
+async fn fan_curves(mode: u32) -> Result<fans::Curves, String> {
+    blocking(move || fans::curves(mode)).await
+}
+#[tauri::command]
+async fn set_fan_curve(mode: u32, cpu: [u8; 8], gpu: [u8; 8], confirmed: bool) -> Result<(), String> {
+    blocking(move || fans::set(mode, cpu, gpu, confirmed)).await
+}
+#[tauri::command]
+async fn reset_fan_curve(mode: u32) -> Result<(), String> {
+    blocking(move || fans::reset(mode)).await
 }
 #[tauri::command]
 async fn set_overdrive(on: bool) -> Result<(), String> {
@@ -114,7 +127,8 @@ fn main() {
         .invoke_handler(tauri::generate_handler![
             get_state, set_mode, set_charge_limit, set_gpu, set_overdrive, set_refresh, set_keyboard,
             list_services, change_service, hotkey_status, restart_pc, quit, set_autostart, osd_last,
-            automation::set_auto_hz, automation::set_auto_gpu
+            automation::set_auto_hz, automation::set_auto_gpu,
+            fan_curves, set_fan_curve, reset_fan_curve
         ])
         .setup(|app| {
             std::thread::spawn(device::reapply_saved);

@@ -69,6 +69,25 @@ test("auto rules live in details and tag the panel rows", async ({ page }) => {
   await expect(page.locator(".auto-tag")).toHaveCount(2);
 });
 
+test("fan curve: guardrail holds, apply asks first, panel shows tag", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 500 });
+  await page.goto("http://127.0.0.1:1420");
+  await page.getByRole("button", { name: "Show details" }).click();
+  const at70 = page.getByRole("slider", { name: "70 °C" });
+  await at70.focus();
+  for (let i = 0; i < 10; i++) await page.keyboard.press("PageDown");
+  await expect(at70).toHaveAttribute("aria-valuenow", "15"); // factory Silent minimum
+  await page.getByRole("slider", { name: "30 °C" }).focus();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.locator(".fan-actions")).toContainText("Not applied yet");
+  await page.locator(".fan-actions").getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("processor slows itself down");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Apply" }).click();
+  await expect(page.locator(".auto-tag", { hasText: "Custom fans" })).toBeVisible();
+  await page.locator(".fan-actions").getByRole("button", { name: "Reset" }).click();
+  await expect(page.locator(".auto-tag", { hasText: "Custom fans" })).toHaveCount(0);
+});
+
 test.describe("website", () => {
   test.use({ viewport: { width: 1120, height: 760 } });
   test("independent website loads and answers release questions", async ({

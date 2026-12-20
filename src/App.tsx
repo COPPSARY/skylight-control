@@ -229,7 +229,7 @@ export function App() {
             </div>
 
             {s.modeSupported && (
-              <Row label="Mode" icon={Gauge} color={modes.find((m) => m.value === s.mode)?.tint ?? C.gray}
+              <Row label="Mode" icon={Gauge} color={modes.find((m) => m.value === s.mode)?.tint ?? C.gray} tag={s.customFans ? "Custom fans" : undefined}
                 extra={s.ac != null && <span className="row-note" title="Each power source remembers its own mode">{s.ac ? "Plugged in" : "On battery"}</span>}>
                 <Segmented label="Performance mode" options={modes} value={s.mode} pending={target<number>("mode")} onHint={setHint}
                   onChange={(v) => apply("mode", v, "set_mode", { mode: v }, `Applying ${modes.find((m) => m.value === v)!.label}…`)} />
@@ -304,7 +304,7 @@ export function App() {
   );
 }
 
-function Row({ label, icon: Icon, color, auto, extra, children }: { label: string; icon: LucideIcon; color: string; auto?: boolean; extra?: React.ReactNode; children: React.ReactNode }) {
+function Row({ label, icon: Icon, color, auto, tag, extra, children }: { label: string; icon: LucideIcon; color: string; auto?: boolean; tag?: string; extra?: React.ReactNode; children: React.ReactNode }) {
   return (
     <div className="row">
       <div className="row-head">
@@ -314,6 +314,7 @@ function Row({ label, icon: Icon, color, auto, extra, children }: { label: strin
           </span>
           {label}
           {auto && <span className="auto-tag" title="Changes automatically when you plug in or unplug. Pick a value to take over.">Auto</span>}
+          {tag && <span className="auto-tag" title="Edit or reset in the details pane">{tag}</span>}
         </span>
         {extra}
       </div>

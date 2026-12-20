@@ -200,3 +200,24 @@ kbd.taken { color: var(--faint); text-decoration: line-through; }
 
 .auto-tag { font-size: 10.5px; font-weight: 600; color: var(--muted); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--hair); }
 .group-body > p.note { font-size: 11.5px; padding: 8px 0; }
+
+/* Fan curve editor */
+.fans { display: flex; flex-direction: column; gap: 10px; padding: 10px 0; }
+.chart { width: 100%; height: auto; touch-action: none; overflow: visible; }
+.chart .gridline { stroke: var(--hair); }
+.chart .axis { font-size: 8.5px; fill: var(--faint); font-variant-numeric: tabular-nums; }
+.chart .forbidden { fill: rgba(255, 69, 58, 0.1); }
+.chart .factory { fill: none; stroke: rgba(255, 255, 255, 0.35); stroke-dasharray: 3 3; stroke-width: 1.2; }
+.chart .now { stroke: rgba(255, 255, 255, 0.25); stroke-width: 1; }
+.chart .now-label { fill: var(--muted); }
+.chart .handle { stroke: #1c1c1e; stroke-width: 2; cursor: ns-resize; transition: r 0.15s; }
+.chart .handle:hover, .chart .handle:focus-visible { r: 7; outline: none; }
+.legend { display: flex; gap: 12px; font-size: 11px; color: var(--muted); }
+.legend span { display: inline-flex; align-items: center; gap: 5px; }
+.legend i { width: 10px; height: 3px; border-radius: 2px; }
+.legend i.dash { background: repeating-linear-gradient(90deg, rgba(255,255,255,.5) 0 3px, transparent 3px 5px); }
+.legend i.zone { height: 8px; width: 10px; background: rgba(255, 69, 58, 0.25); }
+.fan-actions { display: flex; align-items: center; gap: 8px; }
+.fan-actions .muted { flex: 1; font-size: 12px; }
+.btn.small.primary { background: #f2f2f7; color: #111; }
+.btn.small.primary:disabled { background: rgba(255,255,255,.08); color: var(--faint); opacity: 1; }

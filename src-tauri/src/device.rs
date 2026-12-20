@@ -34,6 +34,8 @@ pub struct State {
     pub autostart: bool,
     pub auto_hz: bool,
     pub auto_gpu: bool,
+    /// The active mode uses a custom fan curve.
+    pub custom_fans: bool,
 }
 
 pub fn model() -> String {
@@ -89,6 +91,7 @@ pub fn state() -> State {
     let mut s = State { model: model(), battery, ac, display: crate::display::current(), power: crate::battery::read(), autostart: crate::startup::enabled(), ..Default::default() };
     s.auto_hz = saved.auto_hz;
     s.auto_gpu = saved.auto_gpu;
+    s.custom_fans = saved.mode.is_some_and(|m| saved.fan_curves.contains_key(&m.to_string()));
     s.keyboard_supported = crate::keyboard::available();
     s.keyboard = saved.keyboard.filter(|_| s.keyboard_supported);
     let acpi = match Acpi::open() {
@@ -143,7 +146,10 @@ pub fn apply_mode(mode: u32) -> Result<(), String> {
         return Err("Unknown mode.".into());
     }
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    Acpi::open()?.set(PERF_MODE, mode)?;
+    let acpi = Acpi::open()?;
+    acpi.set(PERF_MODE, mode)?;
+    // The firmware just restored its own curve for this mode; send ours on top.
+    crate::fans::apply_saved(&acpi, mode);
     set_windows_power_mode(mode);
     settings::update(|s| s.mode = Some(mode));
     Ok(())
@@ -248,6 +254,7 @@ pub fn reapply_saved() {
     if let Some(m) = source_mode.or(saved.mode) {
         settings::update(|s| s.mode = Some(m));
         if acpi.set(PERF_MODE, m).is_ok() {
+            crate::fans::apply_saved(&acpi, m);
             set_windows_power_mode(m);
         }
     }
@@ -271,6 +278,11 @@ pub fn probe() {
     };
     for (n, id) in [("perf", PERF_MODE), ("gpu_eco", GPU_ECO), ("gpu_mux", GPU_MUX), ("charge", CHARGE_LIMIT), ("overdrive", OVERDRIVE), ("cpu_fan", CPU_FAN), ("gpu_fan", GPU_FAN), ("cpu_temp", CPU_TEMP), ("gpu_temp", GPU_TEMP)] {
         println!("{n:10} {id:#010x} -> {:#010x}", acpi.get(id));
+    }
+    for (n, id) in [("cpu_curve", CPU_CURVE), ("gpu_curve", GPU_CURVE), ("mid_curve", MID_CURVE)] {
+        for (label, arg) in [("balanced", 0), ("turbo(2)", 2), ("silent(1)", 1)] {
+            println!("{n:10} {label:10} -> {:?}", acpi.get_buffer(id, arg));
+        }
     }
 }
 

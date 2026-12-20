@@ -10,6 +10,9 @@ pub const CPU_FAN: u32 = 0x0011_0013;
 pub const GPU_FAN: u32 = 0x0011_0014;
 pub const CPU_TEMP: u32 = 0x0012_0094;
 pub const GPU_TEMP: u32 = 0x0012_0097;
+pub const CPU_CURVE: u32 = 0x0011_0024;
+pub const GPU_CURVE: u32 = 0x0011_0025;
+pub const MID_CURVE: u32 = 0x0011_0032;
 
 const DSTS: u32 = 0x5354_5344;
 const DEVS: u32 = 0x5356_4544;
@@ -51,18 +54,43 @@ mod imp {
                 Ok(Self(h))
             }
         }
-        fn call(&self, method: u32, id: u32, arg: u32) -> Result<u32, String> {
-            let mut input = [0u8; 16];
-            for (i, w) in [method, 8, id, arg].iter().enumerate() {
-                input[i * 4..i * 4 + 4].copy_from_slice(&w.to_le_bytes());
-            }
+        /// Raw method call: [method][args length][args...] in, up to 16 bytes out.
+        fn raw(&self, method: u32, args: &[u8]) -> Result<([u8; 16], u32), String> {
+            let mut input = Vec::with_capacity(8 + args.len());
+            input.extend_from_slice(&method.to_le_bytes());
+            input.extend_from_slice(&(args.len() as u32).to_le_bytes());
+            input.extend_from_slice(args);
             let mut out = [0u8; 16];
             let mut got = 0;
-            let ok = unsafe { DeviceIoControl(self.0, 0x0022_240C, input.as_ptr().cast(), 16, out.as_mut_ptr().cast(), 16, &mut got, std::ptr::null_mut()) };
+            let ok = unsafe { DeviceIoControl(self.0, 0x0022_240C, input.as_ptr().cast(), input.len() as u32, out.as_mut_ptr().cast(), 16, &mut got, std::ptr::null_mut()) };
             if ok == 0 || got < 4 {
                 return Err(std::io::Error::last_os_error().to_string());
             }
+            Ok((out, got))
+        }
+        fn call(&self, method: u32, id: u32, arg: u32) -> Result<u32, String> {
+            let mut args = [0u8; 8];
+            args[..4].copy_from_slice(&id.to_le_bytes());
+            args[4..].copy_from_slice(&arg.to_le_bytes());
+            let (out, _) = self.raw(method, &args)?;
             Ok(u32::from_le_bytes(out[..4].try_into().unwrap()))
+        }
+        /// DSTS returning a 16-byte buffer (fan curves: 8 temperatures, then 8 speeds).
+        pub fn get_buffer(&self, id: u32, arg: u32) -> Option<[u8; 16]> {
+            let mut args = [0u8; 8];
+            args[..4].copy_from_slice(&id.to_le_bytes());
+            args[4..].copy_from_slice(&arg.to_le_bytes());
+            self.raw(super::DSTS, &args).ok().filter(|(_, got)| *got >= 16).map(|(b, _)| b)
+        }
+        /// DEVS with a byte payload (fan curves). Ok only when firmware reports success.
+        pub fn set_buffer(&self, id: u32, data: &[u8; 16]) -> Result<(), String> {
+            let mut args = id.to_le_bytes().to_vec();
+            args.extend_from_slice(data);
+            let (out, _) = self.raw(super::DEVS, &args)?;
+            match u32::from_le_bytes(out[..4].try_into().unwrap()) {
+                1 => Ok(()),
+                r => Err(format!("Firmware rejected the fan curve (code {r:#x}).")),
+            }
         }
         pub fn get(&self, id: u32) -> u32 {
             self.call(super::DSTS, id, 0).unwrap_or(u32::MAX)

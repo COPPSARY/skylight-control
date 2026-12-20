@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { call, type HotkeyStatus, type Service, type State } from "./api";
 import { Toggle } from "./Segmented";
+import { FanCurve } from "./FanCurve";
 
 type Confirm = { title: string; body: string; action: string; run: () => Promise<void> };
 
@@ -40,6 +41,12 @@ export function Details({ s, onConfirm, say, onHint, refresh, onPending }: { s: 
               onChange={(on) => call("set_autostart", { on }).then(refresh, (e) => say(String(e), true))} />
           </div>
         </Group>
+
+        {s.modeSupported && s.mode != null && (
+          <Group title={`Fans · ${["Balanced", "Turbo", "Silent"][s.mode]}`}>
+            <FanCurve mode={s.mode} temp={s.cpuTemp} onConfirm={onConfirm} say={say} onHint={onHint} refresh={refresh} />
+          </Group>
+        )}
 
         <Group title="When plugging in or unplugging">
           {s.display && s.display.rates.length > 1 && (

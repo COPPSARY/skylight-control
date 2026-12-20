@@ -15,6 +15,8 @@ pub struct Settings {
     pub auto_hz: bool,
     /// "Optimized": Eco on battery (asks first), Standard plugged in.
     pub auto_gpu: bool,
+    /// Custom fan curves keyed by mode ("0" Balanced, "1" Turbo, "2" Silent).
+    pub fan_curves: crate::fans::Saved,
 }
 
 fn path() -> Option<PathBuf> {
