@@ -30,6 +30,8 @@ pub struct State {
     pub keyboard: Option<u32>,
     pub keyboard_supported: bool,
     pub display: Option<crate::display::Display>,
+    pub power: Option<crate::battery::Battery>,
+    pub autostart: bool,
 }
 
 pub fn model() -> String {
@@ -77,7 +79,7 @@ pub fn state() -> State {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let saved = settings::load();
     let (battery, ac) = power();
-    let mut s = State { model: model(), battery, ac, display: crate::display::current(), ..Default::default() };
+    let mut s = State { model: model(), battery, ac, display: crate::display::current(), power: crate::battery::read(), autostart: crate::startup::enabled(), ..Default::default() };
     s.keyboard_supported = crate::keyboard::available();
     s.keyboard = saved.keyboard.filter(|_| s.keyboard_supported);
     let acpi = match Acpi::open() {

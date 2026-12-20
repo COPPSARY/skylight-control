@@ -9,7 +9,7 @@ export function Segmented<T extends string | number>({
   label,
   options,
   value,
-  busy,
+  pending,
   disabled,
   onChange,
   onHint,
@@ -17,12 +17,14 @@ export function Segmented<T extends string | number>({
   label: string;
   options: Option<T>[];
   value: T | null;
-  busy?: boolean;
+  /** Option being switched to; shows a spinner and locks the row until it finishes. */
+  pending?: T;
   disabled?: boolean;
   onChange: (v: T) => void;
   onHint: (text: string) => void;
 }) {
-  const index = options.findIndex((o) => o.value === value);
+  const busy = pending !== undefined;
+  const index = options.findIndex((o) => o.value === (busy ? pending : value));
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const key = (e: React.KeyboardEvent, i: number) => {
     const d = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
@@ -38,6 +40,7 @@ export function Segmented<T extends string | number>({
       role="radiogroup"
       aria-label={label}
       aria-disabled={disabled}
+      aria-busy={busy}
       style={{ "--n": options.length, "--i": index, "--tint": options[index]?.tint } as React.CSSProperties}
       data-tinted={options[index]?.tint ? "" : undefined}
     >
@@ -51,15 +54,15 @@ export function Segmented<T extends string | number>({
           role="radio"
           aria-checked={i === index}
           tabIndex={i === index || (index < 0 && i === 0) ? 0 : -1}
-          disabled={disabled}
-          onClick={() => i !== index && onChange(o.value)}
+          disabled={disabled || (busy && i !== index)}
+          onClick={() => !busy && i !== index && onChange(o.value)}
           onKeyDown={(e) => key(e, i)}
           onPointerEnter={() => onHint(o.hint)}
           onPointerLeave={() => onHint("")}
           onFocus={() => onHint(o.hint)}
           onBlur={() => onHint("")}
         >
-          {o.icon && <o.icon size={13} strokeWidth={2.2} aria-hidden />}
+          {busy && i === index ? <span className="spinner" aria-hidden /> : o.icon && <o.icon size={13} strokeWidth={2.2} aria-hidden />}
           {o.label}
         </button>
       ))}

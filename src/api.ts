@@ -20,6 +20,17 @@ export type State = {
   keyboard: number | null;
   keyboardSupported: boolean;
   display: { hz: number; rates: number[] } | null;
+  power: Power | null;
+  autostart: boolean;
+};
+export type Power = {
+  rateMw: number | null;
+  charging: boolean;
+  remainingMwh: number | null;
+  fullMwh: number | null;
+  designMwh: number | null;
+  cycles: number | null;
+  health: number | null;
 };
 export type Service = {
   id: string;
@@ -53,11 +64,15 @@ const preview: State = {
   keyboard: 2,
   keyboardSupported: true,
   display: { hz: 240, rates: [60, 240] },
+  power: { rateMw: 0, charging: false, remainingMwh: 50600, fullMwh: 63300, designMwh: 90000, cycles: null, health: 70 },
+  autostart: false,
 };
 
 export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
   if (native) return invoke<T>(cmd, args);
-  await new Promise((r) => setTimeout(r, 150));
+  // Mimic slow hardware so the switching states can be previewed.
+  const slow: Record<string, number> = { set_gpu: 2500, set_refresh: 1200, set_mode: 500, change_service: 2000 };
+  await new Promise((r) => setTimeout(r, slow[cmd] ?? 150));
   switch (cmd) {
     case "get_state":
       return { ...preview } as T;
@@ -66,6 +81,7 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
     case "set_overdrive": preview.overdrive = args!.on as boolean; break;
     case "set_keyboard": preview.keyboard = args!.level as number; break;
     case "set_refresh": preview.display!.hz = args!.hz as number; break;
+    case "set_autostart": preview.autostart = args!.on as boolean; break;
     case "set_gpu": {
       const to = args!.mode as Gpu;
       const restart = to === "ultimate" || preview.gpu === "ultimate";

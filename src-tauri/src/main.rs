@@ -1,14 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod acpi;
+mod battery;
 mod device;
 mod display;
 mod hotkeys;
 mod keyboard;
 mod services;
 mod settings;
+mod startup;
 
 use tauri::{
-    menu::{Menu, MenuItem},
+    menu::{CheckMenuItem, Menu, MenuItem},
+    Manager,
     tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
 
@@ -52,6 +55,16 @@ async fn list_services() -> Result<Vec<services::Service>, String> {
 async fn change_service(id: String, action: String, confirmed: bool) -> Result<(), String> {
     blocking(move || services::elevated_change(&id, &action, confirmed)).await
 }
+struct StartupItem(CheckMenuItem<tauri::Wry>);
+
+#[tauri::command]
+fn set_autostart(app: tauri::AppHandle, on: bool) -> Result<(), String> {
+    startup::set(on)?;
+    if let Some(item) = app.try_state::<StartupItem>() {
+        let _ = item.0.set_checked(on);
+    }
+    Ok(())
+}
 #[tauri::command]
 fn hotkey_status() -> hotkeys::Status {
     hotkeys::status()
@@ -93,14 +106,16 @@ fn main() {
         .plugin(hotkeys::plugin())
         .invoke_handler(tauri::generate_handler![
             get_state, set_mode, set_charge_limit, set_gpu, set_overdrive, set_refresh, set_keyboard,
-            list_services, change_service, hotkey_status, restart_pc, quit
+            list_services, change_service, hotkey_status, restart_pc, quit, set_autostart
         ])
         .setup(|app| {
             std::thread::spawn(device::reapply_saved);
             hotkeys::start(app.handle().clone());
             let open = MenuItem::with_id(app, "open", "Show Armourless", true, None::<&str>)?;
+            let auto = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, startup::enabled(), None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&open, &quit])?;
+            let menu = Menu::with_items(app, &[&open, &auto, &quit])?;
+            app.manage(StartupItem(auto));
             let mut tray = TrayIconBuilder::new()
                 .tooltip("Armourless")
                 .menu(&menu)
@@ -108,6 +123,13 @@ fn main() {
                 .on_menu_event(|app, e| match e.id.as_ref() {
                     "open" => hotkeys::show(app),
                     "quit" => app.exit(0),
+                    "autostart" => {
+                        let on = !startup::enabled();
+                        let _ = startup::set(on);
+                        if let Some(item) = app.try_state::<StartupItem>() {
+                            let _ = item.0.set_checked(startup::enabled());
+                        }
+                    }
                     _ => {}
                 })
                 .on_tray_icon_event(|tray, e| {
@@ -119,7 +141,10 @@ fn main() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
-            hotkeys::show(app.handle());
+            // Launched by Windows at sign-in: stay in the tray until called.
+            if !std::env::args().any(|a| a == "--hidden") {
+                hotkeys::show(app.handle());
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

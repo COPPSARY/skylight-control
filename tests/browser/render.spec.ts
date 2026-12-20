@@ -38,6 +38,22 @@ test("details pane is optional extra information", async ({ page }) => {
   await expect(page.getByRole("complementary", { name: "Details" })).toContainText("CPU fan");
 });
 
+test("slow switches show progress and lock the row", async ({ page }) => {
+  await page.goto("http://127.0.0.1:1420");
+  await page.getByRole("radio", { name: "Eco" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Switch to Eco" }).click();
+  await expect(page.locator("footer")).toContainText("Turning off the discrete GPU");
+  await expect(page.getByRole("radiogroup", { name: "GPU mode" })).toHaveAttribute("aria-busy", "true");
+  await expect(page.getByRole("radio", { name: "Ultimate" })).toBeDisabled();
+  await expect(page.locator("footer")).toContainText("GPU mode changed", { timeout: 6000 });
+  await expect(page.getByRole("radio", { name: "Eco" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("charge limit row shows the current battery level", async ({ page }) => {
+  await page.goto("http://127.0.0.1:1420");
+  await expect(page.locator(".battery-now")).toContainText("80%");
+});
+
 test.describe("website", () => {
   test.use({ viewport: { width: 1120, height: 760 } });
   test("independent website loads and answers release questions", async ({

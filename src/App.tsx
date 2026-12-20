@@ -42,12 +42,21 @@ export function App() {
   const [s, setS] = useState<State | null>(null);
   const [hint, setHint] = useState("");
   const [notice, setNotice] = useState<{ text: string; error?: boolean } | null>(null);
-  const [busy, setBusy] = useState<string | null>(null);
+  // A change in flight: which row, the value it is switching to, and what to tell the user meanwhile.
+  const [pending, setPendingState] = useState<{ key: string; target: unknown; text: string } | null>(null);
+  const pendingRef = useRef(false);
+  const setPending = (p: typeof pending) => {
+    pendingRef.current = !!p;
+    setPendingState(p);
+  };
+  const target = <T,>(key: string) => (pending?.key === key ? (pending.target as T) : undefined);
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [expanded, setExpanded] = useState(false);
   const noticeTimer = useRef<number>(undefined);
 
   const refresh = useCallback(async () => {
+    // Never let a poll overwrite the row while a switch is still running.
+    if (pendingRef.current) return;
     try {
       setS(await call<State>("get_state"));
     } catch (e) {
@@ -76,17 +85,15 @@ export function App() {
     };
   }, [refresh]);
 
-  /** Optimistic change: update the UI now, revert by refetching if the device refuses. */
-  async function apply<K extends keyof State>(key: K, value: State[K], cmd: string, args: Record<string, unknown>, done?: string) {
-    setS((p) => (p ? { ...p, [key]: value } : p));
-    setBusy(key);
+  /** Runs a device change, showing the switching state until the device answers. */
+  async function apply(key: string, value: unknown, cmd: string, args: Record<string, unknown>, text = "") {
+    setPending({ key, target: value, text });
     try {
       await call(cmd, args);
-      if (done) say(done);
     } catch (e) {
       say(String(e), true);
     } finally {
-      setBusy(null);
+      setPending(null);
       refresh();
     }
   }
@@ -98,15 +105,19 @@ export function App() {
       say("Switch to Standard and restart first, then choose Eco.", true);
       return;
     }
+    const text =
+      to === "eco" ? "Turning off the discrete GPU… up to 20 s"
+      : from === "eco" ? "Turning on the discrete GPU… up to 20 s"
+      : "Preparing the GPU switch…";
     const run = async () => {
-      setBusy("gpu");
+      setPending({ key: "gpu", target: to, text });
       try {
         const restart = await call<boolean>("set_gpu", { mode: to, confirmed: true });
         say(restart ? "Restart to finish switching the GPU." : "GPU mode changed.");
       } catch (e) {
         say(String(e), true);
       } finally {
-        setBusy(null);
+        setPending(null);
         refresh();
       }
     };
@@ -149,11 +160,12 @@ export function App() {
   }
 
   const restartPending = s?.gpuRestartPending;
-  const line = notice?.text || hint || (restartPending ? "Restart to finish switching the GPU." : "");
+  const working = pending?.text;
+  const line = working || notice?.text || hint || (restartPending ? "Restart to finish switching the GPU." : "");
 
   return (
     <div className={`shell${expanded ? " expanded" : ""}`}>
-      {expanded && s && <Details s={s} onConfirm={setConfirm} say={say} />}
+      {expanded && s && <Details s={s} onConfirm={setConfirm} say={say} onHint={setHint} refresh={refresh} />}
       <section className="panel" aria-label="Armourless">
         <header data-tauri-drag-region>
           <Logo />
@@ -180,22 +192,22 @@ export function App() {
         ) : (
           <>
             <div className="stats" aria-label="Sensors">
-              <Stat label="CPU" value={s.cpuTemp} unit="°" />
-              <Stat label="GPU" value={s.gpuTemp} unit="°" fallback={s.gpu === "eco" ? "Off" : "Idle"} />
+              <Stat label="CPU" value={s.cpuTemp} unit="°" level={heat(s.cpuTemp)} />
+              <Stat label="GPU" value={s.gpuTemp} unit="°" level={heat(s.gpuTemp)} fallback={s.gpu === "eco" ? "Off" : "Idle"} />
               <Stat label="Fans" value={s.cpuFan != null ? Math.max(s.cpuFan, s.gpuFan ?? 0) : null} unit="" small="rpm" />
-              <Stat label="Battery" value={s.battery} unit="%" icon={s.ac ? <Plug size={11} aria-label="Plugged in" /> : null} />
+              <PowerStat s={s} />
             </div>
 
             {s.modeSupported && (
               <Row label="Mode" icon={Gauge} color={modes.find((m) => m.value === s.mode)?.tint ?? C.gray}>
-                <Segmented label="Performance mode" options={modes} value={s.mode} busy={busy === "mode"} onHint={setHint}
-                  onChange={(v) => apply("mode", v, "set_mode", { mode: v })} />
+                <Segmented label="Performance mode" options={modes} value={s.mode} pending={target<number>("mode")} onHint={setHint}
+                  onChange={(v) => apply("mode", v, "set_mode", { mode: v }, `Applying ${modes.find((m) => m.value === v)!.label}…`)} />
               </Row>
             )}
 
             {s.gpu && (
               <Row label="GPU" icon={Cpu} color={gpus.find((g) => g.value === s.gpu)?.tint ?? C.gray}>
-                <Segmented label="GPU mode" options={gpus} value={s.gpu} busy={busy === "gpu"} onHint={setHint} onChange={chooseGpu} />
+                <Segmented label="GPU mode" options={gpus} value={s.gpu} pending={target<Gpu>("gpu")} onHint={setHint} onChange={chooseGpu} />
               </Row>
             )}
 
@@ -217,32 +229,33 @@ export function App() {
                     hint: hz === Math.min(...s.display!.rates) ? `${hz} Hz saves battery.` : `${hz} Hz makes motion smoother and uses more power.`,
                   }))}
                   value={s.display.hz}
-                  busy={busy === "display"}
+                  pending={target<number>("display")}
                   onHint={setHint}
-                  onChange={(hz) => apply("display", { ...s.display!, hz }, "set_refresh", { hz })}
+                  onChange={(hz) => apply("display", hz, "set_refresh", { hz }, "Changing refresh rate… screen may blink")}
                 />
               </Row>
             )}
 
             {s.chargeSupported && (
-              <Row label="Charge limit" icon={BatteryCharging} color={C.green}>
-                <Segmented label="Battery charge limit" options={limits} value={s.chargeLimit} busy={busy === "chargeLimit"} onHint={setHint}
-                  onChange={(v) => apply("chargeLimit", v, "set_charge_limit", { limit: v })} />
+              <Row label="Charge limit" icon={BatteryCharging} color={C.green} extra={<BatteryNow s={s} />}>
+                <Segmented label="Battery charge limit" options={limits} value={s.chargeLimit} pending={target<number>("charge")} onHint={setHint}
+                  onChange={(v) => apply("charge", v, "set_charge_limit", { limit: v })} />
               </Row>
             )}
 
             {s.keyboardSupported && (
               <Row label="Keyboard" icon={Keyboard} color={s.keyboard ? C.yellow : C.gray}>
-                <Segmented label="Keyboard backlight" options={lights} value={s.keyboard} busy={busy === "keyboard"} onHint={setHint}
+                <Segmented label="Keyboard backlight" options={lights} value={s.keyboard} pending={target<number>("keyboard")} onHint={setHint}
                   onChange={(v) => apply("keyboard", v, "set_keyboard", { level: v })} />
               </Row>
             )}
           </>
         )}
 
-        <footer className={notice?.error ? "error" : restartPending && !hint && !notice ? "warn" : ""} aria-live="polite">
+        <footer className={working ? "working" : notice?.error ? "error" : restartPending && !hint && !notice ? "warn" : ""} aria-live="polite">
+          {working && <span className="spinner" aria-hidden />}
           <span>{line}</span>
-          {restartPending && !hint && !notice && (
+          {restartPending && !working && (
             <button className="link" onClick={() => setConfirm({
               title: "Restart now?",
               body: "Save your work first. Windows will restart immediately.",
@@ -275,9 +288,51 @@ function Row({ label, icon: Icon, color, extra, children }: { label: string; ico
   );
 }
 
-function Stat({ label, value, unit, small, fallback = "—", icon }: { label: string; value: number | null; unit: string; small?: string; fallback?: string; icon?: React.ReactNode }) {
+function batteryText(s: State) {
+  if (s.battery == null) return "";
+  const p = s.power;
+  if (p?.charging) return "Charging";
+  if (s.ac) return s.chargeLimit != null && s.battery >= s.chargeLimit - 1 ? "Held at limit" : "Plugged in";
+  if (p?.rateMw && p.rateMw < 0 && p.remainingMwh) {
+    const mins = Math.round((p.remainingMwh / -p.rateMw) * 60);
+    return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, "0")}m left`;
+  }
+  return "On battery";
+}
+
+function BatteryNow({ s }: { s: State }) {
+  if (s.battery == null) return null;
+  const low = !s.ac && s.battery <= 20;
+  return (
+    <span className={`battery-now${low ? " low" : ""}`}>
+      <span className="cell" aria-hidden>
+        <span style={{ width: `${s.battery}%` }} />
+      </span>
+      <strong>{s.battery}%</strong>
+      <span className="muted">· {batteryText(s)}</span>
+    </span>
+  );
+}
+
+/** Live power flow: + while charging, − while discharging. */
+function PowerStat({ s }: { s: State }) {
+  const mw = s.power?.rateMw;
+  const w = mw ? Math.round(Math.abs(mw) / 1000) : 0;
   return (
     <div className="stat">
+      <span className="stat-value">
+        {mw == null ? <span className="dim">—</span> : w === 0 ? <><Plug size={13} />AC</> : <>{mw > 0 ? "+" : "−"}{w}<small> W</small></>}
+      </span>
+      <span className="stat-label">Power</span>
+    </div>
+  );
+}
+
+const heat = (t: number | null) => (t == null ? undefined : t >= 95 ? "hot" : t >= 85 ? "warm" : undefined);
+
+function Stat({ label, value, unit, small, fallback = "—", icon, level }: { label: string; value: number | null; unit: string; small?: string; fallback?: string; icon?: React.ReactNode; level?: string }) {
+  return (
+    <div className={`stat${level ? " " + level : ""}`}>
       <span className="stat-value">
         {value != null ? <>{value.toLocaleString()}{unit}{small && <small> {small}</small>}</> : <span className="dim">{fallback}</span>}
         {icon}
