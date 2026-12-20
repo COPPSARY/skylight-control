@@ -1,150 +1,125 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
-mod hardware;
+mod acpi;
+mod device;
+mod display;
 mod hotkeys;
+mod keyboard;
 mod services;
-use std::sync::Mutex;
+mod settings;
+
 use tauri::{
     menu::{Menu, MenuItem},
-    tray::TrayIconBuilder,
-    Manager,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
 };
-static HARDWARE: Mutex<()> = Mutex::new(());
-static SERVICE_CHANGES: Mutex<()> = Mutex::new(());
+
+async fn blocking<T: Send + 'static>(f: impl FnOnce() -> Result<T, String> + Send + 'static) -> Result<T, String> {
+    tauri::async_runtime::spawn_blocking(f).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+async fn get_state() -> Result<device::State, String> {
+    blocking(|| Ok(device::state())).await
+}
+#[tauri::command]
+async fn set_mode(mode: u32) -> Result<(), String> {
+    blocking(move || device::set_mode(mode)).await
+}
+#[tauri::command]
+async fn set_charge_limit(limit: u32) -> Result<(), String> {
+    blocking(move || device::set_charge_limit(limit)).await
+}
+#[tauri::command]
+async fn set_gpu(mode: String, confirmed: bool) -> Result<bool, String> {
+    blocking(move || device::set_gpu(&mode, confirmed)).await
+}
+#[tauri::command]
+async fn set_overdrive(on: bool) -> Result<(), String> {
+    blocking(move || device::set_overdrive(on)).await
+}
+#[tauri::command]
+async fn set_refresh(hz: u32) -> Result<(), String> {
+    blocking(move || display::set_hz(hz)).await
+}
+#[tauri::command]
+async fn set_keyboard(level: u32) -> Result<(), String> {
+    blocking(move || keyboard::set_brightness(level)).await
+}
+#[tauri::command]
+async fn list_services() -> Result<Vec<services::Service>, String> {
+    blocking(services::list).await
+}
+#[tauri::command]
+async fn change_service(id: String, action: String, confirmed: bool) -> Result<(), String> {
+    blocking(move || services::elevated_change(&id, &action, confirmed)).await
+}
 #[tauri::command]
 fn hotkey_status() -> hotkeys::Status {
     hotkeys::status()
 }
 #[tauri::command]
-fn set_panel_shortcut(app: tauri::AppHandle, shortcut: String) -> Result<(), String> {
-    hotkeys::register_fallback(&app, &shortcut)
-}
-
-#[tauri::command]
-async fn list_services() -> Result<Vec<services::Service>, String> {
-    tauri::async_runtime::spawn_blocking(services::list)
-        .await
-        .map_err(|e| e.to_string())?
-}
-#[tauri::command]
-async fn change_service(id: String, action: String, confirmed: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let _guard = SERVICE_CHANGES
-            .lock()
-            .map_err(|_| "Service manager needs an app restart.")?;
-        services::elevated_change(&id, &action, confirmed)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-#[tauri::command]
-async fn migration_snapshot(app: tauri::AppHandle, confirmed: bool) -> Result<String, String> {
+fn restart_pc(confirmed: bool) -> Result<(), String> {
     if !confirmed {
-        return Err("Confirm before saving a device-settings snapshot.".into());
+        return Err("Restart needs confirmation.".into());
     }
-    let directory = app.path().app_data_dir().map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || {
-        let _guard=HARDWARE.lock().map_err(|_|"Device connection needs an app restart.")?;
-        let device=hardware::snapshot();
-        let service_state=services::list()?;
-        let snapshot=serde_json::json!({"version":1,"device":device,"services":service_state,"scope":"Read-only device snapshot; not a complete import of another application's profiles.","notImported":["Custom fan curves","Per-game profiles","Lighting effects","Key macros","Unreadable firmware settings"],"hardwareChanged":false});
-        std::fs::create_dir_all(&directory).map_err(|e|e.to_string())?;
-        let timestamp=std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_err(|e|e.to_string())?.as_nanos();
-        let path=directory.join(format!("migration-{timestamp}.json"));
-        use std::io::Write;
-        let mut file=std::fs::OpenOptions::new().write(true).create_new(true).open(&path).map_err(|e|e.to_string())?;
-        file.write_all(serde_json::to_string_pretty(&snapshot).map_err(|e|e.to_string())?.as_bytes()).map_err(|e|e.to_string())?;
-        file.sync_all().map_err(|e|e.to_string())?;
-        Ok(path.display().to_string())
-    }).await.map_err(|e|e.to_string())?
+    std::process::Command::new("shutdown").args(["/r", "/t", "0"]).spawn().map(|_| ()).map_err(|e| e.to_string())
+}
+#[tauri::command]
+fn quit(app: tauri::AppHandle) {
+    app.exit(0);
 }
 
-#[tauri::command]
-async fn snapshot() -> Result<hardware::Snapshot, String> {
-    tauri::async_runtime::spawn_blocking(|| {
-        let _lock = HARDWARE
-            .lock()
-            .map_err(|_| "Device connection needs an app restart.")?;
-        Ok(hardware::snapshot())
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
-#[tauri::command]
-async fn apply_setting(kind: String, value: u32, confirmed: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let _lock = HARDWARE
-            .lock()
-            .map_err(|_| "Device connection needs an app restart.")?;
-        hardware::apply(&kind, value, confirmed)
-    })
-    .await
-    .map_err(|e| e.to_string())?
-}
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    // Elevated helper used by the services section.
     if args.get(1).is_some_and(|a| a == "--service-action") {
-        let result = if args.len() == 5 && args[4] == "--confirmed" {
-            services::change(&args[3], &args[2], true)
-        } else {
-            Err("Invalid service action.".into())
-        };
-        if let Err(error) = &result {
-            eprintln!("{error}");
-        }
-        std::process::exit(if result.is_ok() { 0 } else { 1 });
+        let ok = args.len() == 5 && args[4] == "--confirmed" && services::change(&args[3], &args[2], true).is_ok();
+        std::process::exit(if ok { 0 } else { 1 });
     }
-    if args.iter().any(|a| a == "--services-diagnostics") {
-        match services::list() {
-            Ok(list) => println!("{}", serde_json::to_string_pretty(&list).unwrap()),
-            Err(error) => eprintln!("{error}"),
-        };
-        return;
+    if args.iter().any(|a| a == "--probe") {
+        return device::probe();
     }
-    if std::env::args().any(|arg| arg == "--diagnostics") {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&hardware::snapshot())
-                .expect("Snapshot serialization failed")
-        );
-        return;
+    // Debug-only: rewrites overdrive with its current value to exercise the write path.
+    #[cfg(debug_assertions)]
+    if args.iter().any(|a| a == "--write-test") {
+        let on = device::state().overdrive.unwrap_or(false);
+        return println!("overdrive={on} rewrite -> {:?}", device::set_overdrive(on));
     }
+    if args.iter().any(|a| a == "--diagnostics") {
+        return println!("{}", serde_json::to_string_pretty(&device::state()).unwrap());
+    }
+
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
-            hotkeys::toggle(app);
-        }))
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| hotkeys::show(app)))
         .plugin(hotkeys::plugin())
         .invoke_handler(tauri::generate_handler![
-            snapshot,
-            apply_setting,
-            list_services,
-            change_service,
-            migration_snapshot,
-            hotkey_status,
-            set_panel_shortcut
+            get_state, set_mode, set_charge_limit, set_gpu, set_overdrive, set_refresh, set_keyboard,
+            list_services, change_service, hotkey_status, restart_pc, quit
         ])
         .setup(|app| {
+            std::thread::spawn(device::reapply_saved);
             hotkeys::start(app.handle().clone());
-            let open = MenuItem::with_id(app, "open", "Open Armourless", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", "Show Armourless", true, None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&open, &quit])?;
             let mut tray = TrayIconBuilder::new()
                 .tooltip("Armourless")
                 .menu(&menu)
-                .on_menu_event(|app, event| match event.id.as_ref() {
-                    "open" => {
-                        if let Some(w) = app.get_webview_window("main") {
-                            let _ = w.show();
-                            let _ = w.unminimize();
-                            let _ = w.set_focus();
-                        }
-                    }
+                .show_menu_on_left_click(false)
+                .on_menu_event(|app, e| match e.id.as_ref() {
+                    "open" => hotkeys::show(app),
                     "quit" => app.exit(0),
                     _ => {}
+                })
+                .on_tray_icon_event(|tray, e| {
+                    if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = e {
+                        hotkeys::toggle(tray.app_handle());
+                    }
                 });
             if let Some(icon) = app.default_window_icon() {
                 tray = tray.icon(icon.clone());
             }
             tray.build(app)?;
+            hotkeys::show(app.handle());
             Ok(())
         })
         .on_window_event(|window, event| {

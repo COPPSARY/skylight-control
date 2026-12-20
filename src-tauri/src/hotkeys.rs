@@ -48,28 +48,34 @@ pub fn toggle(app: &tauri::AppHandle) {
         }
         *last = Some(now);
     }
-    if let Some(window) = app.get_webview_window("main") {
-        let scale = window.scale_factor().unwrap_or(1.0);
-        let compact = window
-            .inner_size()
-            .is_ok_and(|s| s.width as f64 / scale <= 420.0);
-        if compact && window.is_visible().unwrap_or(false) {
-            let _ = window.hide();
+    if let Some(w) = app.get_webview_window("main") {
+        if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
+            let _ = w.hide();
             return;
         }
-        let _ = window.set_size(tauri::LogicalSize::new(380.0, 620.0));
-        if let Ok(Some(monitor)) = window.current_monitor() {
-            let area = monitor.work_area();
-            let x =
-                area.position.x + area.size.width as i32 - (396.0 * monitor.scale_factor()) as i32;
-            let y = area.position.y + (16.0 * monitor.scale_factor()) as i32;
-            let _ = window.set_position(tauri::PhysicalPosition::new(x.max(area.position.x), y));
-        }
-        let _ = window.emit("panel-open", ());
-        let _ = window.show();
-        let _ = window.unminimize();
-        let _ = window.set_focus();
     }
+    show(app);
+}
+
+static PLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Shows the panel. The first time, it is docked to the right edge of the work area;
+/// after that it stays wherever the user dragged it.
+pub fn show(app: &tauri::AppHandle) {
+    let Some(w) = app.get_webview_window("main") else { return };
+    if !PLACED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+        if let (Ok(Some(m)), Ok(size)) = (w.current_monitor(), w.outer_size()) {
+            let area = m.work_area();
+            let gap = (12.0 * m.scale_factor()) as i32;
+            let x = area.position.x + area.size.width as i32 - size.width as i32 - gap;
+            let y = area.position.y + area.size.height as i32 - size.height as i32 - gap;
+            let _ = w.set_position(tauri::PhysicalPosition::new(x.max(area.position.x), y.max(area.position.y)));
+        }
+    }
+    let _ = w.emit("panel-open", ());
+    let _ = w.show();
+    let _ = w.unminimize();
+    let _ = w.set_focus();
 }
 
 pub fn register_fallback(app: &tauri::AppHandle, choice: &str) -> Result<(), String> {
@@ -119,7 +125,7 @@ pub fn start(app: tauri::AppHandle) {
         update(format!("Fallback registration failed: {error}"), false);
     }
     std::thread::spawn(move || {
-        let model = crate::hardware::snapshot().model;
+        let model = crate::device::model();
         let result = (|| -> Result<(), String> {
             let connection =
                 wmi::WMIConnection::with_namespace_path("ROOT\\WMI").map_err(|e| e.to_string())?;

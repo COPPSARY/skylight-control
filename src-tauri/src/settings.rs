@@ -1,0 +1,38 @@
+//! Small persisted settings. Needed because some firmware values are write-only.
+use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
+
+#[derive(Clone, Default, Serialize, Deserialize)]
+#[serde(default, rename_all = "camelCase")]
+pub struct Settings {
+    pub mode: Option<u32>,
+    pub charge_limit: Option<u32>,
+    pub keyboard: Option<u32>,
+}
+
+fn path() -> Option<PathBuf> {
+    std::env::var_os("APPDATA").map(|d| PathBuf::from(d).join("Armourless").join("settings.json"))
+}
+
+pub fn load() -> Settings {
+    path()
+        .and_then(|p| std::fs::read(p).ok())
+        .and_then(|b| serde_json::from_slice(&b).ok())
+        .unwrap_or_default()
+}
+
+pub fn update(change: impl FnOnce(&mut Settings)) {
+    let mut s = load();
+    change(&mut s);
+    let Some(p) = path() else { return };
+    if let Some(dir) = p.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    // Write-then-rename so a crash never leaves a half-written file.
+    let tmp = p.with_extension("tmp");
+    if let Ok(json) = serde_json::to_vec_pretty(&s) {
+        if std::fs::write(&tmp, json).is_ok() {
+            let _ = std::fs::rename(&tmp, &p);
+        }
+    }
+}
