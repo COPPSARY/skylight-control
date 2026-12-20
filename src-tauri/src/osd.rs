@@ -1,0 +1,90 @@
+//! Small on-screen indicator for hotkey changes. Created once, reused, never takes focus.
+use serde::Serialize;
+use std::sync::{atomic::{AtomicU64, Ordering}, Mutex};
+use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+
+#[derive(Clone, Serialize)]
+pub struct Osd {
+    /// "mode" | "display" | "keyboard" | "error"
+    pub kind: String,
+    pub label: String,
+    pub value: u32,
+}
+
+static LAST: Mutex<Option<Osd>> = Mutex::new(None);
+static GENERATION: AtomicU64 = AtomicU64::new(0);
+const W: f64 = 220.0;
+const H: f64 = 56.0;
+
+/// The indicator page asks for this on first load, so the first message is never lost.
+pub fn last() -> Option<Osd> {
+    LAST.lock().ok().and_then(|l| l.clone())
+}
+
+pub fn show(app: &AppHandle, osd: Osd) {
+    if let Ok(mut l) = LAST.lock() {
+        *l = Some(osd.clone());
+    }
+    let app2 = app.clone();
+    // Window work must happen on the main thread.
+    let _ = app.run_on_main_thread(move || {
+        let app = app2;
+        let w = match app.get_webview_window("osd") {
+            Some(w) => w,
+            None => match WebviewWindowBuilder::new(&app, "osd", WebviewUrl::App("index.html#osd".into()))
+                .title("Armourless indicator")
+                .inner_size(W, H)
+                .decorations(false)
+                .transparent(true)
+                .shadow(false)
+                .always_on_top(true)
+                .skip_taskbar(true)
+                .resizable(false)
+                .focused(false)
+                .visible(false)
+                .build()
+            {
+                Ok(w) => w,
+                Err(_) => return,
+            },
+        };
+        let _ = w.set_ignore_cursor_events(true);
+        if let Ok(Some(m)) = app.primary_monitor() {
+            let a = m.work_area();
+            let s = m.scale_factor();
+            let x = a.position.x + (a.size.width as i32 - (W * s) as i32) / 2;
+            let y = a.position.y + a.size.height as i32 - ((H + 72.0) * s) as i32;
+            let _ = w.set_position(tauri::PhysicalPosition::new(x, y));
+        }
+        let _ = w.emit("osd", osd);
+        show_no_activate(&w);
+    });
+    let gen = GENERATION.fetch_add(1, Ordering::SeqCst) + 1;
+    let app = app.clone();
+    std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(1600));
+        if GENERATION.load(Ordering::SeqCst) == gen {
+            if let Some(w) = app.get_webview_window("osd") {
+                let _ = w.emit("osd-hide", ());
+                std::thread::sleep(std::time::Duration::from_millis(220));
+                if GENERATION.load(Ordering::SeqCst) == gen {
+                    let _ = w.hide();
+                }
+            }
+        }
+    });
+}
+
+/// Show above everything without stealing focus from the game or app in front.
+fn show_no_activate(w: &tauri::WebviewWindow) {
+    use windows::Win32::{Foundation::HWND, UI::WindowsAndMessaging::*};
+    if let Ok(h) = w.hwnd() {
+        let hwnd = HWND(h.0 as _);
+        unsafe {
+            let _ = ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            let _ = SetWindowPos(hwnd, Some(HWND_TOPMOST), 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+        }
+    } else {
+        let _ = w.show();
+    }
+}

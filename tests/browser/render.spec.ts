@@ -52,6 +52,8 @@ test("slow switches show progress and lock the row", async ({ page }) => {
 test("charge limit row shows the current battery level", async ({ page }) => {
   await page.goto("http://127.0.0.1:1420");
   await expect(page.locator(".battery-now")).toContainText("80%");
+  await expect(page.locator(".battery-now")).toHaveClass(/hold/);
+  await expect(page.locator(".battery-now")).toContainText("On hold at 80%");
 });
 
 test.describe("website", () => {

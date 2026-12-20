@@ -40,7 +40,11 @@ export type Service = {
   consequence: string;
   manageable: boolean;
 };
-export type HotkeyStatus = { listener: string; observed: boolean; fallback: string };
+export type HotkeyStatus = {
+  listener: "starting" | "listening" | "working" | "unavailable";
+  detail: string;
+  shortcuts: { keys: string; action: string; ok: boolean }[];
+};
 
 export const native = isTauri();
 
@@ -95,7 +99,15 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
         { id: "ASUSOptimization", title: "Hotkeys and optimization", state: "Running", startMode: "Auto", consequence: "Protected: needed for Fn hotkeys.", manageable: false },
       ] as T;
     case "hotkey_status":
-      return { listener: "Preview", observed: false, fallback: "Ctrl+Shift+F12" } as T;
+      return {
+        listener: "listening",
+        detail: "",
+        shortcuts: [
+          { keys: "Ctrl+Shift+F12", action: "Show or hide the panel", ok: true },
+          { keys: "Ctrl+Shift+F5", action: "Next performance mode", ok: true },
+          { keys: "Ctrl+Shift+Alt+F13", action: "Switch refresh rate", ok: true },
+        ],
+      } as T;
   }
   return undefined as T;
 }

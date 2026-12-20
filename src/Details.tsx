@@ -51,9 +51,19 @@ export function Details({ s, onConfirm, say, onHint, refresh }: { s: State; onCo
           <Item k="GPU fan" v={s.gpuFan != null ? `${s.gpuFan.toLocaleString()} rpm` : "—"} />
         </Group>
 
-        <Group title="Panel shortcut">
-          <Item k="M4 key" v={hotkey ? (hotkey.observed ? "Working" : hotkey.listener.startsWith("Listening") ? "Listening" : "Unavailable") : "—"} />
-          <Item k="Keyboard shortcut" v={hotkey?.fallback ?? "—"} />
+        <Group title="Keys">
+          <Item
+            k="M4 · Fn+F5"
+            v={{ starting: "Starting…", listening: "Ready", working: "Working", unavailable: "Unavailable" }[hotkey?.listener ?? "starting"]}
+            hint={hotkey?.listener === "unavailable" ? hotkey.detail : "M4 shows or hides this panel. Fn+F5 cycles Balanced, Turbo and Silent."}
+            onHint={onHint}
+          />
+          {hotkey?.shortcuts.map((b) => (
+            <div className="item" key={b.keys}>
+              <span className="muted">{b.action}</span>
+              <kbd className={b.ok ? "" : "taken"} title={b.ok ? undefined : "Another app already uses this shortcut"}>{b.keys.replace(/\+/g, " ")}</kbd>
+            </div>
+          ))}
         </Group>
 
         <Group title={`Background services${services ? ` · ${running} running` : ""}`}>

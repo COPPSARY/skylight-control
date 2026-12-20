@@ -1,46 +1,84 @@
+//! Laptop keys (ASUS WMI key events) and global keyboard shortcuts, mapped to one set of actions.
 use serde::{Deserialize, Serialize};
 use std::{
-    sync::Mutex,
+    sync::{atomic::{AtomicBool, Ordering}, Mutex},
     time::{Duration, Instant},
 };
-use tauri::{Emitter, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Action {
+    TogglePanel,
+    NextMode,
+    PrevMode,
+    Mode(u32),
+    ToggleRefresh,
+    Gpu(&'static str),
+    KeyboardUp,
+    KeyboardDown,
+}
+
+/// Keyboard shortcuts. Shown in the details pane in this order.
+pub const SHORTCUTS: &[(&str, Action, &str)] = &[
+    ("Ctrl+Shift+F12", Action::TogglePanel, "Show or hide the panel"),
+    ("Ctrl+Shift+F5", Action::NextMode, "Next performance mode"),
+    ("Ctrl+Shift+Alt+F5", Action::PrevMode, "Previous performance mode"),
+    ("Ctrl+Shift+Alt+F13", Action::ToggleRefresh, "Switch refresh rate"),
+    ("Ctrl+Shift+Alt+F14", Action::Gpu("eco"), "GPU Eco (asks first)"),
+    ("Ctrl+Shift+Alt+F15", Action::Gpu("standard"), "GPU Standard"),
+    ("Ctrl+Shift+Alt+F16", Action::Mode(2), "Silent"),
+    ("Ctrl+Shift+Alt+F17", Action::Mode(0), "Balanced"),
+    ("Ctrl+Shift+Alt+F18", Action::Mode(1), "Turbo"),
+];
+
+/// ASUS hotkey event IDs (AsusAtkWmiEvent.EventID).
+fn key_action(model: &str, id: u32) -> Option<Action> {
+    let m = model.to_lowercase();
+    match id {
+        56 => Some(Action::TogglePanel),                               // M4 / ROG key
+        95 if m.contains("z13") => Some(Action::TogglePanel),          // Flow Z13 control key
+        139 if m.contains("proart") => Some(Action::TogglePanel),      // ProArt dial key
+        174 => Some(Action::NextMode),                                 // Fn+F5
+        196 => Some(Action::KeyboardUp),                               // Fn+F3
+        197 => Some(Action::KeyboardDown),                             // Fn+F2
+        _ => None,
+    }
+}
 
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
+pub struct Binding {
+    pub keys: String,
+    pub action: String,
+    pub ok: bool,
+}
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Status {
+    /// "starting" | "listening" | "working" | "unavailable"
     pub listener: String,
-    pub observed: bool,
-    pub fallback: String,
+    pub detail: String,
+    pub shortcuts: Vec<Binding>,
 }
 static STATUS: Mutex<Option<Status>> = Mutex::new(None);
-static LAST_TOGGLE: Mutex<Option<Instant>> = Mutex::new(None);
 
 pub fn status() -> Status {
-    STATUS
-        .lock()
-        .ok()
-        .and_then(|s| s.clone())
-        .unwrap_or(Status {
-            listener: "Starting ASUS event listener".into(),
-            observed: false,
-            fallback: "Ctrl+Shift+F12".into(),
-        })
+    STATUS.lock().ok().and_then(|s| s.clone()).unwrap_or(Status { listener: "starting".into(), detail: String::new(), shortcuts: vec![] })
 }
-fn update(listener: String, observed: bool) {
-    if let Ok(mut state) = STATUS.lock() {
-        let old = state
-            .as_ref()
-            .map(|s| s.fallback.clone())
-            .unwrap_or("Ctrl+Shift+F12".into());
-        *state = Some(Status {
-            listener,
-            observed,
-            fallback: old,
-        });
+fn set_listener(state: &str, detail: String) {
+    if let Ok(mut s) = STATUS.lock() {
+        let shortcuts = s.as_ref().map(|x| x.shortcuts.clone()).unwrap_or_default();
+        *s = Some(Status { listener: state.into(), detail, shortcuts });
     }
 }
-pub fn toggle(app: &tauri::AppHandle) {
+
+// ---------- panel ----------
+
+static LAST_TOGGLE: Mutex<Option<Instant>> = Mutex::new(None);
+static PLACED: AtomicBool = AtomicBool::new(false);
+
+pub fn toggle(app: &AppHandle) {
     if let Ok(mut last) = LAST_TOGGLE.lock() {
         let now = Instant::now();
         if last.is_some_and(|old| now.duration_since(old) < Duration::from_millis(300)) {
@@ -57,13 +95,11 @@ pub fn toggle(app: &tauri::AppHandle) {
     show(app);
 }
 
-static PLACED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-
-/// Shows the panel. The first time, it is docked to the right edge of the work area;
+/// Shows the panel. The first time it docks to the bottom-right of the work area;
 /// after that it stays wherever the user dragged it.
-pub fn show(app: &tauri::AppHandle) {
+pub fn show(app: &AppHandle) {
     let Some(w) = app.get_webview_window("main") else { return };
-    if !PLACED.swap(true, std::sync::atomic::Ordering::Relaxed) {
+    if !PLACED.swap(true, Ordering::Relaxed) {
         if let (Ok(Some(m)), Ok(size)) = (w.current_monitor(), w.outer_size()) {
             let area = m.work_area();
             let gap = (12.0 * m.scale_factor()) as i32;
@@ -78,80 +114,131 @@ pub fn show(app: &tauri::AppHandle) {
     let _ = w.set_focus();
 }
 
-pub fn register_fallback(app: &tauri::AppHandle, choice: &str) -> Result<(), String> {
-    if !matches!(choice, "Ctrl+Shift+F12" | "Ctrl+Alt+F12") {
-        return Err("Unsupported shortcut.".into());
-    }
-    let old = status().fallback;
-    if old == choice && app.global_shortcut().is_registered(choice) {
-        return Ok(());
-    }
-    app.global_shortcut()
-        .register(choice)
-        .map_err(|e| format!("Shortcut is unavailable: {e}"))?;
-    if old != choice {
-        let _ = app.global_shortcut().unregister(old.as_str());
-    }
-    if let Ok(mut state) = STATUS.lock() {
-        let s = state.get_or_insert(status_default());
-        s.fallback = choice.into();
-    }
-    Ok(())
+fn panel_visible(app: &AppHandle) -> bool {
+    app.get_webview_window("main").is_some_and(|w| w.is_visible().unwrap_or(false))
 }
-fn status_default() -> Status {
-    Status {
-        listener: "Starting ASUS event listener".into(),
-        observed: false,
-        fallback: "Ctrl+Shift+F12".into(),
+
+// ---------- actions ----------
+
+const MODE_ORDER: [u32; 3] = [0, 1, 2]; // Balanced -> Turbo -> Silent
+fn mode_name(m: u32) -> &'static str {
+    match m { 1 => "Turbo", 2 => "Silent", _ => "Balanced" }
+}
+
+/// Feedback: refresh the panel if it is open, otherwise show the on-screen indicator.
+fn feedback(app: &AppHandle, osd: crate::osd::Osd) {
+    if panel_visible(app) {
+        let _ = app.emit_to("main", "state-changed", ());
+    } else {
+        crate::osd::show(app, osd);
     }
 }
+fn failed(app: &AppHandle, e: String) {
+    crate::osd::show(app, crate::osd::Osd { kind: "error".into(), label: e, value: 0 });
+}
+
+pub fn perform(app: &AppHandle, action: Action) {
+    use crate::osd::Osd;
+    if action == Action::TogglePanel {
+        return toggle(app);
+    }
+    if let Action::Gpu(target) = action {
+        // GPU switches can close apps or need a restart: always go through the panel's confirmation.
+        show(app);
+        let _ = app.emit_to("main", "gpu-request", target);
+        return;
+    }
+    let app = app.clone();
+    std::thread::spawn(move || match action {
+        Action::NextMode | Action::PrevMode | Action::Mode(_) => {
+            let cur = crate::settings::load().mode.unwrap_or(0);
+            let i = MODE_ORDER.iter().position(|m| *m == cur).unwrap_or(0);
+            let next = match action {
+                Action::Mode(m) => m,
+                Action::NextMode => MODE_ORDER[(i + 1) % 3],
+                _ => MODE_ORDER[(i + 2) % 3],
+            };
+            match crate::device::set_mode(next) {
+                Ok(()) => feedback(&app, Osd { kind: "mode".into(), label: mode_name(next).into(), value: next }),
+                Err(e) => failed(&app, e),
+            }
+        }
+        Action::ToggleRefresh => {
+            let Some(d) = crate::display::current() else { return failed(&app, "Built-in display is not active.".into()) };
+            let (lo, hi) = (*d.rates.first().unwrap_or(&60), *d.rates.last().unwrap_or(&60));
+            let to = if d.hz == hi { lo } else { hi };
+            match crate::display::set_hz(to) {
+                Ok(()) => feedback(&app, Osd { kind: "display".into(), label: format!("{to} Hz"), value: to }),
+                Err(e) => failed(&app, e),
+            }
+        }
+        Action::KeyboardUp | Action::KeyboardDown => {
+            let cur = crate::settings::load().keyboard.unwrap_or(2);
+            let to = if action == Action::KeyboardUp { (cur + 1).min(3) } else { cur.saturating_sub(1) };
+            match crate::keyboard::set_brightness(to) {
+                Ok(()) => feedback(&app, Osd { kind: "keyboard".into(), label: ["Off", "Low", "Mid", "High"][to as usize].into(), value: to }),
+                Err(e) => failed(&app, e),
+            }
+        }
+        _ => {}
+    });
+}
+
+// ---------- wiring ----------
+
 pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
     tauri_plugin_global_shortcut::Builder::new()
-        .with_handler(|app, _, event| {
-            if event.state() == ShortcutState::Pressed {
-                toggle(app);
+        .with_handler(|app, shortcut, event| {
+            if event.state() != ShortcutState::Pressed {
+                return;
+            }
+            for (keys, action, _) in SHORTCUTS {
+                if keys.parse::<tauri_plugin_global_shortcut::Shortcut>().is_ok_and(|s| &s == shortcut) {
+                    perform(app, *action);
+                }
             }
         })
         .build()
 }
-fn mapped(model: &str, event: u32) -> bool {
-    event == 56
-        || (event == 95 && model.contains("Z13"))
-        || (event == 139 && model.to_lowercase().contains("proart"))
+
+/// True when the vendor service that normally handles Fn+F2/F3 is running,
+/// in which case Armourless leaves those keys alone so a press never counts twice.
+fn vendor_handles_backlight() -> bool {
+    crate::services::list().map(|l| l.iter().any(|s| s.id.eq_ignore_ascii_case("ASUSOptimization") && s.state == "Running")).unwrap_or(true)
 }
 
-pub fn start(app: tauri::AppHandle) {
-    if let Err(error) = register_fallback(&app, "Ctrl+Shift+F12") {
-        update(format!("Fallback registration failed: {error}"), false);
+pub fn start(app: AppHandle) {
+    let shortcuts = SHORTCUTS
+        .iter()
+        .map(|(keys, _, label)| Binding { keys: (*keys).into(), action: (*label).into(), ok: app.global_shortcut().register(*keys).is_ok() })
+        .collect();
+    if let Ok(mut s) = STATUS.lock() {
+        *s = Some(Status { listener: "starting".into(), detail: String::new(), shortcuts });
     }
     std::thread::spawn(move || {
         let model = crate::device::model();
         let result = (|| -> Result<(), String> {
-            let connection =
-                wmi::WMIConnection::with_namespace_path("ROOT\\WMI").map_err(|e| e.to_string())?;
+            let conn = wmi::WMIConnection::with_namespace_path("ROOT\\WMI").map_err(|e| e.to_string())?;
             #[derive(Deserialize)]
             struct Event {
                 #[serde(rename = "EventID")]
                 id: u32,
             }
-            let events = connection
-                .raw_notification::<Event>("SELECT * FROM AsusAtkWmiEvent")
-                .map_err(|e| e.to_string())?;
-            update(
-                "Listening for ASUS control-key events; physical key validation pending".into(),
-                false,
-            );
+            let events = conn.raw_notification::<Event>("SELECT * FROM AsusAtkWmiEvent").map_err(|e| e.to_string())?;
+            set_listener("listening", "Waiting for a key press".into());
             for event in events {
-                let event = event.map_err(|e| e.to_string())?;
-                if mapped(&model, event.id) {
-                    update("ASUS control-key event received".into(), true);
-                    toggle(&app);
+                let id = event.map_err(|e| e.to_string())?.id;
+                let Some(action) = key_action(&model, id) else { continue };
+                if matches!(action, Action::KeyboardUp | Action::KeyboardDown) && vendor_handles_backlight() {
+                    continue;
                 }
+                set_listener("working", format!("Last key event {id}"));
+                perform(&app, action);
             }
             Err("The event subscription ended".into())
         })();
-        if let Err(error) = result {
-            update(format!("ASUS event listener unavailable: {error}. Use the fallback shortcut. No services were changed."),false);
+        if let Err(e) = result {
+            set_listener("unavailable", format!("{e}. Use Ctrl+Shift+F12 instead."));
         }
     });
 }
@@ -160,10 +247,16 @@ pub fn start(app: tauri::AppHandle) {
 mod tests {
     use super::*;
     #[test]
-    fn keys_are_scoped() {
-        assert!(mapped("ROG Zephyrus M16 GU604VI", 56));
-        assert!(!mapped("ROG Zephyrus M16 GU604VI", 95));
-        assert!(!mapped("ROG Zephyrus M16 GU604VI", 124));
-        assert!(mapped("ROG Flow Z13", 95));
+    fn keys_are_scoped_to_models() {
+        assert_eq!(key_action("ROG Zephyrus M16 GU604VI", 56), Some(Action::TogglePanel));
+        assert_eq!(key_action("ROG Zephyrus M16 GU604VI", 174), Some(Action::NextMode));
+        assert_eq!(key_action("ROG Zephyrus M16 GU604VI", 95), None);
+        assert_eq!(key_action("ROG Flow Z13", 95), Some(Action::TogglePanel));
+    }
+    #[test]
+    fn shortcuts_parse() {
+        for (keys, _, _) in SHORTCUTS {
+            assert!(keys.parse::<tauri_plugin_global_shortcut::Shortcut>().is_ok(), "{keys}");
+        }
     }
 }

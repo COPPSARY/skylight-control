@@ -53,6 +53,7 @@ export function App() {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [expanded, setExpanded] = useState(false);
   const noticeTimer = useRef<number>(undefined);
+  const chooseGpuRef = useRef<(g: Gpu) => void>(() => {});
 
   const refresh = useCallback(async () => {
     // Never let a poll overwrite the row while a switch is still running.
@@ -76,12 +77,19 @@ export function App() {
     const id = setInterval(() => document.visibilityState === "visible" && refresh(), 2000);
     const vis = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", vis);
-    let un: (() => void) | undefined;
-    if (native) listen("panel-open", refresh).then((f) => (un = f));
+    const subs = native
+      ? [
+          listen("panel-open", refresh),
+          // A hotkey changed something while the panel was open.
+          listen("state-changed", refresh),
+          // GPU hotkeys route through the panel so the usual confirmation appears.
+          listen<Gpu>("gpu-request", (e) => chooseGpuRef.current(e.payload)),
+        ]
+      : [];
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", vis);
-      un?.();
+      subs.forEach((p) => p.then((f) => f()));
     };
   }, [refresh]);
 
@@ -98,6 +106,7 @@ export function App() {
     }
   }
 
+  chooseGpuRef.current = chooseGpu;
   function chooseGpu(to: Gpu) {
     if (!s) return;
     const from = s.gpu;
@@ -288,28 +297,38 @@ function Row({ label, icon: Icon, color, extra, children }: { label: string; ico
   );
 }
 
-function batteryText(s: State) {
-  if (s.battery == null) return "";
+type BatteryLook = "charging" | "hold" | "low" | "battery";
+
+/** Battery state: colour and glyph come from this, so it reads without the text. */
+function batteryState(s: State): [BatteryLook, string] {
   const p = s.power;
-  if (p?.charging) return "Charging";
-  if (s.ac) return s.chargeLimit != null && s.battery >= s.chargeLimit - 1 ? "Held at limit" : "Plugged in";
+  const level = s.battery ?? 0;
+  if (p?.charging) return ["charging", "Charging"];
+  if (s.ac) {
+    if (level >= 99) return ["hold", "Fully charged"];
+    if (s.chargeLimit != null && level >= s.chargeLimit - 2) return ["hold", `On hold at ${s.chargeLimit}%`];
+    return ["hold", "Plugged in, not charging"];
+  }
+  let text = "On battery";
   if (p?.rateMw && p.rateMw < 0 && p.remainingMwh) {
     const mins = Math.round((p.remainingMwh / -p.rateMw) * 60);
-    return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, "0")}m left`;
+    text = `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, "0")}m left`;
   }
-  return "On battery";
+  return [level <= 20 ? "low" : "battery", text];
 }
 
 function BatteryNow({ s }: { s: State }) {
   if (s.battery == null) return null;
-  const low = !s.ac && s.battery <= 20;
+  const [look, text] = batteryState(s);
   return (
-    <span className={`battery-now${low ? " low" : ""}`}>
+    <span className={`battery-now ${look}`}>
       <span className="cell" aria-hidden>
-        <span style={{ width: `${s.battery}%` }} />
+        <span className="fill" style={{ width: `${Math.max(s.battery, 8)}%` }} />
+        {look === "charging" && <Zap className="glyph" size={9} strokeWidth={0} fill="currentColor" />}
+        {look === "hold" && <Plug className="glyph" size={9} strokeWidth={2.6} />}
       </span>
       <strong>{s.battery}%</strong>
-      <span className="muted">· {batteryText(s)}</span>
+      <span className="state">· {text}</span>
     </span>
   );
 }

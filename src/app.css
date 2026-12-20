@@ -153,14 +153,40 @@ footer.warn { color: var(--orange); }
 footer.working { color: var(--text); }
 @media (prefers-reduced-motion: reduce) { .spinner { animation: spin 1.6s linear infinite !important; } }
 
-/* Current battery beside the charge limit */
-.battery-now { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
-.battery-now strong { font-weight: 600; }
-.cell { position: relative; width: 20px; height: 10px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.45); padding: 1px; }
-.cell::after { content: ""; position: absolute; right: -3px; top: 2.5px; width: 2px; height: 3px; border-radius: 0 1px 1px 0; background: rgba(255, 255, 255, 0.45); }
-.cell span { display: block; height: 100%; border-radius: 1.5px; background: #fff; }
-.battery-now.low .cell span { background: var(--red); }
-.battery-now.low strong { color: var(--red); }
+/* Current battery beside the charge limit. Colour = state:
+   green charging, blue on hold at the limit, white on battery, red when low. */
+.battery-now { --b: #fff; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.battery-now.charging { --b: #30d158; }
+.battery-now.hold { --b: #0a84ff; }
+.battery-now.low { --b: #ff453a; }
+.battery-now strong { font-weight: 600; transition: color 0.3s; }
+.battery-now:is(.charging, .hold, .low) strong { color: var(--b); }
+.battery-now .state { color: var(--muted); }
+.cell { position: relative; width: 22px; height: 11px; border-radius: 3px; border: 1px solid rgba(255, 255, 255, 0.45); padding: 1px; }
+.cell::after { content: ""; position: absolute; right: -3px; top: 3px; width: 2px; height: 3px; border-radius: 0 1px 1px 0; background: rgba(255, 255, 255, 0.45); }
+.cell .fill { display: block; height: 100%; border-radius: 1.5px; background: var(--b); transition: width 0.6s var(--spring), background 0.3s; }
+.cell .glyph { position: absolute; inset: 0; margin: auto; color: #fff; filter: drop-shadow(0 0 1px rgba(0, 0, 0, 0.8)); }
+.battery-now.charging .fill { animation: charge 2s ease-in-out infinite; }
+@keyframes charge { 50% { opacity: 0.65; } }
+
+/* Key caps in the details pane */
+kbd { font: 600 11px/1 "Segoe UI Variable Text", "Segoe UI", system-ui; color: var(--text); padding: 4px 6px; border-radius: 5px; background: rgba(255, 255, 255, 0.08); box-shadow: inset 0 -1px 0 rgba(0, 0, 0, 0.4), inset 0 0.5px 0 rgba(255, 255, 255, 0.15); white-space: nowrap; }
+kbd.taken { color: var(--faint); text-decoration: line-through; }
+
+/* Hotkey indicator window */
+.osd-page, .osd-page body, .osd-page #root { background: transparent; }
+.osd-page #root { display: grid; place-items: center; }
+.osd {
+  display: flex; align-items: center; gap: 10px; min-width: 160px; height: 44px; padding: 0 16px 0 8px; border-radius: 22px;
+  background: linear-gradient(180deg, rgba(70, 70, 74, 0.92), rgba(38, 38, 41, 0.94));
+  box-shadow: inset 0 0.5px 0 rgba(255, 255, 255, 0.35), 0 0 0 0.5px rgba(0, 0, 0, 0.5), 0 8px 24px rgba(0, 0, 0, 0.45);
+  opacity: 0; transform: scale(0.9) translateY(6px); transition: opacity 0.2s, transform 0.3s var(--spring);
+}
+.osd.in { opacity: 1; transform: none; }
+.tile.big { width: 28px; height: 28px; border-radius: 14px; }
+.osd-text { display: flex; flex-direction: column; line-height: 1.15; }
+.osd-text small { font-size: 10.5px; color: var(--muted); }
+.osd-text strong { font-size: 14px; font-weight: 600; }
 
 .item .toggle { width: 100%; justify-content: space-between; font-size: 13px; color: var(--text); }
 .btn.small { display: inline-flex; align-items: center; gap: 6px; }

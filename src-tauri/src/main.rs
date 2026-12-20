@@ -5,6 +5,7 @@ mod device;
 mod display;
 mod hotkeys;
 mod keyboard;
+mod osd;
 mod services;
 mod settings;
 mod startup;
@@ -66,6 +67,10 @@ fn set_autostart(app: tauri::AppHandle, on: bool) -> Result<(), String> {
     Ok(())
 }
 #[tauri::command]
+fn osd_last() -> Option<osd::Osd> {
+    osd::last()
+}
+#[tauri::command]
 fn hotkey_status() -> hotkeys::Status {
     hotkeys::status()
 }
@@ -106,7 +111,7 @@ fn main() {
         .plugin(hotkeys::plugin())
         .invoke_handler(tauri::generate_handler![
             get_state, set_mode, set_charge_limit, set_gpu, set_overdrive, set_refresh, set_keyboard,
-            list_services, change_service, hotkey_status, restart_pc, quit, set_autostart
+            list_services, change_service, hotkey_status, restart_pc, quit, set_autostart, osd_last
         ])
         .setup(|app| {
             std::thread::spawn(device::reapply_saved);
