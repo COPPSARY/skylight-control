@@ -6,10 +6,12 @@
   "license": "GPL-3.0-only",
   "scripts": {
     "dev": "vite --host 127.0.0.1",
+    "site:dev": "npm --prefix site run dev",
+    "site:build": "npm --prefix site run build",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview --host 127.0.0.1",
     "tauri": "tauri",
-    "test": "vitest run"
+    "test": "cargo test --manifest-path src-tauri/Cargo.toml"
   },
   "dependencies": {
     "@tauri-apps/api": "^2",
@@ -22,8 +24,8 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@vitejs/plugin-react": "^6.3.1",
+    "prettier": "^3.10.3",
     "typescript": "^7.1.2",
-    "vite": "^8.4.4",
-    "vitest": "^5.1.2"
+    "vite": "^8.4.4"
   }
 }

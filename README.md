@@ -23,3 +23,15 @@ Each completed step is verified, committed, and pushed separately. Initial hardw
 Sensitive changes require a fresh explanation and confirmation every time. Unsupported controls never simulate successful changes. Firmware remains responsible for cooling by default. Neutral materials and monochrome icons take priority over colored tiles; color communicates status only.
 
 Licensed under GPL-3.0-only. See LICENSE. Dependencies retain their respective licenses.
+
+## Current implementation
+
+The dashboard and compact panel use dark appearance only. Settings offers full refraction or reduced effects. Short CSS transitions use opacity and transforms; reduced-motion disables animation. Hardware polling pauses while the document is hidden.
+
+Native read-only detection was exercised on the M16 GU604VI: model, AC source, battery percentage, CPU temperature, and both fan speeds returned readings. GPU temperature, firmware preset, and charge-limit readback were unavailable on this machine. Those controls remain disabled. Firmware writes are experimental, require fresh confirmation, and have not been physically tested. Advanced tuning, graphics routing, lighting, automation, broader model support, hidden-webview teardown, and release packaging remain unfinished.
+
+Use `cargo run --manifest-path src-tauri/Cargo.toml -- --diagnostics` for a single read-only snapshot. No settings are changed by diagnostics or tests.
+
+## Product website
+
+`site/` is an independent Vite project with its own package manifest and lockfile. See [website setup and Vercel instructions](site/README.md). Use `npm --prefix site ci`, then `npm run site:dev` from this directory, or run `npm ci` and `npm run dev` inside `site/`. The website runs at http://localhost:1421; the app preview runs at http://localhost:1420.
