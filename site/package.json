@@ -2,14 +2,27 @@
   "name": "armourless-website",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
   "license": "GPL-3.0-only",
+  "engines": {
+    "node": "20.x || 22.x || 24.x"
+  },
   "scripts": {
-    "dev": "vite --host 127.0.0.1 --port 1421 --strictPort",
-    "build": "vite build",
-    "preview": "vite preview --host 127.0.0.1 --port 1421"
+    "dev": "next dev -H 127.0.0.1 -p 1421",
+    "build": "next build",
+    "start": "npx serve out -l 1421"
+  },
+  "dependencies": {
+    "lucide-react": "^1.94.0",
+    "motion": "^15.0.3",
+    "next": "^16.5.3",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
-    "vite": "^8.4.4"
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2"
   }
 }
