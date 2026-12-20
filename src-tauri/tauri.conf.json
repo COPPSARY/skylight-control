@@ -3,10 +3,38 @@
   "productName": "Armourless",
   "version": "0.1.0",
   "identifier": "com.nithkidd.armourless",
-  "build": {"beforeDevCommand": "npm run dev", "beforeBuildCommand": "npm run build", "devUrl": "http://127.0.0.1:1420", "frontendDist": "../dist"},
-  "app": {
-    "windows": [{"label": "main", "title": "Armourless", "width": 1120, "height": 760, "minWidth": 360, "minHeight": 480, "decorations": false, "resizable": true}],
-    "security": {"csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"}
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "beforeBuildCommand": "npm run build",
+    "devUrl": "http://127.0.0.1:1420",
+    "frontendDist": "../dist"
   },
-  "bundle": {"active": false}
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Armourless",
+        "width": 340,
+        "height": 500,
+        "resizable": false,
+        "maximizable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": true,
+        "visible": false,
+        "theme": "Dark",
+        "windowEffects": {
+          "effects": [
+            "mica"
+          ]
+        }
+      }
+    ],
+    "security": {
+      "csp": "default-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src ipc: http://ipc.localhost"
+    }
+  },
+  "bundle": {
+    "active": false
+  }
 }

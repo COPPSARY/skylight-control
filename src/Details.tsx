@@ -1,0 +1,101 @@
+import { useEffect, useState } from "react";
+import { call, type HotkeyStatus, type Service, type State } from "./api";
+
+type Confirm = { title: string; body: string; action: string; run: () => Promise<void> };
+
+/** Optional side pane: extra information only. Every control lives in the panel. */
+export function Details({ s, onConfirm, say }: { s: State; onConfirm: (c: Confirm) => void; say: (t: string, e?: boolean) => void }) {
+  const [services, setServices] = useState<Service[] | null>(null);
+  const [hotkey, setHotkey] = useState<HotkeyStatus | null>(null);
+  const loadServices = () => call<Service[]>("list_services").then(setServices).catch(() => setServices([]));
+  useEffect(() => {
+    loadServices();
+    call<HotkeyStatus>("hotkey_status").then(setHotkey).catch(() => {});
+  }, []);
+
+  const gpuName = { eco: "Eco", standard: "Standard", ultimate: "Ultimate" }[s.gpu ?? "standard"];
+  const running = services?.filter((x) => x.state === "Running").length ?? 0;
+
+  return (
+    <aside className="details" aria-label="Details">
+      <div className="details-scroll">
+        <Group title="This laptop">
+          <Item k="Model" v={s.model} />
+          <Item k="Firmware" v={s.driver ? "Not connected" : "Connected"} />
+          <Item k="GPU mode" v={s.gpuRestartPending ? `${gpuName} after restart` : gpuName} />
+          <Item k="Keyboard lighting" v={s.keyboardSupported ? "Detected" : "Not found"} />
+          {s.display && <Item k="Built-in display" v={`${s.display.hz} Hz · ${s.display.rates.join(" / ")} Hz available`} />}
+        </Group>
+
+        <Group title="Sensors">
+          <Item k="CPU temperature" v={s.cpuTemp != null ? `${s.cpuTemp} °C` : "—"} />
+          <Item k="GPU temperature" v={s.gpuTemp != null ? `${s.gpuTemp} °C` : s.gpu === "eco" ? "GPU off" : "GPU idle"} />
+          <Item k="CPU fan" v={s.cpuFan != null ? `${s.cpuFan.toLocaleString()} rpm` : "—"} />
+          <Item k="GPU fan" v={s.gpuFan != null ? `${s.gpuFan.toLocaleString()} rpm` : "—"} />
+          <Item k="Battery" v={s.battery != null ? `${s.battery}%${s.ac ? " · plugged in" : " · on battery"}` : "—"} />
+        </Group>
+
+        <Group title="Panel shortcut">
+          <Item k="M4 key" v={hotkey ? (hotkey.observed ? "Working" : hotkey.listener.startsWith("Listening") ? "Listening" : "Unavailable") : "—"} />
+          <Item k="Keyboard shortcut" v={hotkey?.fallback ?? "—"} />
+        </Group>
+
+        <Group title={`Background services${services ? ` · ${running} running` : ""}`}>
+          {!services && <p className="muted">Loading…</p>}
+          {services?.length === 0 && <p className="muted">No vendor services found.</p>}
+          {services?.map((svc) => {
+            const on = svc.state === "Running";
+            return (
+              <div className="svc" key={svc.id} title={svc.consequence}>
+                <div className="svc-text">
+                  <span>{svc.title}</span>
+                  <span className="muted">{on ? "Running" : svc.state}{!svc.manageable && " · Protected"}</span>
+                </div>
+                {svc.manageable && (
+                  <button
+                    className="btn small"
+                    onClick={() =>
+                      onConfirm({
+                        title: `${on ? "Stop" : "Start"} ${svc.title}?`,
+                        body: `${svc.consequence} Windows will ask for administrator approval. Startup settings stay unchanged, so it returns after a restart.`,
+                        action: on ? "Stop" : "Start",
+                        run: async () => {
+                          try {
+                            await call("change_service", { id: svc.id, action: on ? "stop" : "start", confirmed: true });
+                            say(`${svc.title} ${on ? "stopped" : "started"}.`);
+                          } catch (e) {
+                            say(String(e), true);
+                          }
+                          loadServices();
+                        },
+                      })
+                    }
+                  >
+                    {on ? "Stop" : "Start"}
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </Group>
+      </div>
+    </aside>
+  );
+}
+
+function Group({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="group">
+      <h3>{title}</h3>
+      <div className="group-body">{children}</div>
+    </section>
+  );
+}
+function Item({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="item">
+      <span className="muted">{k}</span>
+      <span className="item-v">{v}</span>
+    </div>
+  );
+}

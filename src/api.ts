@@ -1,0 +1,85 @@
+import { invoke, isTauri } from "@tauri-apps/api/core";
+
+export type Gpu = "eco" | "standard" | "ultimate";
+export type State = {
+  model: string;
+  driver: string | null;
+  battery: number | null;
+  ac: boolean | null;
+  cpuTemp: number | null;
+  gpuTemp: number | null;
+  cpuFan: number | null;
+  gpuFan: number | null;
+  mode: number | null;
+  modeSupported: boolean;
+  gpu: Gpu | null;
+  gpuRestartPending: boolean;
+  chargeLimit: number | null;
+  chargeSupported: boolean;
+  overdrive: boolean | null;
+  keyboard: number | null;
+  keyboardSupported: boolean;
+  display: { hz: number; rates: number[] } | null;
+};
+export type Service = {
+  id: string;
+  title: string;
+  state: string;
+  startMode: string;
+  consequence: string;
+  manageable: boolean;
+};
+export type HotkeyStatus = { listener: string; observed: boolean; fallback: string };
+
+export const native = isTauri();
+
+// Browser preview only (npm run dev without Tauri). The UI labels it as preview data.
+const preview: State = {
+  model: "Preview laptop",
+  driver: null,
+  battery: 80,
+  ac: true,
+  cpuTemp: 62,
+  gpuTemp: null,
+  cpuFan: 2900,
+  gpuFan: 3100,
+  mode: 0,
+  modeSupported: true,
+  gpu: "standard",
+  gpuRestartPending: false,
+  chargeLimit: 80,
+  chargeSupported: true,
+  overdrive: false,
+  keyboard: 2,
+  keyboardSupported: true,
+  display: { hz: 240, rates: [60, 240] },
+};
+
+export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
+  if (native) return invoke<T>(cmd, args);
+  await new Promise((r) => setTimeout(r, 150));
+  switch (cmd) {
+    case "get_state":
+      return { ...preview } as T;
+    case "set_mode": preview.mode = args!.mode as number; break;
+    case "set_charge_limit": preview.chargeLimit = args!.limit as number; break;
+    case "set_overdrive": preview.overdrive = args!.on as boolean; break;
+    case "set_keyboard": preview.keyboard = args!.level as number; break;
+    case "set_refresh": preview.display!.hz = args!.hz as number; break;
+    case "set_gpu": {
+      const to = args!.mode as Gpu;
+      const restart = to === "ultimate" || preview.gpu === "ultimate";
+      preview.gpu = to;
+      preview.gpuRestartPending = restart;
+      return restart as T;
+    }
+    case "list_services":
+      return [
+        { id: "ASUSSystemAnalysis", title: "System analysis", state: "Running", startMode: "Auto", consequence: "Stops vendor usage reporting until restarted.", manageable: true },
+        { id: "ASUSOptimization", title: "Hotkeys and optimization", state: "Running", startMode: "Auto", consequence: "Protected: needed for Fn hotkeys.", manageable: false },
+      ] as T;
+    case "hotkey_status":
+      return { listener: "Preview", observed: false, fallback: "Ctrl+Shift+F12" } as T;
+  }
+  return undefined as T;
+}
