@@ -126,7 +126,7 @@ fn mode_name(m: u32) -> &'static str {
 }
 
 /// Feedback: refresh the panel if it is open, otherwise show the on-screen indicator.
-fn feedback(app: &AppHandle, osd: crate::osd::Osd) {
+pub fn feedback(app: &AppHandle, osd: crate::osd::Osd) {
     if panel_visible(app) {
         let _ = app.emit_to("main", "state-changed", ());
     } else {
@@ -167,6 +167,7 @@ pub fn perform(app: &AppHandle, action: Action) {
             let Some(d) = crate::display::current() else { return failed(&app, "Built-in display is not active.".into()) };
             let (lo, hi) = (*d.rates.first().unwrap_or(&60), *d.rates.last().unwrap_or(&60));
             let to = if d.hz == hi { lo } else { hi };
+            crate::settings::update(|s| s.auto_hz = false);
             match crate::display::set_hz(to) {
                 Ok(()) => feedback(&app, Osd { kind: "display".into(), label: format!("{to} Hz"), value: to }),
                 Err(e) => failed(&app, e),

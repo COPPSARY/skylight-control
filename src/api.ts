@@ -22,6 +22,8 @@ export type State = {
   display: { hz: number; rates: number[] } | null;
   power: Power | null;
   autostart: boolean;
+  autoHz: boolean;
+  autoGpu: boolean;
 };
 export type Power = {
   rateMw: number | null;
@@ -70,6 +72,8 @@ const preview: State = {
   display: { hz: 240, rates: [60, 240] },
   power: { rateMw: 0, charging: false, remainingMwh: 50600, fullMwh: 63300, designMwh: 90000, cycles: null, health: 70 },
   autostart: false,
+  autoHz: false,
+  autoGpu: false,
 };
 
 export async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> {
@@ -84,12 +88,18 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
     case "set_charge_limit": preview.chargeLimit = args!.limit as number; break;
     case "set_overdrive": preview.overdrive = args!.on as boolean; break;
     case "set_keyboard": preview.keyboard = args!.level as number; break;
-    case "set_refresh": preview.display!.hz = args!.hz as number; break;
+    case "set_refresh": preview.display!.hz = args!.hz as number; preview.autoHz = false; break;
     case "set_autostart": preview.autostart = args!.on as boolean; break;
+    case "set_auto_hz": preview.autoHz = args!.on as boolean; break;
+    case "set_auto_gpu":
+      preview.autoGpu = args!.on as boolean;
+      if (preview.autoGpu && preview.gpu === "eco") preview.gpu = "standard";
+      break;
     case "set_gpu": {
       const to = args!.mode as Gpu;
       const restart = to === "ultimate" || preview.gpu === "ultimate";
       preview.gpu = to;
+      preview.autoGpu = false;
       preview.gpuRestartPending = restart;
       return restart as T;
     }

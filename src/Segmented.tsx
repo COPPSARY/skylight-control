@@ -43,6 +43,7 @@ export function Segmented<T extends string | number>({
       aria-busy={busy}
       style={{ "--n": options.length, "--i": index, "--tint": options[index]?.tint } as React.CSSProperties}
       data-tinted={options[index]?.tint ? "" : undefined}
+      data-dense={options.length >= 4 ? "" : undefined}
     >
       {index >= 0 && <span className="thumb" aria-hidden />}
       {options.map((o, i) => (

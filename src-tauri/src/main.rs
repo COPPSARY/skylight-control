@@ -1,5 +1,6 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod acpi;
+mod automation;
 mod battery;
 mod device;
 mod display;
@@ -34,7 +35,8 @@ async fn set_charge_limit(limit: u32) -> Result<(), String> {
 }
 #[tauri::command]
 async fn set_gpu(mode: String, confirmed: bool) -> Result<bool, String> {
-    blocking(move || device::set_gpu(&mode, confirmed)).await
+    // A fixed choice replaces the automatic rule.
+    blocking(move || device::set_gpu(&mode, confirmed).inspect(|_| settings::update(|s| s.auto_gpu = false))).await
 }
 #[tauri::command]
 async fn set_overdrive(on: bool) -> Result<(), String> {
@@ -42,7 +44,7 @@ async fn set_overdrive(on: bool) -> Result<(), String> {
 }
 #[tauri::command]
 async fn set_refresh(hz: u32) -> Result<(), String> {
-    blocking(move || display::set_hz(hz)).await
+    blocking(move || display::set_hz(hz).inspect(|_| settings::update(|s| s.auto_hz = false))).await
 }
 #[tauri::command]
 async fn set_keyboard(level: u32) -> Result<(), String> {
@@ -111,11 +113,13 @@ fn main() {
         .plugin(hotkeys::plugin())
         .invoke_handler(tauri::generate_handler![
             get_state, set_mode, set_charge_limit, set_gpu, set_overdrive, set_refresh, set_keyboard,
-            list_services, change_service, hotkey_status, restart_pc, quit, set_autostart, osd_last
+            list_services, change_service, hotkey_status, restart_pc, quit, set_autostart, osd_last,
+            automation::set_auto_hz, automation::set_auto_gpu
         ])
         .setup(|app| {
             std::thread::spawn(device::reapply_saved);
             hotkeys::start(app.handle().clone());
+            automation::start(app.handle().clone());
             let open = MenuItem::with_id(app, "open", "Show Armourless", true, None::<&str>)?;
             let auto = CheckMenuItem::with_id(app, "autostart", "Start with Windows", true, startup::enabled(), None::<&str>)?;
             let quit = MenuItem::with_id(app, "quit", "Quit", true, None::<&str>)?;

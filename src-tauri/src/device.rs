@@ -32,6 +32,8 @@ pub struct State {
     pub display: Option<crate::display::Display>,
     pub power: Option<crate::battery::Battery>,
     pub autostart: bool,
+    pub auto_hz: bool,
+    pub auto_gpu: bool,
 }
 
 pub fn model() -> String {
@@ -63,6 +65,11 @@ fn gpu_mode(eco: Option<u32>, mux: Option<u32>) -> Option<&'static str> {
 }
 
 #[cfg(windows)]
+pub fn ac() -> Option<bool> {
+    power().1
+}
+
+#[cfg(windows)]
 fn power() -> (Option<u8>, Option<bool>) {
     use windows::Win32::System::Power::*;
     let mut p = SYSTEM_POWER_STATUS::default();
@@ -80,6 +87,8 @@ pub fn state() -> State {
     let saved = settings::load();
     let (battery, ac) = power();
     let mut s = State { model: model(), battery, ac, display: crate::display::current(), power: crate::battery::read(), autostart: crate::startup::enabled(), ..Default::default() };
+    s.auto_hz = saved.auto_hz;
+    s.auto_gpu = saved.auto_gpu;
     s.keyboard_supported = crate::keyboard::available();
     s.keyboard = saved.keyboard.filter(|_| s.keyboard_supported);
     let acpi = match Acpi::open() {
@@ -129,7 +138,7 @@ fn set_windows_power_mode(mode: u32) {
 }
 
 #[cfg(windows)]
-pub fn set_mode(mode: u32) -> Result<(), String> {
+pub fn apply_mode(mode: u32) -> Result<(), String> {
     if mode > 2 {
         return Err("Unknown mode.".into());
     }
@@ -138,6 +147,27 @@ pub fn set_mode(mode: u32) -> Result<(), String> {
     set_windows_power_mode(mode);
     settings::update(|s| s.mode = Some(mode));
     Ok(())
+}
+
+/// A mode the user picked: also remembered for the current power source.
+#[cfg(windows)]
+pub fn set_mode(mode: u32) -> Result<(), String> {
+    apply_mode(mode)?;
+    let ac = ac();
+    settings::update(|s| match ac {
+        Some(true) => s.mode_ac = Some(mode),
+        Some(false) => s.mode_battery = Some(mode),
+        None => {}
+    });
+    Ok(())
+}
+
+/// Current GPU mode without the rest of the state.
+#[cfg(windows)]
+pub fn gpu_now() -> Option<&'static str> {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let acpi = Acpi::open().ok()?;
+    gpu_mode(value(acpi.get(GPU_ECO)), value(acpi.get(GPU_MUX)))
 }
 
 #[cfg(windows)]
@@ -210,7 +240,13 @@ pub fn reapply_saved() {
     let saved = settings::load();
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let Ok(acpi) = Acpi::open() else { return };
-    if let Some(m) = saved.mode {
+    let source_mode = match ac() {
+        Some(true) => saved.mode_ac,
+        Some(false) => saved.mode_battery,
+        None => None,
+    };
+    if let Some(m) = source_mode.or(saved.mode) {
+        settings::update(|s| s.mode = Some(m));
         if acpi.set(PERF_MODE, m).is_ok() {
             set_windows_power_mode(m);
         }
@@ -219,6 +255,9 @@ pub fn reapply_saved() {
         let _ = acpi.set(CHARGE_LIMIT, c);
     }
     drop(_g);
+    if saved.auto_hz {
+        let _ = crate::automation::apply_auto_hz();
+    }
     if let Some(k) = saved.keyboard {
         let _ = crate::keyboard::set_brightness(k);
     }

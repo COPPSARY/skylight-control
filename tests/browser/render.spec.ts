@@ -56,6 +56,19 @@ test("charge limit row shows the current battery level", async ({ page }) => {
   await expect(page.locator(".battery-now")).toContainText("On hold at 80%");
 });
 
+test("auto rules: refresh follows power, GPU auto asks first", async ({ page }) => {
+  await page.goto("http://127.0.0.1:1420");
+  await page.getByRole("radiogroup", { name: "Refresh rate" }).getByRole("radio", { name: "Auto" }).click();
+  await expect(page.getByRole("radio", { name: /Auto · 240/ })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("Plugged in", { exact: true })).toBeVisible();
+  const gpu = page.getByRole("radiogroup", { name: "GPU mode" });
+  await gpu.getByRole("radio", { name: "Auto" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("asks each time");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Turn on Auto" }).click();
+  await expect(gpu.getByRole("radio", { name: "Auto" })).toHaveAttribute("aria-checked", "true");
+  await expect(page.getByText("On now")).toBeVisible();
+});
+
 test.describe("website", () => {
   test.use({ viewport: { width: 1120, height: 760 } });
   test("independent website loads and answers release questions", async ({

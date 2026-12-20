@@ -8,6 +8,13 @@ pub struct Settings {
     pub mode: Option<u32>,
     pub charge_limit: Option<u32>,
     pub keyboard: Option<u32>,
+    /// Mode remembered for each power source.
+    pub mode_ac: Option<u32>,
+    pub mode_battery: Option<u32>,
+    /// 60 Hz on battery, highest rate plugged in.
+    pub auto_hz: bool,
+    /// "Optimized": Eco on battery (asks first), Standard plugged in.
+    pub auto_gpu: bool,
 }
 
 fn path() -> Option<PathBuf> {

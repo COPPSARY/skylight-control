@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getCurrentWindow, LogicalSize, LogicalPosition } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
-import { PanelLeftOpen, PanelLeftClose, X, Plug, Gauge, Cpu, Monitor, BatteryCharging, Keyboard, Leaf, Scale, Zap, Moon, Layers, Rocket, Sun, SunDim, type LucideIcon } from "lucide-react";
+import { PanelLeftOpen, PanelLeftClose, X, Plug, Gauge, Cpu, Monitor, BatteryCharging, Keyboard, Leaf, Scale, Zap, Moon, Layers, Rocket, Sun, SunDim, Sparkles, type LucideIcon } from "lucide-react";
 import { call, native, type Gpu, type State } from "./api";
 import { Segmented, Toggle, type Option } from "./Segmented";
 import { Details } from "./Details";
@@ -19,8 +19,10 @@ const modes: Option<number>[] = [
   { value: 0, label: "Balanced", icon: Scale, tint: C.indigo, hint: "Default power and fan behaviour for everyday use." },
   { value: 1, label: "Turbo", icon: Zap, tint: C.orange, hint: "Maximum CPU and GPU power with louder fans. Best plugged in." },
 ];
-const gpus: Option<Gpu>[] = [
+type GpuChoice = Gpu | "auto";
+const gpus: Option<GpuChoice>[] = [
   { value: "eco", label: "Eco", icon: Leaf, tint: C.green, hint: "Turns the discrete GPU off. Longest battery life." },
+  { value: "auto", label: "Auto", icon: Sparkles, tint: C.teal, hint: "Eco on battery (asks first), Standard when plugged in." },
   { value: "standard", label: "Standard", icon: Layers, tint: C.blue, hint: "Discrete GPU wakes only when an app needs it." },
   { value: "ultimate", label: "Ultimate", icon: Rocket, tint: C.purple, hint: "Screen runs directly on the discrete GPU for lowest latency. Needs a restart." },
 ];
@@ -36,7 +38,7 @@ const lights: Option<number>[] = [
   { value: 3, label: "High", icon: Sun, hint: "Brightest keyboard backlight." },
 ];
 
-type Confirm = { title: string; body: string; action: string; run: () => Promise<void> };
+type Confirm = { title: string; body: string; action: string; cancel?: string; run: () => Promise<void> };
 
 export function App() {
   const [s, setS] = useState<State | null>(null);
@@ -53,7 +55,7 @@ export function App() {
   const [confirm, setConfirm] = useState<Confirm | null>(null);
   const [expanded, setExpanded] = useState(false);
   const noticeTimer = useRef<number>(undefined);
-  const chooseGpuRef = useRef<(g: Gpu) => void>(() => {});
+  const chooseGpuRef = useRef<(g: GpuChoice) => void>(() => {});
 
   const refresh = useCallback(async () => {
     // Never let a poll overwrite the row while a switch is still running.
@@ -84,6 +86,26 @@ export function App() {
           listen("state-changed", refresh),
           // GPU hotkeys route through the panel so the usual confirmation appears.
           listen<Gpu>("gpu-request", (e) => chooseGpuRef.current(e.payload)),
+          // Auto GPU on unplug: turning the GPU off can close apps, so it asks every time.
+          listen("gpu-auto-eco", () =>
+            setConfirm({
+              title: "On battery: turn off the discrete GPU?",
+              body: "Auto GPU switches to Eco to save battery. Apps using the discrete GPU may close or stop responding, so save your work first.",
+              action: "Switch to Eco",
+              cancel: "Keep it on",
+              run: async () => {
+                setPending({ key: "gpu", target: "auto", text: "Turning off the discrete GPU… up to 20 s" });
+                try {
+                  await call("set_auto_gpu", { on: true, confirmed: true });
+                } catch (e) {
+                  say(String(e), true);
+                } finally {
+                  setPending(null);
+                  refresh();
+                }
+              },
+            }),
+          ),
         ]
       : [];
     return () => {
@@ -107,9 +129,22 @@ export function App() {
   }
 
   chooseGpuRef.current = chooseGpu;
-  function chooseGpu(to: Gpu) {
+  function chooseGpu(to: GpuChoice) {
     if (!s) return;
     const from = s.gpu;
+    if (to === "auto") {
+      if (from === "ultimate") return say("Switch to Standard and restart first, then choose Auto.", true);
+      return setConfirm({
+        title: "Switch the GPU automatically?",
+        body: "When you unplug, Armourless offers to turn the discrete GPU off (Eco) and asks each time. When you plug in, it turns it back on. Apps using the discrete GPU may close when it turns off.",
+        action: "Turn on Auto",
+        run: () => apply("gpu", "auto", "set_auto_gpu", { on: true, confirmed: true }, s.ac === false && from === "standard" ? "Turning off the discrete GPU… up to 20 s" : ""),
+      });
+    }
+    // Picking the mode Auto already chose just stops the automatic switching.
+    if (s.autoGpu && to === from) {
+      return void apply("gpu", to, "set_auto_gpu", { on: false, confirmed: false });
+    }
     if (to === "eco" && from === "ultimate") {
       say("Switch to Standard and restart first, then choose Eco.", true);
       return;
@@ -208,15 +243,17 @@ export function App() {
             </div>
 
             {s.modeSupported && (
-              <Row label="Mode" icon={Gauge} color={modes.find((m) => m.value === s.mode)?.tint ?? C.gray}>
+              <Row label="Mode" icon={Gauge} color={modes.find((m) => m.value === s.mode)?.tint ?? C.gray}
+                extra={s.ac != null && <span className="row-note" title="Each power source remembers its own mode">{s.ac ? "Plugged in" : "On battery"}</span>}>
                 <Segmented label="Performance mode" options={modes} value={s.mode} pending={target<number>("mode")} onHint={setHint}
                   onChange={(v) => apply("mode", v, "set_mode", { mode: v }, `Applying ${modes.find((m) => m.value === v)!.label}…`)} />
               </Row>
             )}
 
             {s.gpu && (
-              <Row label="GPU" icon={Cpu} color={gpus.find((g) => g.value === s.gpu)?.tint ?? C.gray}>
-                <Segmented label="GPU mode" options={gpus} value={s.gpu} pending={target<Gpu>("gpu")} onHint={setHint} onChange={chooseGpu} />
+              <Row label="GPU" icon={Cpu} color={gpus.find((g) => g.value === s.gpu)?.tint ?? C.gray}
+                extra={s.autoGpu && <span className="row-note">{s.gpu === "eco" ? "Off now" : "On now"}</span>}>
+                <Segmented label="GPU mode" options={gpus} value={s.autoGpu ? "auto" : s.gpu} pending={target<GpuChoice>("gpu")} onHint={setHint} onChange={chooseGpu} />
               </Row>
             )}
 
@@ -232,15 +269,26 @@ export function App() {
               >
                 <Segmented
                   label="Refresh rate"
-                  options={s.display.rates.map((hz) => ({
-                    value: hz,
-                    label: `${hz} Hz`,
-                    hint: hz === Math.min(...s.display!.rates) ? `${hz} Hz saves battery.` : `${hz} Hz makes motion smoother and uses more power.`,
-                  }))}
-                  value={s.display.hz}
-                  pending={target<number>("display")}
+                  options={[
+                    {
+                      value: "auto" as const,
+                      label: s.autoHz ? `Auto · ${s.display.hz}` : "Auto",
+                      hint: `${Math.min(...s.display.rates)} Hz on battery, ${Math.max(...s.display.rates)} Hz when plugged in.`,
+                    },
+                    ...s.display.rates.map((hz) => ({
+                      value: hz,
+                      label: `${hz} Hz`,
+                      hint: hz === Math.min(...s.display!.rates) ? `${hz} Hz saves battery.` : `${hz} Hz makes motion smoother and uses more power.`,
+                    })),
+                  ]}
+                  value={s.autoHz ? "auto" : s.display.hz}
+                  pending={target<number | "auto">("display")}
                   onHint={setHint}
-                  onChange={(hz) => apply("display", hz, "set_refresh", { hz }, "Changing refresh rate… screen may blink")}
+                  onChange={(hz) =>
+                    hz === "auto"
+                      ? apply("display", hz, "set_auto_hz", { on: true }, "Changing refresh rate… screen may blink")
+                      : apply("display", hz, "set_refresh", { hz }, "Changing refresh rate… screen may blink")
+                  }
                 />
               </Row>
             )}
@@ -375,7 +423,7 @@ function Sheet({ c, close }: { c: Confirm; close: () => void }) {
         <h2 id="sheet-title">{c.title}</h2>
         <p>{c.body}</p>
         <div className="sheet-actions">
-          <button ref={cancel} className="btn" onClick={close}>Cancel</button>
+          <button ref={cancel} className="btn" onClick={close}>{c.cancel ?? "Cancel"}</button>
           <button className="btn primary" onClick={() => { close(); c.run(); }}>{c.action}</button>
         </div>
       </div>
