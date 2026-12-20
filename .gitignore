@@ -3,6 +3,8 @@ site/node_modules/
 site/dist/
 .vercel/
 site/.vercel/
+test-results/
+playwright-report/
 dist/
 dist-site/
 src-tauri/target/

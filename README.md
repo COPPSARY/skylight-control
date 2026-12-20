@@ -35,3 +35,5 @@ Use `cargo run --manifest-path src-tauri/Cargo.toml -- --diagnostics` for a sing
 ## Product website
 
 `site/` is an independent Vite project with its own package manifest and lockfile. See [website setup and Vercel instructions](site/README.md). Use `npm --prefix site ci`, then `npm run site:dev` from this directory, or run `npm ci` and `npm run dev` inside `site/`. The website runs at http://localhost:1421; the app preview runs at http://localhost:1420.
+
+Browser regression checks: `npm run test:browser` (requires locally installed Google Chrome). Tests launch a separate headless browser and do not use your open browser. App and website Vite caches are isolated to avoid missing optimized dependency modules when both servers run.
