@@ -32,6 +32,8 @@ import {
 } from "@tauri-apps/api/window";
 import logo from "../amourless.svg";
 import "./style.css";
+import "./liquid.css";
+import { GlassFilters } from "./GlassFilters";
 
 type Snapshot = {
   model: string;
@@ -69,9 +71,9 @@ const pages = [
 ];
 function preference() {
   try {
-    return localStorage.getItem("theme") ?? "dark";
+    return localStorage.getItem("effects") === "reduced" ? "reduced" : "full";
   } catch {
-    return "dark";
+    return "full";
   }
 }
 function IconButton({
@@ -102,7 +104,7 @@ function App() {
     [page, setPage] = useState("Overview"),
     [compact, setCompact] = useState(false),
     [pinned, setPinned] = useState(false),
-    [theme, setTheme] = useState(preference),
+    [effects, setEffects] = useState(preference),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false);
   const [pending, setPending] = useState<{
@@ -134,11 +136,12 @@ function App() {
     };
   }, []);
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
+    document.documentElement.dataset.theme = "dark";
+    document.documentElement.dataset.effects = effects;
     try {
-      localStorage.setItem("theme", theme);
+      localStorage.setItem("effects", effects);
     } catch {}
-  }, [theme]);
+  }, [effects]);
   useEffect(() => {
     if (pending) dialog.current?.showModal();
     else dialog.current?.close();
@@ -303,6 +306,7 @@ function App() {
   }
   return (
     <div className={`app ${compact ? "compact" : ""}`}>
+      <GlassFilters />
       <header className="titlebar">
         <div
           className="brand"
@@ -557,15 +561,17 @@ function App() {
               <section className="card">
                 <div className="section-label">
                   <Sun size={16} />
-                  <h2>Appearance</h2>
+                  <h2>Liquid Glass</h2>
                 </div>
-                <p className="hint">A little depth. Nothing in the way.</p>
+                <p className="hint">
+                  Dark, always. Clear refraction or simpler effects.
+                </p>
                 <div className="segmented">
-                  {["system", "light", "dark"].map((value) => (
+                  {["full", "reduced"].map((value) => (
                     <button
                       key={value}
-                      aria-pressed={theme === value}
-                      onClick={() => setTheme(value)}
+                      aria-pressed={effects === value}
+                      onClick={() => setEffects(value)}
                     >
                       {value[0].toUpperCase() + value.slice(1)}
                     </button>

@@ -1,16 +1,6 @@
 :root {
   font-family: "Segoe UI Variable", "Segoe UI", system-ui, sans-serif;
-  color-scheme: light;
-  --bg: #f7f7f8;
-  --surface: #fff;
-  --sidebar: #eeeff0;
-  --text: #222326;
-  --secondary: #696b70;
-  --border: #e3e4e7;
-  --hover: #e6e7e9;
-  --glass: rgba(245, 245, 247, 0.88);
-}
-:root[data-theme="dark"] {
+
   color-scheme: dark;
   --bg: #151618;
   --surface: #1d1e21;
@@ -55,19 +45,7 @@
 dialog[open] {
   animation: reveal 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    color-scheme: dark;
-    --bg: #151618;
-    --surface: #1d1e21;
-    --sidebar: #191a1c;
-    --text: #f1f1f3;
-    --secondary: #a0a2a8;
-    --border: #303135;
-    --hover: #33353a;
-    --glass: rgba(30, 31, 34, 0.88);
-  }
-}
+
 * {
   box-sizing: border-box;
 }
@@ -125,7 +103,7 @@ button:active:not(:disabled) {
 .brand img {
   width: 26px;
   height: 26px;
-  filter: brightness(0.2);
+  filter: none;
 }
 :root[data-theme="dark"] .brand img {
   filter: none;

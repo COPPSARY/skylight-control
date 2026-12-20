@@ -1,0 +1,104 @@
+/* The backdrop bends at the rim; text remains sharp. Static maps, no render loop. */
+.glass-definitions {
+  position: fixed;
+  width: 0;
+  height: 0;
+  pointer-events: none;
+}
+.app {
+  isolation: isolate;
+  position: relative;
+}
+.app::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 85% -15%, #c8ced319 0%, transparent 55%),
+    radial-gradient(ellipse at 10% 90%, #aab4c00c 0%, transparent 50%),
+    linear-gradient(
+      120deg,
+      transparent 30%,
+      #ffffff04 30.2%,
+      transparent 30.6%,
+      transparent 68%,
+      #ffffff05 68.2%,
+      transparent 69%
+    );
+}
+.titlebar {
+  background: linear-gradient(135deg, #ffffff0e, #ffffff02 45%, #ffffff08);
+  backdrop-filter: url("#liquid-0") blur(0.3px);
+  border-bottom-color: #ffffff1c;
+  box-shadow:
+    inset 0 1px 0 #ffffff29,
+    0 6px 25px #0002;
+}
+aside {
+  background: #18191c55;
+}
+.card,
+.metric {
+  background: linear-gradient(135deg, #ffffff0a, #ffffff02 45%, #ffffff05);
+  border-color: #ffffff16;
+  box-shadow:
+    inset 0 1px 0 #ffffff22,
+    inset 1px 0 0 #ffffff08,
+    inset 0 -1px 0 #ffffff05,
+    0 8px 22px #00000012;
+  backdrop-filter: url("#liquid-1") blur(0.3px);
+}
+.segmented {
+  background: #08090c38;
+  border-color: #ffffff14;
+}
+.segmented button[aria-pressed="true"],
+nav button.selected {
+  background: linear-gradient(135deg, #ffffff21, #ffffff08 48%, #ffffff13);
+  border-color: #ffffff29;
+  box-shadow:
+    inset 0 1px 0 #ffffff3b,
+    inset 0 -1px 0 #ffffff0b,
+    0 3px 12px #0003;
+  backdrop-filter: url("#liquid-0");
+}
+.icon-button:not(:disabled):hover,
+nav button:not(:disabled):hover {
+  background: linear-gradient(135deg, #ffffff13, #ffffff06);
+  border-color: #ffffff20;
+  box-shadow: inset 0 1px 0 #ffffff22;
+}
+dialog {
+  background: #1d1f24ed;
+  border-color: #ffffff30;
+  box-shadow:
+    inset 0 1px 0 #ffffff33,
+    0 30px 100px #0009;
+}
+dialog::backdrop {
+  background: #0009;
+  backdrop-filter: none;
+}
+:root[data-effects="reduced"]
+  :is(.titlebar, .card, .metric, .segmented button, nav button) {
+  backdrop-filter: none;
+  background: var(--surface);
+}
+@media (prefers-reduced-transparency: reduce) {
+  :is(.titlebar, .card, .metric, .segmented button, nav button) {
+    backdrop-filter: none !important;
+    background: var(--surface) !important;
+  }
+}
+@media (forced-colors: active) {
+  .app::before {
+    display: none;
+  }
+  :is(.titlebar, .card, .metric, .segmented button, nav button) {
+    backdrop-filter: none;
+    background: Canvas;
+    border-color: CanvasText;
+  }
+}
