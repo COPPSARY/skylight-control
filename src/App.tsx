@@ -111,6 +111,8 @@ export function App() {
           ),
         ]
       : [];
+    // Listeners are in place: collect anything sent while the panel was loading.
+    if (native) Promise.all(subs).then(() => call("panel_ready"));
     return () => {
       clearInterval(id);
       document.removeEventListener("visibilitychange", vis);
@@ -211,7 +213,7 @@ export function App() {
           <button className="icon" aria-label={expanded ? "Hide details" : "Show details"} title={expanded ? "Hide details" : "Show details"} onClick={toggleDetails}>
             {expanded ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </button>
-          <button className="icon" aria-label="Hide panel" title="Hide (M4 or tray icon brings it back)" onClick={() => native && getCurrentWindow().hide()}>
+          <button className="icon" aria-label="Hide panel" title="Hide (M4 or tray icon brings it back)" onClick={() => native && call("hide_panel")}>
             <X size={16} />
           </button>
         </header>

@@ -1,6 +1,6 @@
 //! Plugged in / on battery rules: per-source mode, auto refresh rate, Optimized GPU.
 use crate::{device, display, hotkeys, osd::Osd, settings};
-use tauri::{AppHandle, Emitter};
+use tauri::AppHandle;
 
 fn mode_name(m: u32) -> &'static str {
     match m { 1 => "Turbo", 2 => "Silent", _ => "Balanced" }
@@ -73,11 +73,11 @@ fn on_change(app: &AppHandle, ac: bool) {
 
     if ask_eco {
         hotkeys::show(app);
-        let _ = app.emit_to("main", "gpu-auto-eco", ());
+        crate::panel::send(app, "gpu-auto-eco", ());
     } else {
         hotkeys::feedback(app, Osd { kind: "power".into(), label: parts.join(" · "), value: ac as u32 });
     }
-    let _ = app.emit_to("main", "state-changed", ());
+    crate::panel::refresh(app);
 }
 
 #[tauri::command]

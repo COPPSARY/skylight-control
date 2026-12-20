@@ -12,6 +12,7 @@ mod keyboard;
 mod keyscan;
 mod mic;
 mod osd;
+mod panel;
 mod services;
 mod settings;
 mod startup;
@@ -160,7 +161,8 @@ fn main() {
             list_services, change_service, hotkey_status, restart_pc, quit, set_autostart, osd_last,
             automation::set_auto_hz, automation::set_auto_gpu,
             fan_curves, set_fan_curve, reset_fan_curve, set_lighting,
-            set_power_cap, set_mic_muted, open_support
+            set_power_cap, set_mic_muted, open_support,
+            panel::panel_ready, panel::hide_panel
         ])
         .setup(|app| {
             std::thread::spawn(device::reapply_saved);
@@ -204,10 +206,18 @@ fn main() {
         })
         .on_window_event(|window, event| {
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
-                api.prevent_close();
-                let _ = window.hide();
+                if window.label() == "main" {
+                    api.prevent_close();
+                    panel::hide(window.app_handle());
+                }
             }
         })
-        .run(tauri::generate_context!())
-        .expect("Unable to start Armourless");
+        .build(tauri::generate_context!())
+        .expect("Unable to start Armourless")
+        .run(|_, event| {
+            // Windows come and go to save memory; only Quit ends the app.
+            if let tauri::RunEvent::ExitRequested { api, code: None, .. } = event {
+                api.prevent_exit();
+            }
+        });
 }

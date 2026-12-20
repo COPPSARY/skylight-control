@@ -2,9 +2,9 @@
 use serde::{Deserialize, Serialize};
 use std::{
     sync::{atomic::{AtomicBool, Ordering}, Mutex},
-    time::{Duration, Instant},
+    time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::AppHandle;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -82,46 +82,10 @@ fn set_listener(state: &str, detail: String) {
 
 // ---------- panel ----------
 
-static LAST_TOGGLE: Mutex<Option<Instant>> = Mutex::new(None);
-static PLACED: AtomicBool = AtomicBool::new(false);
 /// Whether the vendor service was seen toggling the mic on M3 (assumed until proven otherwise).
 static VENDOR_MIC: AtomicBool = AtomicBool::new(true);
 
-pub fn toggle(app: &AppHandle) {
-    if let Ok(mut last) = LAST_TOGGLE.lock() {
-        let now = Instant::now();
-        if last.is_some_and(|old| now.duration_since(old) < Duration::from_millis(300)) {
-            return;
-        }
-        *last = Some(now);
-    }
-    if let Some(w) = app.get_webview_window("main") {
-        if w.is_visible().unwrap_or(false) && w.is_focused().unwrap_or(false) {
-            let _ = w.hide();
-            return;
-        }
-    }
-    show(app);
-}
-
-/// Shows the panel. The first time it docks to the bottom-right of the work area;
-/// after that it stays wherever the user dragged it.
-pub fn show(app: &AppHandle) {
-    let Some(w) = app.get_webview_window("main") else { return };
-    if !PLACED.swap(true, Ordering::Relaxed) {
-        if let (Ok(Some(m)), Ok(size)) = (w.current_monitor(), w.outer_size()) {
-            let area = m.work_area();
-            let gap = (12.0 * m.scale_factor()) as i32;
-            let x = area.position.x + area.size.width as i32 - size.width as i32 - gap;
-            let y = area.position.y + area.size.height as i32 - size.height as i32 - gap;
-            let _ = w.set_position(tauri::PhysicalPosition::new(x.max(area.position.x), y.max(area.position.y)));
-        }
-    }
-    let _ = w.emit("panel-open", ());
-    let _ = w.show();
-    let _ = w.unminimize();
-    let _ = w.set_focus();
-}
+pub use crate::panel::{show, toggle};
 
 // ---------- actions ----------
 
@@ -133,7 +97,7 @@ fn mode_name(m: u32) -> &'static str {
 /// Feedback: refresh the panel if it is open, otherwise show the on-screen indicator.
 /// Every key change shows the indicator, and refreshes the panel if it is open.
 pub fn feedback(app: &AppHandle, osd: crate::osd::Osd) {
-    let _ = app.emit_to("main", "state-changed", ());
+    crate::panel::refresh(app);
     crate::osd::show(app, osd);
 }
 fn failed(app: &AppHandle, e: String) {
@@ -148,7 +112,7 @@ pub fn perform(app: &AppHandle, action: Action) {
     if let Action::Gpu(target) = action {
         // GPU switches can close apps or need a restart: always go through the panel's confirmation.
         show(app);
-        let _ = app.emit_to("main", "gpu-request", target);
+        crate::panel::send(app, "gpu-request", target);
         return;
     }
     let app = app.clone();

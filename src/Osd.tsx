@@ -23,7 +23,12 @@ export function OsdView() {
   const [o, setO] = useState<Osd | null>(null);
   const [shown, setShown] = useState(false);
   useEffect(() => {
-    if (!native) return;
+    if (!native) {
+      // Browser preview (website screenshots): #osd?kind:label:value
+      const [kind, label, value] = decodeURIComponent(location.search.slice(1)).split(":");
+      if (kind) (setO({ kind: kind as Osd["kind"], label, value: Number(value) }), setShown(true));
+      return;
+    }
     call<Osd | null>("osd_last").then((x) => x && (setO(x), setShown(true)));
     const a = listen<Osd>("osd", (e) => (setO(e.payload), setShown(true)));
     const b = listen("osd-hide", () => setShown(false));

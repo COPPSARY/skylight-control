@@ -33,6 +33,8 @@ pub fn show(app: &AppHandle, osd: Osd) {
             Some(w) => w,
             None => match WebviewWindowBuilder::new(&app, "osd", WebviewUrl::App("index.html#osd".into()))
                 .title("Armourless indicator")
+                // Must match the panel, or the two windows cannot share one web engine.
+                .additional_browser_args(crate::panel::BROWSER_ARGS)
                 .inner_size(W, H)
                 .decorations(false)
                 .transparent(true)
@@ -68,6 +70,11 @@ pub fn show(app: &AppHandle, osd: Osd) {
                 std::thread::sleep(std::time::Duration::from_millis(220));
                 if GENERATION.load(Ordering::SeqCst) == gen {
                     let _ = w.hide();
+                }
+                // Free the web engine if no key is pressed for a while.
+                std::thread::sleep(std::time::Duration::from_secs(10));
+                if GENERATION.load(Ordering::SeqCst) == gen {
+                    let _ = w.destroy();
                 }
             }
         }
