@@ -134,22 +134,54 @@ test("shared-key service is never stopped unasked; stop and restore live in deta
 });
 
 test.describe("website", () => {
-  test.use({ viewport: { width: 1120, height: 760 } });
-  test("independent website loads and answers release questions", async ({
-  page,
-}) => {
-  const errors: string[] = [];
-  page.on("pageerror", (error) => errors.push(error.message));
-  await page.goto("http://127.0.0.1:1421");
-  await expect(
-    page.getByRole("heading", { name: "Your laptop. In balance." }),
-  ).toBeVisible();
-  await page
-    .getByText("Can I download a finished release?", { exact: true })
-    .click();
-  await expect(
-    page.getByText(/Not yet. Armourless is in active development/),
-  ).toBeVisible();
-  expect(errors).toEqual([]);
-});
+  const site = "http://127.0.0.1:1421";
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test("every page loads without errors and the nav reaches it", async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(error.message));
+    await page.goto(site);
+    await expect(page.getByRole("heading", { name: /Your laptop/ })).toBeVisible();
+    const nav = page.getByRole("navigation");
+    for (const [link, heading] of [
+      ["Features", "Everything it does."],
+      ["Lightweight", "Light enough to forget about."],
+      ["Safety", "Careful by design."],
+      ["Compatibility", "Built on a real laptop."],
+      ["FAQ", "Questions, answered."],
+    ]) {
+      await page.evaluate(() => scrollTo(0, 0));
+      await nav.getByRole("link", { name: link, exact: true }).click();
+      await expect(page.getByRole("heading", { level: 1, name: heading })).toBeVisible();
+    }
+    await page.goto(`${site}/download`);
+    await expect(page.getByRole("heading", { level: 1, name: "Download Armourless" })).toBeVisible();
+    expect(errors).toEqual([]);
+  });
+
+  test("key demo shows the fan mode tile", async ({ page }) => {
+    await page.goto(site);
+    // Retry until the page has hydrated and listens for keys.
+    await expect(async () => {
+      await page.keyboard.press("5");
+      await expect(page.getByRole("status")).toBeVisible({ timeout: 500 });
+    }).toPass();
+    await expect(page.getByRole("status")).toHaveAttribute("alt", /^Fan mode: /);
+    await page.getByRole("button", { name: /^M3/ }).click();
+    await expect(page.getByRole("status", { name: "Microphone off" })).toBeVisible();
+  });
+
+  test("download points at the release and the checksum copies", async ({ page, context }) => {
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    await page.goto(`${site}/download`);
+    await expect(page.getByRole("link", { name: "Download installer" })).toHaveAttribute(
+      "href",
+      "https://github.com/nithkidd/Armourless/releases/download/v0.1.0/Armourless_0.1.0_x64-setup.exe",
+    );
+    await page.getByRole("button", { name: "Copy checksum" }).click();
+    await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+      "0b590cd4b12bacfdcb1af0040e9447fba07cce89f6890c7e96dae6979ef6835e",
+    );
+  });
 });
