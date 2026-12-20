@@ -73,13 +73,7 @@ export function Details({ s, onConfirm, say, onHint, refresh, onPending }: { s: 
           </Group>
         )}
 
-        <Group title="Keyboard and microphone">
-          {s.keyboardSupported && (
-            <div className="item">
-              <Toggle label="Fn-Lock" hint="F1–F12 work as function keys without holding Fn. Media and brightness then need Fn." on={!!s.fnLock} onHint={onHint}
-                onChange={(on) => run("set_fn_lock", { on }, "")} />
-            </div>
-          )}
+        <Group title="Microphone">
           {s.micMuted != null && (
             <div className="item">
               <Toggle label="Microphone muted" hint="Same as the M3 key. Mutes the default microphone for every app." on={s.micMuted} onHint={onHint}

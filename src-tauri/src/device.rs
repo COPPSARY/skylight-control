@@ -283,9 +283,6 @@ pub fn reapply_saved() {
     if saved.auto_hz {
         let _ = crate::automation::apply_auto_hz();
     }
-    if let Some(f) = saved.fn_lock {
-        let _ = crate::keyboard::set_fn_lock(f);
-    }
     if let Some(l) = saved.lighting {
         let _ = crate::keyboard::set_lighting(l);
     }

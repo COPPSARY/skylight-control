@@ -112,7 +112,6 @@ test("power cap asks first and tags the mode; extras live in details", async ({ 
   await expect(page.locator(".auto-tag", { hasText: "35 W cap" })).toBeVisible();
   await cap.getByRole("radio", { name: "Off" }).click();
   await expect(page.locator(".auto-tag", { hasText: "W cap" })).toHaveCount(0);
-  await expect(page.getByRole("switch", { name: "Fn-Lock" })).toBeVisible();
   await expect(page.getByRole("switch", { name: "Microphone muted" })).toBeVisible();
   await expect(page.getByText("GU604VI.313")).toBeVisible();
   await expect(page.getByRole("button", { name: "Drivers" })).toBeVisible();

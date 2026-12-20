@@ -95,17 +95,6 @@ pub fn set_lighting(l: Lighting) -> Result<(), String> {
     Ok(())
 }
 
-/// Fn-Lock: F1-F12 act as function keys without holding Fn.
-pub fn set_fn_lock(on: bool) -> Result<(), String> {
-    match send_all(&[REPORT, 0xD0, 0x4E, if on { 0x00 } else { 0x01 }])? {
-        0 => Err("Keyboard did not respond.".into()),
-        _ => {
-            crate::settings::update(|s| s.fn_lock = Some(on));
-            Ok(())
-        }
-    }
-}
-
 /// Fn+F4: Static -> Breathe -> Cycle -> Rainbow.
 pub fn next_effect() -> Result<Lighting, String> {
     let mut l = crate::settings::load().lighting.unwrap_or(Lighting { effect: 0, color: [255, 255, 255], speed: 1 });
