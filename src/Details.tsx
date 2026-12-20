@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { call, type HotkeyStatus, type Service, type State } from "./api";
-import { Toggle } from "./Segmented";
+import { Segmented, Toggle } from "./Segmented";
 import { FanCurve } from "./FanCurve";
 
 type Confirm = { title: string; body: string; action: string; run: () => Promise<void> };
@@ -43,10 +43,50 @@ export function Details({ s, onConfirm, say, onHint, refresh, onPending }: { s: 
         </Group>
 
         {s.modeSupported && s.mode != null && (
-          <Group title={`Fans · ${["Balanced", "Turbo", "Silent"][s.mode]}`}>
+          <Group title={`Tuning · ${["Balanced", "Turbo", "Silent"][s.mode]}`}>
+            {s.powerCapSupported && (
+              <div className="fans">
+                <span className="row-label small">Sustained power cap</span>
+                <Segmented
+                  label="Sustained power cap"
+                  options={[null, 45, 35, 25].map((w) => ({
+                    value: w ?? 0,
+                    label: w ? `${w} W` : "Off",
+                    hint: w ? `Caps sustained power at ${w} W in this mode: cooler and quieter, slower in long heavy tasks.` : "The laptop's own power limit.",
+                  }))}
+                  value={s.powerCap ?? 0}
+                  onHint={onHint}
+                  onChange={(w) => {
+                    const mode = s.mode!;
+                    if (!w) return void run("set_power_cap", { mode, watts: null, confirmed: false }, "");
+                    onConfirm({
+                      title: `Cap power at ${w} W in ${["Balanced", "Turbo", "Silent"][mode]}?`,
+                      body: "Long heavy tasks like games and exports will run slower; the laptop runs cooler and quieter. A cap only ever lowers the limit. Choose Off to return to the laptop's own limit.",
+                      action: "Cap power",
+                      run: () => run("set_power_cap", { mode, watts: w, confirmed: true }, `Applying ${w} W cap…`),
+                    });
+                  }}
+                />
+              </div>
+            )}
             <FanCurve mode={s.mode} temp={s.cpuTemp} onConfirm={onConfirm} say={say} onHint={onHint} refresh={refresh} />
           </Group>
         )}
+
+        <Group title="Keyboard and microphone">
+          {s.keyboardSupported && (
+            <div className="item">
+              <Toggle label="Fn-Lock" hint="F1–F12 work as function keys without holding Fn. Media and brightness then need Fn." on={!!s.fnLock} onHint={onHint}
+                onChange={(on) => run("set_fn_lock", { on }, "")} />
+            </div>
+          )}
+          {s.micMuted != null && (
+            <div className="item">
+              <Toggle label="Microphone muted" hint="Same as the M3 key. Mutes the default microphone for every app." on={s.micMuted} onHint={onHint}
+                onChange={(on) => run("set_mic_muted", { on }, "")} />
+            </div>
+          )}
+        </Group>
 
         <Group title="When plugging in or unplugging">
           {s.display && s.display.rates.length > 1 && (
@@ -83,6 +123,16 @@ export function Details({ s, onConfirm, say, onHint, refresh, onPending }: { s: 
 
         <Group title="This laptop">
           <Item k="Model" v={s.model} />
+          {s.bios && <Item k="BIOS" v={`${s.bios}${s.biosDate ? ` · ${new Date(s.biosDate).toLocaleDateString(undefined, { month: "short", year: "numeric" })}` : ""}`} />}
+          {s.modelCode && (
+            <div className="item">
+              <span className="muted">Official updates</span>
+              <span className="links">
+                <button className="btn small" title={`Opens the manufacturer's BIOS page for ${s.modelCode}`} onClick={() => call("open_support", { page: "bios" }).catch((e) => say(String(e), true))}>BIOS</button>
+                <button className="btn small" title={`Opens the manufacturer's driver page for ${s.modelCode}`} onClick={() => call("open_support", { page: "drivers" }).catch((e) => say(String(e), true))}>Drivers</button>
+              </span>
+            </div>
+          )}
           <Item k="Firmware" v={s.driver ? "Not connected" : "Connected"} />
           <Item k="GPU mode" v={s.gpuRestartPending ? `${gpuName} after restart` : gpuName} />
           <Item k="Keyboard lighting" v={s.keyboardSupported ? "Detected" : "Not found"} />

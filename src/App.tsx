@@ -231,7 +231,7 @@ export function App() {
             </div>
 
             {s.modeSupported && (
-              <Row label="Mode" icon={Gauge} color={modes.find((m) => m.value === s.mode)?.tint ?? C.gray} tag={s.customFans ? "Custom fans" : undefined}
+              <Row label="Mode" icon={Gauge} color={modes.find((m) => m.value === s.mode)?.tint ?? C.gray} tag={[s.customFans && "Custom fans", s.powerCap && `${s.powerCap} W cap`].filter(Boolean).join(" · ") || undefined}
                 extra={s.ac != null && <span className="row-note" title="Each power source remembers its own mode">{s.ac ? "Plugged in" : "On battery"}</span>}>
                 <Segmented label="Performance mode" options={modes} value={s.mode} pending={target<number>("mode")} onHint={setHint}
                   onChange={(v) => apply("mode", v, "set_mode", { mode: v }, `Applying ${modes.find((m) => m.value === v)!.label}…`)} />

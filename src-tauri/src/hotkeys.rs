@@ -18,6 +18,7 @@ pub enum Action {
     KeyboardUp,
     KeyboardDown,
     NextLighting,
+    MicMute,
 }
 
 /// Keyboard shortcuts. Shown in the details pane in this order.
@@ -42,6 +43,7 @@ fn key_action(model: &str, id: u32) -> Option<Action> {
         139 if m.contains("proart") => Some(Action::TogglePanel),      // ProArt dial key
         174 => Some(Action::NextMode),                                 // Fn+F5
         179 => Some(Action::NextLighting),                             // Fn+F4
+        124 => Some(Action::MicMute),                                  // M3
         196 => Some(Action::KeyboardUp),                               // Fn+F3
         197 => Some(Action::KeyboardDown),                             // Fn+F2
         _ => None,
@@ -180,6 +182,20 @@ pub fn perform(app: &AppHandle, action: Action) {
             let to = if action == Action::KeyboardUp { (cur + 1).min(3) } else { cur.saturating_sub(1) };
             match crate::keyboard::set_brightness(to) {
                 Ok(()) => feedback(&app, Osd { kind: "keyboard".into(), label: ["Off", "Low", "Mid", "High"][to as usize].into(), value: to }),
+                Err(e) => failed(&app, e),
+            }
+        }
+        Action::MicMute => {
+            // The vendor service may toggle the mic too. If it already did, only report it;
+            // otherwise toggle it ourselves. Either way one press = one change.
+            let Some(before) = crate::mic::muted() else { return failed(&app, "No microphone found.".into()) };
+            std::thread::sleep(Duration::from_millis(400));
+            let now = match crate::mic::muted() {
+                Some(after) if after != before => Ok(after),
+                _ => crate::mic::set_muted(!before).map(|_| !before),
+            };
+            match now {
+                Ok(m) => feedback(&app, Osd { kind: "mic".into(), label: if m { "Muted" } else { "On" }.into(), value: m as u32 }),
                 Err(e) => failed(&app, e),
             }
         }

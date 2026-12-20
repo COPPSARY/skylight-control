@@ -101,6 +101,23 @@ test("keyboard lighting sheet applies effects live", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Keyboard lighting: Rainbow" })).toBeVisible();
 });
 
+test("power cap asks first and tags the mode; extras live in details", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 500 });
+  await page.goto("http://127.0.0.1:1420");
+  await page.getByRole("button", { name: "Show details" }).click();
+  const cap = page.getByRole("radiogroup", { name: "Sustained power cap" });
+  await cap.getByRole("radio", { name: "35 W" }).click();
+  await expect(page.getByRole("alertdialog")).toContainText("only ever lowers");
+  await page.getByRole("alertdialog").getByRole("button", { name: "Cap power" }).click();
+  await expect(page.locator(".auto-tag", { hasText: "35 W cap" })).toBeVisible();
+  await cap.getByRole("radio", { name: "Off" }).click();
+  await expect(page.locator(".auto-tag", { hasText: "W cap" })).toHaveCount(0);
+  await expect(page.getByRole("switch", { name: "Fn-Lock" })).toBeVisible();
+  await expect(page.getByRole("switch", { name: "Microphone muted" })).toBeVisible();
+  await expect(page.getByText("GU604VI.313")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Drivers" })).toBeVisible();
+});
+
 test.describe("website", () => {
   test.use({ viewport: { width: 1120, height: 760 } });
   test("independent website loads and answers release questions", async ({

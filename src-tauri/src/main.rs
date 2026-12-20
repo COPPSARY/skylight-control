@@ -7,10 +7,12 @@ mod display;
 mod fans;
 mod hotkeys;
 mod keyboard;
+mod mic;
 mod osd;
 mod services;
 mod settings;
 mod startup;
+mod support;
 
 use tauri::{
     menu::{CheckMenuItem, Menu, MenuItem},
@@ -66,6 +68,22 @@ async fn set_keyboard(level: u32) -> Result<(), String> {
 #[tauri::command]
 async fn set_lighting(lighting: keyboard::Lighting) -> Result<(), String> {
     blocking(move || keyboard::set_lighting(lighting)).await
+}
+#[tauri::command]
+async fn set_power_cap(mode: u32, watts: Option<u32>, confirmed: bool) -> Result<(), String> {
+    blocking(move || fans::set_power_cap(mode, watts, confirmed)).await
+}
+#[tauri::command]
+async fn set_fn_lock(on: bool) -> Result<(), String> {
+    blocking(move || keyboard::set_fn_lock(on)).await
+}
+#[tauri::command]
+async fn set_mic_muted(on: bool) -> Result<(), String> {
+    blocking(move || mic::set_muted(on)).await
+}
+#[tauri::command]
+fn open_support(page: String) -> Result<(), String> {
+    support::open(&page)
 }
 #[tauri::command]
 async fn list_services() -> Result<Vec<services::Service>, String> {
@@ -132,7 +150,8 @@ fn main() {
             get_state, set_mode, set_charge_limit, set_gpu, set_overdrive, set_refresh, set_keyboard,
             list_services, change_service, hotkey_status, restart_pc, quit, set_autostart, osd_last,
             automation::set_auto_hz, automation::set_auto_gpu,
-            fan_curves, set_fan_curve, reset_fan_curve, set_lighting
+            fan_curves, set_fan_curve, reset_fan_curve, set_lighting,
+            set_power_cap, set_fn_lock, set_mic_muted, open_support
         ])
         .setup(|app| {
             std::thread::spawn(device::reapply_saved);

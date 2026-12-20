@@ -237,3 +237,5 @@ kbd.taken { color: var(--faint); text-decoration: line-through; }
 .swatch.big { width: 30px; height: 30px; transition: transform 0.2s var(--spring), box-shadow 0.2s; }
 .swatch.big:hover { transform: scale(1.08); }
 .swatch.big[aria-checked="true"] { box-shadow: 0 0 0 2px #1c1c1e, 0 0 0 4px #fff; }
+
+.links { display: inline-flex; gap: 6px; }

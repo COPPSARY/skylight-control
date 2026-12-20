@@ -18,6 +18,9 @@ pub struct Settings {
     /// Custom fan curves keyed by mode ("0" Balanced, "1" Turbo, "2" Silent).
     pub fan_curves: crate::fans::Saved,
     pub lighting: Option<crate::keyboard::Lighting>,
+    /// Sustained power cap in watts, keyed by mode. Only ever lower than the firmware's own.
+    pub power_caps: std::collections::BTreeMap<String, u32>,
+    pub fn_lock: Option<bool>,
 }
 
 fn path() -> Option<PathBuf> {

@@ -13,6 +13,8 @@ pub const GPU_TEMP: u32 = 0x0012_0097;
 pub const CPU_CURVE: u32 = 0x0011_0024;
 pub const GPU_CURVE: u32 = 0x0011_0025;
 pub const MID_CURVE: u32 = 0x0011_0032;
+/// Sustained power limit (W). Write-only.
+pub const PPT_SUSTAINED: u32 = 0x0012_00A0;
 
 const DSTS: u32 = 0x5354_5344;
 const DEVS: u32 = 0x5356_4544;

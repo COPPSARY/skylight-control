@@ -26,6 +26,13 @@ export type State = {
   autoGpu: boolean;
   customFans: boolean;
   lighting: Lighting | null;
+  powerCap: number | null;
+  powerCapSupported: boolean;
+  fnLock: boolean | null;
+  micMuted: boolean | null;
+  bios: string | null;
+  biosDate: string | null;
+  modelCode: string | null;
 };
 export type Lighting = { effect: number; color: number[]; speed: number };
 export type Power = {
@@ -79,7 +86,15 @@ const preview: State = {
   autoGpu: false,
   customFans: false,
   lighting: { effect: 0, color: [255, 255, 255], speed: 1 },
+  powerCap: null,
+  powerCapSupported: true,
+  fnLock: false,
+  micMuted: false,
+  bios: "GU604VI.313",
+  biosDate: "08/13/2024",
+  modelCode: "GU604VI",
 };
+const powerCaps: Record<number, number> = {};
 
 // Factory curves read from a GU604VI, resampled to 30-100 °C.
 const factory: Record<number, number[]> = { 0: [10, 13, 15, 18, 31, 54, 54, 54], 1: [18, 20, 23, 25, 46, 92, 92, 92], 2: [0, 0, 0, 0, 15, 31, 31, 31] };
@@ -93,7 +108,7 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
   switch (cmd) {
     case "get_state":
       return { ...preview } as T;
-    case "set_mode": preview.mode = args!.mode as number; preview.customFans = !!customCurves[preview.mode]; break;
+    case "set_mode": preview.mode = args!.mode as number; preview.customFans = !!customCurves[preview.mode]; preview.powerCap = powerCaps[preview.mode] ?? null; break;
     case "set_charge_limit": preview.chargeLimit = args!.limit as number; break;
     case "set_overdrive": preview.overdrive = args!.on as boolean; break;
     case "set_keyboard": preview.keyboard = args!.level as number; break;
@@ -112,6 +127,15 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
       delete customCurves[args!.mode as number];
       if (args!.mode === preview.mode) preview.customFans = false;
       break;
+    case "set_power_cap": {
+      const m = args!.mode as number, w = args!.watts as number | null;
+      if (w == null) delete powerCaps[m]; else powerCaps[m] = w;
+      if (m === preview.mode) preview.powerCap = w;
+      break;
+    }
+    case "set_fn_lock": preview.fnLock = args!.on as boolean; break;
+    case "set_mic_muted": preview.micMuted = args!.on as boolean; break;
+    case "open_support": break;
     case "set_lighting": preview.lighting = args!.lighting as Lighting; break;
     case "set_auto_hz": preview.autoHz = args!.on as boolean; break;
     case "set_auto_gpu":

@@ -141,6 +141,40 @@ pub fn reset(mode: u32) -> Result<(), String> {
     Ok(())
 }
 
+/// Power caps only ever lower the limit, so they can make the laptop slower but never hotter.
+pub const POWER_CAPS: [u32; 3] = [45, 35, 25];
+
+#[cfg(windows)]
+pub fn apply_power_cap(acpi: &Acpi, mode: u32) {
+    if let Some(w) = settings::load().power_caps.get(&mode.to_string()) {
+        let _ = acpi.set(PPT_SUSTAINED, *w);
+    }
+}
+
+#[cfg(windows)]
+pub fn set_power_cap(mode: u32, watts: Option<u32>, confirmed: bool) -> Result<(), String> {
+    if mode > 2 {
+        return Err("Unknown mode.".into());
+    }
+    match watts {
+        Some(w) if !POWER_CAPS.contains(&w) => return Err("Unsupported power cap.".into()),
+        Some(_) if !confirmed => return Err("Power caps need confirmation.".into()),
+        _ => {}
+    }
+    if !present(Acpi::open()?.get(PPT_SUSTAINED)) {
+        return Err("This laptop doesn't expose a power limit.".into());
+    }
+    settings::update(|s| match watts {
+        Some(w) => { s.power_caps.insert(mode.to_string(), w); }
+        None => { s.power_caps.remove(&mode.to_string()); }
+    });
+    // Re-applying the mode restores the firmware's limit, then sends the cap if one is set.
+    if settings::load().mode == Some(mode) {
+        crate::device::apply_mode(mode)?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

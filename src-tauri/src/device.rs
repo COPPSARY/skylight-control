@@ -37,6 +37,13 @@ pub struct State {
     /// The active mode uses a custom fan curve.
     pub custom_fans: bool,
     pub lighting: Option<crate::keyboard::Lighting>,
+    pub power_cap: Option<u32>,
+    pub power_cap_supported: bool,
+    pub fn_lock: Option<bool>,
+    pub mic_muted: Option<bool>,
+    pub bios: Option<String>,
+    pub bios_date: Option<String>,
+    pub model_code: Option<String>,
 }
 
 pub fn model() -> String {
@@ -96,6 +103,12 @@ pub fn state() -> State {
     s.keyboard_supported = crate::keyboard::available();
     s.keyboard = saved.keyboard.filter(|_| s.keyboard_supported);
     s.lighting = saved.lighting.filter(|_| s.keyboard_supported);
+    s.fn_lock = saved.fn_lock.filter(|_| s.keyboard_supported);
+    s.mic_muted = crate::mic::muted();
+    s.bios = crate::support::bios();
+    s.bios_date = crate::support::bios_date();
+    s.model_code = crate::support::code();
+    s.power_cap = saved.mode.and_then(|m| saved.power_caps.get(&m.to_string()).copied());
     let acpi = match Acpi::open() {
         Ok(a) => a,
         Err(e) => {
@@ -114,6 +127,7 @@ pub fn state() -> State {
     s.charge_supported = present(acpi.get(CHARGE_LIMIT));
     s.charge_limit = saved.charge_limit.filter(|_| s.charge_supported);
     s.overdrive = value(acpi.get(OVERDRIVE)).map(|v| v == 1);
+    s.power_cap_supported = present(acpi.get(PPT_SUSTAINED));
     let mux = value(acpi.get(GPU_MUX));
     let boot = *BOOT_MUX.get_or_init(|| mux);
     s.gpu = gpu_mode(value(acpi.get(GPU_ECO)), mux);
@@ -152,6 +166,7 @@ pub fn apply_mode(mode: u32) -> Result<(), String> {
     acpi.set(PERF_MODE, mode)?;
     // The firmware just restored its own curve for this mode; send ours on top.
     crate::fans::apply_saved(&acpi, mode);
+    crate::fans::apply_power_cap(&acpi, mode);
     set_windows_power_mode(mode);
     settings::update(|s| s.mode = Some(mode));
     Ok(())
@@ -257,6 +272,7 @@ pub fn reapply_saved() {
         settings::update(|s| s.mode = Some(m));
         if acpi.set(PERF_MODE, m).is_ok() {
             crate::fans::apply_saved(&acpi, m);
+            crate::fans::apply_power_cap(&acpi, m);
             set_windows_power_mode(m);
         }
     }
@@ -266,6 +282,9 @@ pub fn reapply_saved() {
     drop(_g);
     if saved.auto_hz {
         let _ = crate::automation::apply_auto_hz();
+    }
+    if let Some(f) = saved.fn_lock {
+        let _ = crate::keyboard::set_fn_lock(f);
     }
     if let Some(l) = saved.lighting {
         let _ = crate::keyboard::set_lighting(l);
@@ -282,6 +301,9 @@ pub fn probe() {
         Err(e) => return println!("{e}"),
     };
     for (n, id) in [("perf", PERF_MODE), ("gpu_eco", GPU_ECO), ("gpu_mux", GPU_MUX), ("charge", CHARGE_LIMIT), ("overdrive", OVERDRIVE), ("cpu_fan", CPU_FAN), ("gpu_fan", GPU_FAN), ("cpu_temp", CPU_TEMP), ("gpu_temp", GPU_TEMP)] {
+        println!("{n:10} {id:#010x} -> {:#010x}", acpi.get(id));
+    }
+    for (n, id) in [("fn_lock", 0x0010_0023u32), ("ppt_a0", 0x0012_00A0), ("ppt_a1", 0x0012_00A1), ("ppt_b0", 0x0012_00B0), ("ppt_b1", 0x0012_00B1), ("ppt_c0", 0x0012_00C0), ("ppt_c1", 0x0012_00C1), ("ppt_c2", 0x0012_00C2), ("nv_boost", 0x0012_00C0)] {
         println!("{n:10} {id:#010x} -> {:#010x}", acpi.get(id));
     }
     for (n, id) in [("cpu_curve", CPU_CURVE), ("gpu_curve", GPU_CURVE), ("mid_curve", MID_CURVE)] {
