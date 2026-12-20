@@ -2,13 +2,13 @@
 
 Armourless is a lightweight, open-source Windows 11 control panel for ASUS laptops. Switch fan modes, set a battery charge limit, adjust keyboard lighting and manage graphics from the tray or keyboard.
 
-[Download the preview](https://armourless.vercel.app/download) · [Compatibility](https://armourless.vercel.app/compatibility) · [Code signing policy](https://armourless.vercel.app/code-signing) · [Privacy policy](https://armourless.vercel.app/privacy) · [Windows builds](https://github.com/nithkidd/Armourless/actions/workflows/windows.yml)
+[Download for Windows](https://armourless.vercel.app/download) · [Compatibility](https://armourless.vercel.app/compatibility) · [Code signing policy](https://armourless.vercel.app/code-signing) · [Privacy policy](https://armourless.vercel.app/privacy) · [Windows builds](https://github.com/nithkidd/Armourless/actions/workflows/windows.yml)
 
 ![Armourless control panel and fan curves](site/public/shots/details.png)
 
 ## Install and remove
 
-Download from [GitHub Releases](https://github.com/nithkidd/Armourless/releases). The v0.1.0 preview is unsigned. Check the SHA-256 on the download page before running the installer. Press M4 or click the tray icon to open the panel. Uninstall through Windows Settings → Apps → Installed apps. Hardware settings can persist after removal.
+Download from [GitHub Releases](https://github.com/nithkidd/Armourless/releases). The installer has no Windows publisher signature. If you use v0.1.0, install v0.1.1 once to enable future in-app updates. Check the SHA-256 on the download page before running the installer. Press M4 or click the tray icon to open the panel. Uninstall through Windows Settings → Apps → Installed apps. Hardware settings can persist after removal.
 
 The initial test device is the ROG Zephyrus M16 GU604VI. Controls depend on model and firmware. Save your work before switching graphics modes. Some changes close apps or require a restart.
 

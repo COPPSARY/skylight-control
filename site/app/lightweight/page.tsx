@@ -14,7 +14,7 @@ const max = memory.open;
 export default function Lightweight() {
   return (
     <main>
-      <PageHead title="Light enough to forget about." lead="Measured on the 0.1.0 release build, on Windows 11." />
+      <PageHead title="Light enough to forget about." lead="Memory and disk figures were measured on Windows 11 with v0.1.0. The installer size is for the latest release." />
 
       <section className="container-page grid gap-12 py-20 md:grid-cols-[5fr_7fr]">
         <div>
@@ -43,7 +43,7 @@ export default function Lightweight() {
           {[
             ["The core is native", "Fan modes, keys, battery and lighting run in a small Rust program that talks to the laptop's driver directly."],
             ["The panel goes away", "20 seconds after you hide the panel, its window closes and the web engine that draws it shuts down."],
-            ["Nothing else runs", "No service, no updater, no telemetry. The installer adds one program; starting with Windows is your choice."],
+            ["Updates in the panel", "Armourless checks GitHub for updates without installing a background service. You decide when to update."],
           ].map(([t, d], i) => (
             <li key={t} className="border-t border-line-strong pt-5">
               <span className="font-mono text-sm text-dim">0{i + 1}</span>

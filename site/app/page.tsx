@@ -11,7 +11,7 @@ import { memory, release, repo } from "@/lib/site";
 
 const figures = [
   [`${release.size}`, "installer"],
-  [`~${memory.tray} MB`, "memory in the tray"],
+  [`~${memory.tray} MB`, "in the tray (v0.1.0)"],
   ["0", "services installed"],
   ["GPL-3.0", "open source"],
 ];
@@ -40,12 +40,12 @@ export default function Home() {
           <div className="intro">
             <p className="eyebrow">Armourless / Windows 11</p>
             <h1>Your laptop.<br /><span>In balance.</span></h1>
-            <p className="lead">Control fans, graphics, charging and lighting on your ASUS laptop from one <span className="whitespace-nowrap">{release.size}</span> panel.</p>
+            <p className="lead">Control fans, graphics, charging and lighting on your ASUS laptop from one compact panel.</p>
             <div className="flex flex-wrap items-center gap-3">
               <Link href="/download" className="btn-primary h-12 px-5"><Download size={18} /> Download for Windows</Link>
               <a href={repo} className="btn-secondary h-12 px-4"><GithubIcon size={17} /> Source</a>
             </div>
-            <p className="mt-4 text-sm text-muted">v{release.version} preview · Free and open source · x64</p>
+            <p className="mt-4 text-sm text-muted">v{release.version} · Free and open source · x64</p>
           </div>
           <Airflow />
         </div>
@@ -111,7 +111,7 @@ export default function Home() {
         <div className="grid items-center gap-10 md:grid-cols-2">
           <div>
             <p className="tnum text-7xl font-semibold tracking-tight md:text-8xl">~{memory.tray} MB</p>
-            <p className="mt-3 text-muted">while it waits in the tray</p>
+            <p className="mt-3 text-muted">measured in the tray with v0.1.0</p>
           </div>
           <div>
             <h2 className="text-3xl">Light enough to forget about.</h2>

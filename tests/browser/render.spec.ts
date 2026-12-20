@@ -231,12 +231,12 @@ test.describe("website", () => {
     await page.goto(`${site}/download`);
     await expect(page.getByRole("link", { name: "Download installer" })).toHaveAttribute(
       "href",
-      "https://github.com/nithkidd/Armourless/releases/download/v0.1.0/Armourless_0.1.0_x64-setup.exe",
+      "https://github.com/nithkidd/Armourless/releases/download/v0.1.1/Armourless_0.1.1_x64-setup.exe",
     );
     await page.getByRole("button", { name: "Copy checksum" }).click();
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      "0b590cd4b12bacfdcb1af0040e9447fba07cce89f6890c7e96dae6979ef6835e",
+      "e7b982b7eaeae664c0c281fe4db2ed3256111d18740abd1e60bae5d872a269a4",
     );
   });
 });

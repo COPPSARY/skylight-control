@@ -7,7 +7,7 @@ export const metadata = { title: "Code signing policy" };
 export default function CodeSigning() {
   return (
     <main>
-      <PageHead title="Code signing policy" lead="The Windows preview is unsigned. Armourless is seeking support from the SignPath Foundation. Approval has not been granted." />
+      <PageHead title="Code signing policy" lead="The installer has no Windows publisher signature. Armourless is seeking support from the SignPath Foundation. Approval has not been granted." />
       <section className="policy container-page">
         <h2>What you can verify today</h2>
         <p>Compare the installer’s SHA-256 hash with the value on the <Link href="/download">download page</Link> and the <a href={repo + "/releases"}>GitHub release</a>. A matching hash identifies the file. It does not certify the publisher.</p>

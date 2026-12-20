@@ -1,11 +1,11 @@
 // Facts shown on the site. Every number here was measured on the release build.
 export const release = {
-  version: "0.1.0",
-  file: "Armourless_0.1.0_x64-setup.exe",
-  size: "1.4 MB",
-  sha256: "0b590cd4b12bacfdcb1af0040e9447fba07cce89f6890c7e96dae6979ef6835e",
+  version: "0.1.1",
+  file: "Armourless_0.1.1_x64-setup.exe",
+  size: "2.14 MB",
+  sha256: "e7b982b7eaeae664c0c281fe4db2ed3256111d18740abd1e60bae5d872a269a4",
   date: "December 2026",
 };
 export const repo = "https://github.com/nithkidd/Armourless";
 export const downloadUrl = `${repo}/releases/download/v${release.version}/${release.file}`;
-export const memory = { tray: 6, open: 110, disk: 3.8, installer: 1.4 };
+export const memory = { tray: 6, open: 110, disk: 3.8 };
