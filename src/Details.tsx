@@ -5,7 +5,20 @@ import { Toggle } from "./Segmented";
 type Confirm = { title: string; body: string; action: string; run: () => Promise<void> };
 
 /** Optional side pane: extra information only. Every control lives in the panel. */
-export function Details({ s, onConfirm, say, onHint, refresh }: { s: State; onConfirm: (c: Confirm) => void; say: (t: string, e?: boolean) => void; onHint: (t: string) => void; refresh: () => void }) {
+export function Details({ s, onConfirm, say, onHint, refresh, onPending }: { s: State; onConfirm: (c: Confirm) => void; say: (t: string, e?: boolean) => void; onHint: (t: string) => void; refresh: () => void; onPending: (p: { key: string; target: unknown; text: string } | null) => void }) {
+  async function run(cmd: string, args: Record<string, unknown>, text: string) {
+    onPending({ key: "auto", target: null, text });
+    try {
+      await call(cmd, args);
+    } catch (e) {
+      say(String(e), true);
+    } finally {
+      onPending(null);
+      refresh();
+    }
+  }
+  const lo = s.display ? Math.min(...s.display.rates) : 60;
+  const hi = s.display ? Math.max(...s.display.rates) : 60;
   const [services, setServices] = useState<Service[] | null>(null);
   const [hotkey, setHotkey] = useState<HotkeyStatus | null>(null);
   const [working, setWorking] = useState<string | null>(null);
@@ -26,6 +39,31 @@ export function Details({ s, onConfirm, say, onHint, refresh }: { s: State; onCo
             <Toggle label="Start with Windows" hint="Starts quietly in the tray when you sign in. Press M4 or click the tray icon to open." on={s.autostart} onHint={onHint}
               onChange={(on) => call("set_autostart", { on }).then(refresh, (e) => say(String(e), true))} />
           </div>
+        </Group>
+
+        <Group title="When plugging in or unplugging">
+          {s.display && s.display.rates.length > 1 && (
+            <div className="item">
+              <Toggle label="Refresh rate follows power" hint={`${lo} Hz on battery, ${hi} Hz when plugged in.`} on={s.autoHz} onHint={onHint}
+                onChange={(on) => run("set_auto_hz", { on }, on ? "Changing refresh rate… screen may blink" : "")} />
+            </div>
+          )}
+          {s.gpu && (
+            <div className="item">
+              <Toggle label="GPU off on battery" hint="Offers Eco when you unplug (asks each time) and turns the GPU back on when you plug in." on={s.autoGpu} onHint={onHint}
+                onChange={(on) => {
+                  if (!on) return void run("set_auto_gpu", { on: false, confirmed: false }, "");
+                  if (s.gpu === "ultimate") return say("Switch the GPU to Standard and restart first.", true);
+                  onConfirm({
+                    title: "Turn the GPU off on battery?",
+                    body: "When you unplug, Armourless offers to switch to Eco and asks each time. When you plug in, it turns the GPU back on. Apps using the discrete GPU may close when it turns off.",
+                    action: "Turn on",
+                    run: () => run("set_auto_gpu", { on: true, confirmed: true }, s.ac === false && s.gpu === "standard" ? "Turning off the discrete GPU… up to 20 s" : ""),
+                  });
+                }} />
+            </div>
+          )}
+          <p className="muted note">Mode is remembered separately for battery and plugged in.</p>
         </Group>
 
         <Group title="Battery">

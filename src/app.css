@@ -197,3 +197,6 @@ kbd.taken { color: var(--faint); text-decoration: line-through; }
 /* Four options: only the selected one keeps its glyph, so labels never crowd. */
 .seg[data-dense] button { font-size: 12px; gap: 4px; }
 .seg[data-dense] button[aria-checked="false"] svg { display: none; }
+
+.auto-tag { font-size: 10.5px; font-weight: 600; color: var(--muted); padding: 1px 6px; border-radius: 5px; border: 1px solid var(--hair); }
+.group-body > p.note { font-size: 11.5px; padding: 8px 0; }

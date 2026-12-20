@@ -56,17 +56,17 @@ test("charge limit row shows the current battery level", async ({ page }) => {
   await expect(page.locator(".battery-now")).toContainText("On hold at 80%");
 });
 
-test("auto rules: refresh follows power, GPU auto asks first", async ({ page }) => {
+test("auto rules live in details and tag the panel rows", async ({ page }) => {
+  await page.setViewportSize({ width: 700, height: 500 });
   await page.goto("http://127.0.0.1:1420");
-  await page.getByRole("radiogroup", { name: "Refresh rate" }).getByRole("radio", { name: "Auto" }).click();
-  await expect(page.getByRole("radio", { name: /Auto · 240/ })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByText("Plugged in", { exact: true })).toBeVisible();
-  const gpu = page.getByRole("radiogroup", { name: "GPU mode" });
-  await gpu.getByRole("radio", { name: "Auto" }).click();
+  await expect(page.getByRole("radiogroup", { name: "GPU mode" }).getByRole("radio")).toHaveCount(3);
+  await page.getByRole("button", { name: "Show details" }).click();
+  await page.getByRole("switch", { name: "Refresh rate follows power" }).click();
+  await expect(page.locator(".auto-tag")).toHaveCount(1);
+  await page.getByRole("switch", { name: "GPU off on battery" }).click();
   await expect(page.getByRole("alertdialog")).toContainText("asks each time");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Turn on Auto" }).click();
-  await expect(gpu.getByRole("radio", { name: "Auto" })).toHaveAttribute("aria-checked", "true");
-  await expect(page.getByText("On now")).toBeVisible();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Turn on" }).click();
+  await expect(page.locator(".auto-tag")).toHaveCount(2);
 });
 
 test.describe("website", () => {
