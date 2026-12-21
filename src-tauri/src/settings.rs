@@ -8,6 +8,7 @@ pub struct Settings {
     pub mode: Option<u32>,
     pub charge_limit: Option<u32>,
     pub keyboard: Option<u32>,
+    pub overdrive: Option<bool>,
     /// Mode remembered for each power source.
     pub mode_ac: Option<u32>,
     pub mode_battery: Option<u32>,
@@ -35,6 +36,8 @@ pub fn load() -> Settings {
 }
 
 pub fn update(change: impl FnOnce(&mut Settings)) {
+    static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = load();
     change(&mut s);
     let Some(p) = path() else { return };

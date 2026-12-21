@@ -32,6 +32,25 @@ pub fn available() -> bool {
 
 /// Level 0 (off) to 3 (bright).
 pub fn set_brightness(level: u32) -> Result<(), String> {
+    let _guard = BACKLIGHT.lock().unwrap_or_else(|e| e.into_inner());
+    write_brightness(level)
+}
+
+static BACKLIGHT: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+fn next_level(level: u32, up: bool) -> u32 {
+    if up { (level.min(3) + 1).min(3) } else { level.min(3).saturating_sub(1) }
+}
+
+pub fn step_brightness(presses: &[bool]) -> Result<u32, String> {
+    let _guard = BACKLIGHT.lock().unwrap_or_else(|e| e.into_inner());
+    let current = crate::settings::load().keyboard.unwrap_or(2);
+    let target = presses.iter().copied().fold(current, next_level);
+    write_brightness(target)?;
+    Ok(target)
+}
+
+fn write_brightness(level: u32) -> Result<(), String> {
     if level > 3 {
         return Err("Brightness must be 0–3.".into());
     }
@@ -106,6 +125,13 @@ pub fn next_effect() -> Result<Lighting, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn backlight_steps_clamp_each_press_in_order() {
+        assert_eq!(next_level(3, true), 3);
+        assert_eq!(next_level(0, false), 0);
+        assert_eq!([false, false, true].into_iter().fold(1, next_level), 1);
+        assert_eq!([true, true].into_iter().fold(1, next_level), 3);
+    }
     #[test]
     fn aura_message_layout() {
         let m = aura_message(&Lighting { effect: 1, color: [10, 20, 30], speed: 2 });

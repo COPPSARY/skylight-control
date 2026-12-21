@@ -292,7 +292,7 @@ export function App() {
                 icon={Monitor}
                 color={C.teal}
                 extra={s.overdrive != null && (
-                  <Toggle label="Overdrive" hint="Faster pixel response for less motion blur. Can add slight edge shimmer." on={s.overdrive} onHint={setHint}
+                  <Toggle label="Overdrive" hint="Speeds up pixel changes to reduce blur in games. Turn off if moving edges leave bright trails." on={s.overdrive} onHint={setHint}
                     onChange={(v) => apply("overdrive", v, "set_overdrive", { on: v })} />
                 )}
               >

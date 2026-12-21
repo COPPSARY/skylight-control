@@ -34,7 +34,7 @@ export default function Download() {
           </div>
           <a href={downloadUrl} className="btn-primary h-12 justify-center px-6 text-base"><DownloadIcon size={18} /> Download installer</a>
         </div>
-        <p className="mt-5 text-muted">Using v0.1.0? Run this installer once. From v0.1.1 onward, an Update button appears in the panel when a new version is available.</p>
+        <p className="mt-5 text-muted">Using v0.1.0? Run the v{release.version} installer once. If you have v0.1.1 or later, you can also choose Update in the panel when a newer version is available.</p>
         <p className="mt-5 text-sm text-muted">In PowerShell, run this command from your downloads folder and compare the result with the checksum below.</p>
         <code className="mt-2 block break-all text-sm">Get-FileHash .\{release.file} -Algorithm SHA256</code>
         <CopyHash value={release.sha256} />
@@ -62,9 +62,10 @@ export default function Download() {
               date: release.date,
               content: (
                 <ul className="list-disc space-y-2 pl-5 text-[15px] text-muted marker:text-dim">
-                  <li>Install future updates from the panel. Armourless verifies the update signature before restarting.</li>
-                  <li>Run on startup opens the panel at sign-in and is enabled by default on new installations.</li>
-                  <li>Power notifications center the power source and mode on separate lines.</li>
+                  <li>Fn+F2 and Fn+F3 now step from the keyboard brightness you selected in Armourless, even with ASUS Optimization running.</li>
+                  <li>Armourless saves your Overdrive choice and reapplies it at startup and after the display wakes.</li>
+                  <li>Choose which app handles hotkeys and popups in Details. Microphone popups now say Muted or Unmuted.</li>
+                  <li>Unplugging the charger now shows the power notification even when Armourless prompts you about GPU Eco mode.</li>
                 </ul>
               ),
             },

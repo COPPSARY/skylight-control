@@ -8,7 +8,7 @@ Armourless is a lightweight, open-source Windows 11 control panel for ASUS lapto
 
 ## Install and remove
 
-Download from [GitHub Releases](https://github.com/nithkidd/Armourless/releases). The installer has no Windows publisher signature. If you use v0.1.0, install v0.1.1 once to enable future in-app updates. Check the SHA-256 on the download page before running the installer. Press M4 or click the tray icon to open the panel. Uninstall through Windows Settings → Apps → Installed apps. Hardware settings can persist after removal.
+Download from [GitHub Releases](https://github.com/nithkidd/Armourless/releases). The installer has no Windows publisher signature. If you use v0.1.0, install the latest release once to enable future in-app updates. Check the SHA-256 on the download page before running the installer. Press M4 or click the tray icon to open the panel. Uninstall through Windows Settings → Apps → Installed apps. Hardware settings can persist after removal.
 
 The initial test device is the ROG Zephyrus M16 GU604VI. Controls depend on model and firmware. Save your work before switching graphics modes. Some changes close apps or require a restart.
 
@@ -30,7 +30,7 @@ The [Next.js website](site/README.md) has its own lockfile. Run `npm --prefix si
 
 Starting with 0.1.1, the panel checks GitHub Releases for a newer signed build. The user chooses Update and confirms the app restart. The current-user NSIS update runs silently. Older versions need a one-time installation of an updater-enabled build.
 
-For each release, increment the version in package.json, package-lock.json, src-tauri/Cargo.toml and src-tauri/tauri.conf.json. Run `npm run release:windows` on the Windows x64 signing machine. Keep the private signing key at `%USERPROFILE%\.tauri\armourless.key` and its matching .pub file together. Back them up securely outside the repository. Losing the private key prevents updating existing clients.
+For each release, increment the version in package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock and src-tauri/tauri.conf.json. Run `npm run release:windows` on the Windows x64 signing machine. Keep the private signing key at `%USERPROFILE%\.tauri\armourless.key` and its matching .pub file together. Back them up securely outside the repository. Losing the private key prevents updating existing clients.
 
 Publish the generated setup executable and latest.json from `src-tauri/target/release/bundle/nsis` together in a stable GitHub release tagged `v<version>` in nithkidd/Armourless. The manifest embeds the signature. Mark the release latest after attaching both files. Keep the website download version, size and SHA-256 synchronized with the published executable.
 

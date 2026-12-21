@@ -208,10 +208,27 @@ pub fn set_charge_limit(limit: u32) -> Result<(), String> {
 pub fn set_overdrive(on: bool) -> Result<(), String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let acpi = Acpi::open()?;
+    write_overdrive(&acpi, on)?;
+    settings::update(|s| s.overdrive = Some(on));
+    Ok(())
+}
+
+fn write_overdrive(acpi: &Acpi, on: bool) -> Result<(), String> {
     acpi.set(OVERDRIVE, on as u32)?;
     match value(acpi.get(OVERDRIVE)) {
-        Some(v) if (v == 1) == on => Ok(()),
+        Some(v) if v == on as u32 => Ok(()),
         _ => Err("Overdrive did not change.".into()),
+    }
+}
+
+pub fn restore_overdrive() -> Result<(), String> {
+    let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+    let Some(on) = settings::load().overdrive else { return Ok(()) };
+    let acpi = Acpi::open()?;
+    match value(acpi.get(OVERDRIVE)) {
+        Some(v) if v == on as u32 => Ok(()),
+        Some(0 | 1) => write_overdrive(&acpi, on),
+        _ => Err("Panel overdrive unavailable.".into()),
     }
 }
 
@@ -283,6 +300,7 @@ pub fn reapply_saved() {
     if saved.auto_hz {
         let _ = crate::automation::apply_auto_hz();
     }
+    let _ = restore_overdrive();
     if let Some(l) = saved.lighting {
         let _ = crate::keyboard::set_lighting(l);
     }
@@ -313,6 +331,17 @@ pub fn probe() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn overdrive_preference_survives_restart_and_defaults_to_unmanaged() {
+        let mut saved: settings::Settings = serde_json::from_str("{}").unwrap();
+        assert_eq!(saved.overdrive, None);
+        for on in [true, false] {
+            saved.overdrive = Some(on);
+            let json = serde_json::to_vec(&saved).unwrap();
+            let loaded: settings::Settings = serde_json::from_slice(&json).unwrap();
+            assert_eq!(loaded.overdrive, Some(on));
+        }
+    }
     #[test]
     fn gpu_modes() {
         assert_eq!(gpu_mode(Some(0), Some(1)), Some("standard"));

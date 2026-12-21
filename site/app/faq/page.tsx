@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { PageHead } from "@/components/page-head";
 import { Closing } from "@/components/closing";
-import { repo, supportedDevice } from "@/lib/site";
+import { release, repo, supportedDevice } from "@/lib/site";
 
 export const metadata: Metadata = { title: "FAQ" };
 
@@ -12,8 +12,8 @@ const groups: { title: string; items: [string, React.ReactNode][] }[] = [
     items: [
       ["Is it free?", "Yes. Armourless is free and open source under GPL-3.0-only. You can read the code, build it yourself and change it."],
       ["Why does Windows warn me?", <>The installer has no Windows publisher signature. Check its SHA-256 against the <Link href="/download" className="link">download page</Link>. If the file differs or its origin is unclear, do not run it.</>],
-      ["Does it start with Windows?", "In 0.1.0 you can enable startup in Details or the tray menu. From 0.1.1, new installations open the panel at sign-in by default. You can turn off Run on startup in either place."],
-      ["How do I update?", "If you have v0.1.0, install v0.1.1 once from the download page. After that, look for Update at the top of the panel when a newer release is available. Confirm to download, verify and restart Armourless."],
+      ["Does it start with Windows?", "New installations open the panel at sign-in by default. You can turn off Run on startup in Details or the tray menu."],
+      ["How do I update?", <>On v0.1.0, install <Link href="/download" className="link">v{release.version}</Link> once. On newer versions, choose Update at the top of the panel and confirm to download, verify and restart Armourless.</>],
       ["Which laptops does it support?", <>The {supportedDevice} is confirmed. See <Link href="/compatibility" className="link">supported devices</Link> for tested controls and how to find your model code.</>],
     ],
   },
@@ -21,6 +21,8 @@ const groups: { title: string; items: [string, React.ReactNode][] }[] = [
     title: "Using it",
     items: [
       ["Do I need to uninstall Armoury Crate?", "No. You can leave Armoury Crate installed. If a key triggers twice or a setting keeps changing, check whether another utility controls the same key or setting."],
+      ["Can I switch to Armourless popups?", "In Details, find Hotkeys and popups under Background services. Use Armourless stops ASUS Optimization and sets it to Manual. Some ASUS shortcuts, including the touchpad toggle, may stop working. Choose Restore ASUS to switch back."],
+      ["What does Overdrive do?", "It speeds up pixel changes to reduce motion blur. If moving objects leave bright trails, turn it off. Armourless remembers your choice and tries to restore it when the display wakes."],
       ["Can I use Armourless without an M4 key?", "Click the tray icon or press Ctrl + Shift + F12 to open the panel. Ctrl + Shift + F5 cycles fan modes. Details shows whether another app has claimed a shortcut."],
       ["Why is a control missing?", "Armourless checks which features your laptop exposes. Check Details for the detected hardware and available display modes. The BIOS and Drivers links open the ASUS support pages for recognized models."],
       ["Why does the panel take a moment to open sometimes?", "After it has been hidden for 20 seconds, the panel's window closes to free memory. Opening it again loads it fresh."],
@@ -31,7 +33,7 @@ const groups: { title: string; items: [string, React.ReactNode][] }[] = [
     title: "Safety",
     items: [
       ["What should I check before switching GPU modes?", "Save your work. Eco can close apps using the discrete GPU. Switching to or from Ultimate requires a restart. Review the prompt before confirming."],
-      ["Does it collect anything?", <>There is no account or telemetry. From 0.1.1 the app checks GitHub for updates. See the <Link href="/privacy" className="link">privacy policy</Link>.</>],
+      ["Does it collect anything?", <>There is no account or telemetry. The app checks GitHub for updates. See the <Link href="/privacy" className="link">privacy policy</Link>.</>],
       ["Is this a finished release?", <>Armourless is still in early development. If something doesn't work, <a href={`${repo}/issues`} className="link">report it on GitHub</a> with your model name.</>],
     ],
   },

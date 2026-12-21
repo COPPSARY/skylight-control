@@ -19,12 +19,52 @@ pub fn apply_auto_hz() -> Result<(), String> {
     if display::current().is_some_and(|d| d.hz == hz) { Ok(()) } else { display::set_hz(hz) }
 }
 
-/// Checking the power flag is a single cheap call; 2 s keeps the reaction quick without measurable cost.
+use std::sync::atomic::{AtomicBool, Ordering};
+static DISPLAY_WOKE: AtomicBool = AtomicBool::new(false);
+
+// Process-lifetime subscriptions also work while the panel window is closed.
+fn watch_display() {
+    use std::ffi::c_void;
+    use windows::Win32::{Foundation::HANDLE, System::Power::*, UI::WindowsAndMessaging::*};
+    unsafe extern "system" fn notify(_: *const c_void, event: u32, data: *const c_void) -> u32 {
+        let display_on = event == PBT_POWERSETTINGCHANGE && !data.is_null() && {
+            let setting = &*data.cast::<POWERBROADCAST_SETTING>();
+            setting.DataLength >= 4 && setting.Data[0] == 1
+        };
+        if display_on || event == PBT_APMRESUMEAUTOMATIC {
+            DISPLAY_WOKE.store(true, Ordering::Release);
+        }
+        0
+    }
+    let params = Box::leak(Box::new(DEVICE_NOTIFY_SUBSCRIBE_PARAMETERS {
+        Callback: Some(notify), Context: std::ptr::null_mut(),
+    }));
+    let recipient = HANDLE(std::ptr::from_mut(params).cast());
+    let display = windows::core::GUID::from_u128(0x6fe69556_704a_47a0_8f24_c28d936fda47);
+    unsafe {
+        let mut handle = std::ptr::null_mut();
+        let _ = PowerSettingRegisterNotification(&display, DEVICE_NOTIFY_CALLBACK, recipient, &mut handle);
+        let _ = PowerRegisterSuspendResumeNotification(DEVICE_NOTIFY_CALLBACK, recipient, &mut handle);
+    }
+}
+
 pub fn start(app: AppHandle) {
     std::thread::spawn(move || {
+        watch_display();
+        let mut retries = 0;
         let mut last = device::ac();
         loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
+            if DISPLAY_WOKE.swap(false, Ordering::AcqRel) {
+                retries = 3;
+            }
+            if retries > 0 {
+                retries -= 1;
+                if device::restore_overdrive().is_ok() {
+                    retries = 0;
+                    crate::panel::refresh(&app);
+                }
+            }
             let now = device::ac();
             if now.is_none() || now == last {
                 continue;
@@ -36,6 +76,7 @@ pub fn start(app: AppHandle) {
             }
             last = now;
             on_change(&app, now.unwrap());
+            retries = 3;
         }
     });
 }
@@ -71,13 +112,11 @@ fn on_change(app: &AppHandle, ac: bool) {
         }
     }
 
+    hotkeys::feedback(app, Osd { kind: "power".into(), label: parts.join(" · "), value: ac as u32 });
     if ask_eco {
         hotkeys::show(app);
         crate::panel::send(app, "gpu-auto-eco", ());
-    } else {
-        hotkeys::feedback(app, Osd { kind: "power".into(), label: parts.join(" · "), value: ac as u32 });
     }
-    crate::panel::refresh(app);
 }
 
 #[tauri::command]

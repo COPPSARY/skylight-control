@@ -165,12 +165,12 @@ export function Details({ s, onConfirm, say, onHint, refresh, onPending }: { s: 
               return (
                 <div className="svc" key={svc.id} title={svc.consequence}>
                   <div className="svc-text">
-                    <span>{svc.title}</span>
-                    <span className="muted">{on ? "Running · shares keys with Armourless" : "Stopped by Armourless"}</span>
+                    <span>Hotkeys and popups</span>
+                    <span className="muted">{on ? "ASUS and Armourless" : "Armourless · ASUS stopped"}</span>
                   </div>
-                  <button className="btn small" disabled={working === svc.id}
+                  <button className="btn small" disabled={working === svc.id || (on && hotkey?.listener === "unavailable")}
                     onClick={() => onConfirm(replaceConfirm(svc, say, () => loadServices()))}>
-                    {on ? "Stop" : "Restore"}
+                    {on ? "Use Armourless" : "Restore ASUS"}
                   </button>
                 </div>
               );

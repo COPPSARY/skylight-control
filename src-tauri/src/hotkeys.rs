@@ -140,14 +140,6 @@ pub fn perform(app: &AppHandle, action: Action) {
                 Err(e) => failed(&app, e),
             }
         }
-        Action::KeyboardUp | Action::KeyboardDown => {
-            let cur = crate::settings::load().keyboard.unwrap_or(2);
-            let to = if action == Action::KeyboardUp { (cur + 1).min(3) } else { cur.saturating_sub(1) };
-            match crate::keyboard::set_brightness(to) {
-                Ok(()) => feedback(&app, Osd { kind: "keyboard".into(), label: ["Off", "Low", "Mid", "High"][to as usize].into(), value: to }),
-                Err(e) => failed(&app, e),
-            }
-        }
         Action::MicMute => {
             let Some(before) = crate::mic::muted() else { return failed(&app, "No microphone found.".into()) };
             // If the vendor service handles M3 too, let it act and follow its result
@@ -167,7 +159,7 @@ pub fn perform(app: &AppHandle, action: Action) {
             let target = after.unwrap_or(!before);
             // Bring every microphone in line, whoever made the change.
             match crate::mic::set_muted(target) {
-                Ok(()) => feedback(&app, Osd { kind: "mic".into(), label: if target { "Off" } else { "On" }.into(), value: target as u32 }),
+                Ok(()) => feedback(&app, Osd { kind: "mic".into(), label: if target { "Muted" } else { "Unmuted" }.into(), value: target as u32 }),
                 Err(e) => failed(&app, e),
             }
         }
@@ -209,10 +201,32 @@ pub fn plugin() -> tauri::plugin::TauriPlugin<tauri::Wry> {
         .build()
 }
 
-/// True when the vendor service that normally handles Fn+F2/F3 is running,
-/// in which case Armourless leaves those keys alone so a press never counts twice.
-fn vendor_handles_backlight() -> bool {
-    vendor_service_running("ASUSOptimization")
+// ASUS Optimization keeps a separate level. Let its write finish, then send
+// one absolute HID level based on our panel selection and the ordered presses.
+fn backlight_worker(app: AppHandle) -> std::sync::mpsc::Sender<bool> {
+    let (tx, rx) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        while let Ok(up) = rx.recv() {
+            let mut presses = vec![up];
+            if vendor_service_running("ASUSOptimization") {
+                // Before the first panel selection, leave ownership with ASUS.
+                if crate::settings::load().keyboard.is_none() { continue; }
+                while presses.len() < 6 {
+                    let Ok(next) = rx.recv_timeout(Duration::from_millis(150)) else { break };
+                    presses.push(next);
+                }
+            }
+            match crate::keyboard::step_brightness(&presses) {
+                Ok(to) => feedback(&app, crate::osd::Osd {
+                    kind: "keyboard".into(),
+                    label: ["Off", "Low", "Mid", "High"][to as usize].into(),
+                    value: to,
+                }),
+                Err(e) => failed(&app, e),
+            }
+        }
+    });
+    tx
 }
 fn vendor_service_running(name: &str) -> bool {
     let Ok(c) = wmi::WMIConnection::new() else { return true };
@@ -242,11 +256,14 @@ pub fn start(app: AppHandle) {
                 id: u32,
             }
             let events = conn.raw_notification::<Event>("SELECT * FROM AsusAtkWmiEvent").map_err(|e| e.to_string())?;
+            let backlight = backlight_worker(app.clone());
             set_listener("listening", "Waiting for a key press".into());
             for event in events {
                 let id = event.map_err(|e| e.to_string())?.id;
                 let Some(action) = key_action(&model, id) else { continue };
-                if matches!(action, Action::KeyboardUp | Action::KeyboardDown) && vendor_handles_backlight() {
+                if matches!(action, Action::KeyboardUp | Action::KeyboardDown) {
+                    set_listener("working", format!("Last key event {id}"));
+                    let _ = backlight.send(action == Action::KeyboardUp);
                     continue;
                 }
                 if matches!(action, Action::Brightness(_)) && vendor_service_running("ASUSOptimization") {
@@ -271,6 +288,8 @@ mod tests {
     use super::*;
     #[test]
     fn keys_are_scoped_to_models() {
+        assert_eq!(key_action("ROG Zephyrus M16 GU604VI", 197), Some(Action::KeyboardDown));
+        assert_eq!(key_action("ROG Zephyrus M16 GU604VI", 196), Some(Action::KeyboardUp));
         assert_eq!(key_action("ROG Zephyrus M16 GU604VI", 56), Some(Action::TogglePanel));
         assert_eq!(key_action("ROG Zephyrus M16 GU604VI", 174), Some(Action::NextMode));
         assert_eq!(key_action("ROG Zephyrus M16 GU604VI", 95), None);

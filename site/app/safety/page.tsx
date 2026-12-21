@@ -36,7 +36,7 @@ export default function Safety() {
         <h2 className="mt-3 text-3xl">Background activity</h2>
         <div className="mt-8 grid gap-10 md:grid-cols-3">
           {[
-            ["Update checks", "From 0.1.1, Armourless checks GitHub for new releases and asks before downloading an update."],
+            ["Update checks", "Armourless checks GitHub for new releases and asks before downloading an update."],
             ["No account, no telemetry", "Hardware preferences stay on your laptop."],
             ["Your services stay", "Vendor background services keep running unless you choose to stop one in Details. You can restart it there."],
           ].map(([t, d], i) => (

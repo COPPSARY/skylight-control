@@ -178,14 +178,14 @@ test("shared-key service is never stopped unasked; stop and restore live in deta
   await page.waitForTimeout(1500);
   await expect(page.getByRole("alertdialog")).toHaveCount(0);
   await page.getByRole("button", { name: "Show details" }).click();
-  await expect(page.getByText("Running · shares keys with Armourless")).toBeVisible();
-  await page.locator(".svc", { hasText: "Hotkeys and optimization" }).getByRole("button", { name: "Stop" }).click();
+  await expect(page.getByText("ASUS and Armourless")).toBeVisible();
+  await page.getByRole("button", { name: "Use Armourless" }).click();
   await expect(page.getByRole("alertdialog")).toContainText("touchpad toggle");
-  await page.getByRole("alertdialog").getByRole("button", { name: "Stop it" }).click();
-  await expect(page.getByText("Stopped by Armourless")).toBeVisible();
-  await page.getByRole("button", { name: "Restore" }).click();
-  await page.getByRole("alertdialog").getByRole("button", { name: "Restore" }).click();
-  await expect(page.getByText("Running · shares keys with Armourless")).toBeVisible();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Use Armourless" }).click();
+  await expect(page.getByText("Armourless · ASUS stopped")).toBeVisible();
+  await page.getByRole("button", { name: "Restore ASUS" }).click();
+  await page.getByRole("alertdialog").getByRole("button", { name: "Restore ASUS" }).click();
+  await expect(page.getByText("ASUS and Armourless")).toBeVisible();
 });
 
 test.describe("website", () => {
@@ -231,12 +231,12 @@ test.describe("website", () => {
     await page.goto(`${site}/download`);
     await expect(page.getByRole("link", { name: "Download installer" })).toHaveAttribute(
       "href",
-      "https://github.com/nithkidd/Armourless/releases/download/v0.1.1/Armourless_0.1.1_x64-setup.exe",
+      "https://github.com/nithkidd/Armourless/releases/download/v0.1.2/Armourless_0.1.2_x64-setup.exe",
     );
     await page.getByRole("button", { name: "Copy checksum" }).click();
     await expect(page.getByRole("button", { name: "Copied" })).toBeVisible();
     expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
-      "e7b982b7eaeae664c0c281fe4db2ed3256111d18740abd1e60bae5d872a269a4",
+      "8240507e79435563980708c8c4f7239125712c00f43a9f3d3f53ee3fe05c0f57",
     );
   });
   test("compatibility groups confirmed controls under the tested model", async ({ page }) => {
