@@ -1,5 +1,69 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 const home="http://127.0.0.1:1420";
+async function devices(page:Page) {
+  await page.setViewportSize({width:1000,height:500});
+  await page.goto(home);
+  await page.getByRole("button",{name:/My devices/}).click();
+  return page.getByRole("complementary",{name:"My devices"});
+}
+test("Hammerhead playback and microphone controls stay scoped to that headset",async({page})=>{
+  const pane=await devices(page);
+  await pane.getByRole("button",{name:/Hammerhead/}).click();
+  const mute=pane.getByRole("switch",{name:"Mute microphone"});
+  await mute.click();
+  await expect(mute).toBeChecked();
+  const volume=pane.getByRole("slider",{name:"Playback volume"});
+  await volume.press("ArrowRight");
+  await expect(volume).toHaveValue("47");
+  await pane.getByText("Stereo balance").click();
+  await expect(pane.getByLabel("Left channel")).toHaveValue("47");
+  await pane.getByRole("button",{name:"Touch controls"}).click();
+  await expect(pane.getByText(/RZ12-038203/)).toBeVisible();
+  await pane.getByRole("button",{name:"Razer Audio"}).click();
+  await expect(pane.getByText(/cannot read or write/)).toBeVisible();
+  await pane.getByRole("button",{name:/Space Q45/}).click();
+  await expect(mute).not.toBeChecked();
+  await expect(volume).toHaveValue("46");
+});
+test("Q45 pending changes, EQ, NC cycle, prompts and connection constraints",async({page})=>{
+ const pane=await devices(page);
+ const tab=(name:string)=>pane.getByRole("button",{name,exact:true}).click();
+ await pane.getByRole("button",{name:/Space Q45/}).click();
+ await tab("Noise control");
+ await pane.getByRole("radio",{name:"Manual"}).click();
+ await pane.getByRole("radiogroup",{name:"ANC strength"}).getByRole("radio",{name:"3"}).click();
+ await tab("Audio");await tab("Noise control");
+ await expect(pane.getByRole("radio",{name:"3"})).toBeChecked();
+ await tab("Cancel");
+ await expect(pane.getByRole("radio",{name:"Adaptive"})).toBeChecked();
+ await tab("Buttons");
+ await pane.getByRole("switch",{name:"Normal"}).click();
+ await pane.getByRole("switch",{name:"ANC",exact:true}).click();
+ await expect(pane.getByRole("status")).toHaveText(/at least two/);
+ await tab("Equalizer");
+ await expect(pane.getByRole("slider")).toHaveCount(8);
+ await tab("Flat");
+ await pane.getByLabel("100 Hz",{exact:true}).press("ArrowUp");
+ await expect(pane.getByLabel("100 Hz",{exact:true})).toHaveValue("5");
+ await tab("Confirm and save");
+ await expect(pane.getByRole("status")).toContainText("Saved in preview");
+ await tab("Power & more");
+ await pane.getByRole("switch",{name:"Dual connections"}).click();
+ await pane.getByRole("switch",{name:/LDAC/}).click();
+ await expect(pane.getByRole("status")).toContainText("Turn off dual connections");
+});
+test("Razer limits, RGB and independent polling",async({page})=>{
+ const pane=await devices(page);
+ await pane.getByRole("button",{name:/Viper/}).click();
+ const save=pane.getByRole("button",{name:"Save to device"});
+ const x=pane.getByRole("spinbutton",{name:"Horizontal DPI"});
+ await x.fill("22000");await expect(save).toBeDisabled();
+ await x.fill("1600");
+ await pane.getByRole("radio",{name:"500 Hz",exact:true}).click();
+ await pane.getByRole("button",{name:"Logo",exact:true}).click();
+ await pane.getByRole("button",{name:"Logo #30d158"}).click();
+ await save.click();await expect(pane.getByRole("status")).toContainText("Saved in preview");
+});
 test("driver setup requires a separate confirmation and keeps preview local",async({page})=>{
  await page.setViewportSize({width:750,height:500});
  await page.goto(home);

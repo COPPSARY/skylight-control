@@ -10,7 +10,9 @@ import { replaceConfirm } from "./conflicts";
 import type { Service } from "./api";
 import { Logo } from "./Logo";
 import { HardwareUpdates, useUpdates } from "./HardwareUpdates";
-import { Download, ChevronLeft } from "lucide-react";
+import { Download, ChevronLeft, Mouse } from "lucide-react";
+import { useDevices } from "./devices";
+import { Devices } from "./DevicesPane";
 import { Tile } from "./WorkspaceControls";
 
 const PANEL_W = 340;
@@ -78,7 +80,8 @@ export function App() {
     };
   }, []);
   const updates = useUpdates();
-  const [pane, setPane] = useState<"details"|"updates"|null>(null);
+  const accessories=useDevices();
+  const [pane, setPane] = useState<"details"|"updates"|"devices"|null>(null);
   const expanded = pane !== null;
   const [lighting, setLighting] = useState(false);
   const noticeTimer = useRef<number>(undefined);
@@ -213,7 +216,7 @@ export function App() {
       const area=screen?.workArea;
       const left=(area?.position.x??0)/scale;
       const available=area?area.size.width/scale:1100;
-      const width = Math.min(available,PANEL_W + (next==="updates"?410:next?DETAILS_W:0));
+      const width = Math.min(available,PANEL_W + (next==="devices"?660:next==="updates"?410:next?DETAILS_W:0));
       // Grow to the left so the panel itself stays where the user put it.
       const dx = (await w.outerSize()).width/scale-width;
       await w.setSize(new LogicalSize(width, PANEL_H));
@@ -230,6 +233,7 @@ export function App() {
     <div className={`shell${expanded ? " expanded" : ""}`}>
       {pane==="details" && s && <Details s={s} onConfirm={setConfirm} say={say} onHint={setHint} refresh={refresh} onPending={setPending} />}
       {pane==="updates" && <HardwareUpdates updates={updates} model={s?.model??"ASUS"} close={()=>showPane(null)} />}
+      {pane==="devices" && <Devices manager={accessories} close={()=>showPane(null)} />}
       <section className="panel" aria-label="Armourless">
         <header data-tauri-drag-region>
           <Logo />
@@ -340,6 +344,9 @@ export function App() {
 
         </div>
         <nav className="shortcuts" aria-label="Hardware">
+          <button aria-pressed={pane==="devices"} onClick={()=>showPane(pane==="devices"?null:"devices")}>
+            <Tile icon={Mouse} tint="#5e5ce6"/>My devices{accessories.count>0&&<span className="device-count">{accessories.count}</span>}<ChevronLeft size={12}/>
+          </button>
           <button aria-pressed={pane==="updates"} onClick={()=>showPane(pane==="updates"?null:"updates")}><Tile icon={Download} tint="#0a84ff"/>Updates{updates.count>0&&<span className="counter">{updates.count}</span>}<ChevronLeft size={12}/></button>
         </nav>
         <footer className={working ? "working" : notice?.error ? "error" : restartPending && !hint && !notice ? "warn" : ""} aria-live="polite">
