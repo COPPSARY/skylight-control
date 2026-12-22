@@ -1,13 +1,15 @@
 import { useEffect, useState } from "react";
 import { listen } from "@tauri-apps/api/event";
-import { Moon, Scale, Zap, Monitor, Keyboard, TriangleAlert, Plug, BatteryMedium, Palette, Mic, MicOff, Sun, type LucideIcon } from "lucide-react";
+import { Moon, Scale, Zap, Monitor, Keyboard, TriangleAlert, Plug, BatteryMedium, Palette, Mic, MicOff, Sun, Download, BatteryLow, type LucideIcon } from "lucide-react";
 import { call, native } from "./api";
 
-type Osd = { kind: "mode" | "display" | "keyboard" | "power" | "lighting" | "mic" | "brightness" | "error"; label: string; value: number };
+type Osd = { kind: "mode" | "display" | "keyboard" | "power" | "lighting" | "mic" | "brightness" | "error" | "updates" | "low"; label: string; value: number };
 
 const MODE: Record<number, [LucideIcon, string]> = { 2: [Moon, "#0a84ff"], 0: [Scale, "#5e5ce6"], 1: [Zap, "#ff9f0a"] };
 
 function look(o: Osd): [LucideIcon, string, string] {
+  if (o.kind === "updates") return [Download, "#40c8e0", "ASUS updates"];
+  if (o.kind === "low") return [BatteryLow, "#ffb340", "Accessory battery"];
   if (o.kind === "mode") return [...(MODE[o.value] ?? MODE[0]), "Fan Mode"];
   if (o.kind === "power") return o.value ? [Plug, "#30d158", "Power"] : [BatteryMedium, "#636366", "Power"];
   if (o.kind === "mic") return o.value ? [MicOff, "#ff453a", "Microphone"] : [Mic, "#30d158", "Microphone"];

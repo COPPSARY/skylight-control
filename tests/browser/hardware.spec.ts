@@ -1,0 +1,24 @@
+import { expect, test } from "@playwright/test";
+const url = "http://127.0.0.1:1420";
+test("only confirmed updates count, notes, download, filters and preferences work", async ({ page }) => {
+  await page.setViewportSize({ width: 750, height: 500 });
+  await page.goto(url);
+  await page.getByRole("button", { name: "Updates 1" }).click();
+  const pane = page.getByRole("complementary", { name: "ASUS updates" });
+  await expect(pane.locator("article")).toHaveCount(1);
+  await pane.getByText(/Release notes/).click();
+  await expect(pane.getByText("Improves overall system responsiveness.")).toBeVisible();
+  await pane.getByRole("button", { name: "Download", exact: true }).click();
+  await expect(pane.getByRole("status")).toContainText("No file downloaded");
+  await pane.getByRole("button", { name: "Installed" }).click();
+  await expect(pane.getByText("Intel Wi-Fi 6E AX211")).toBeVisible();
+  await pane.getByRole("button", { name: "All downloads" }).click();
+  await expect(pane.getByText("Up to date")).toBeVisible();
+  const auto = pane.getByRole("switch", { name: /automatically/ });
+  await auto.click();
+  await expect(auto).not.toBeChecked();
+  await pane.getByRole("button", { name: "Check now" }).click();
+  await expect(pane.getByText(/Last checked just now/)).toBeVisible();
+  await pane.getByRole("button", { name: "Close updates" }).click();
+  await expect(pane).toHaveCount(0);
+});

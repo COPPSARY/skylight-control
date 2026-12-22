@@ -1,4 +1,5 @@
 import { invoke, isTauri } from "@tauri-apps/api/core";
+import type { Report } from "./HardwareUpdates";
 
 export type Gpu = "eco" | "standard" | "ultimate";
 export type State = {
@@ -96,6 +97,14 @@ const preview: State = {
   modelCode: "GU604VI",
 };
 const powerCaps: Record<number, number> = {};
+const biosPackage = {
+  id:"bios",category:"BIOS",title:"BIOS Update for Windows",version:"314",date:"2025/10/01",size:"16.06 MB",description:"Improves overall system responsiveness.",severity:"Recommended",checksum:"",
+  installed:"GU604VI.313",device:"System BIOS",status:"available" as const,firmware:true,download:true,recommended:true,
+};
+const catalog:Report = {
+  system:{model:"GU604VI",bios:"GU604VI.313",build:26100}, checked:Date.now()/1000-300, checking:false, error:null,preferences:{automatic:true,notify:true},
+  packages:[biosPackage,{...biosPackage,id:"lan",category:"Networking",title:"Intel Wireless LAN",device:"Intel Wi-Fi 6E AX211",installed:"24.50.0.4",version:"V24.50.0.4",size:"25.42 MB",date:"2026/07/01",description:"Wireless LAN driver for AX211.",status:"current",firmware:false,recommended:false}]
+};
 const mockServices: Service[] = [
   { id: "ASUSOptimization", title: "Hotkeys and optimization", state: "Running", startMode: "Auto", consequence: "Handles the laptop's special keys alongside Armourless.", manageable: false, replaces: "M3, M4, Fn+F4, Fn+F5, the keyboard backlight keys and the screen brightness keys" },
   { id: "ASUSSystemAnalysis", title: "System analysis", state: "Running", startMode: "Auto", consequence: "Stops vendor usage reporting until restarted.", manageable: true, replaces: null },
@@ -111,6 +120,10 @@ export async function call<T>(cmd: string, args?: Record<string, unknown>): Prom
   const slow: Record<string, number> = { set_gpu: 2500, set_refresh: 1200, set_mode: 500, change_service: 2000 };
   await new Promise((r) => setTimeout(r, slow[cmd] ?? 150));
   switch (cmd) {
+    case "set_hardware_preferences": catalog.preferences=args!.preferences as Report["preferences"];return structuredClone(catalog) as T;
+    case "check_hardware_updates": catalog.checked=Date.now()/1000;return structuredClone(catalog) as T;
+    case "hardware_updates": return structuredClone(catalog) as T;
+    case "download_hardware_update": break;
     case "get_state":
       return { ...preview } as T;
     case "set_mode": preview.mode = args!.mode as number; preview.customFans = !!customCurves[preview.mode]; preview.powerCap = powerCaps[preview.mode] ?? null; break;

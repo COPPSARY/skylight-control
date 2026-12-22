@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { getCurrentWindow, LogicalSize, LogicalPosition } from "@tauri-apps/api/window";
+import { currentMonitor, getCurrentWindow, LogicalSize, LogicalPosition } from "@tauri-apps/api/window";
 import { listen } from "@tauri-apps/api/event";
 import { PanelLeftOpen, PanelLeftClose, X, Plug, Fan, Cpu, Monitor, BatteryCharging, Keyboard, Leaf, Scale, Zap, Moon, Layers, Rocket, Sun, SunDim, type LucideIcon } from "lucide-react";
 import { call, native, type Gpu, type State } from "./api";
@@ -9,6 +9,9 @@ import { LightingSheet, LightingSwatch } from "./Lighting";
 import { replaceConfirm } from "./conflicts";
 import type { Service } from "./api";
 import { Logo } from "./Logo";
+import { HardwareUpdates, useUpdates } from "./HardwareUpdates";
+import { Download, ChevronLeft } from "lucide-react";
+import { Tile } from "./WorkspaceControls";
 
 const PANEL_W = 340;
 const DETAILS_W = 360;
@@ -74,7 +77,9 @@ export function App() {
       document.removeEventListener("visibilitychange", check);
     };
   }, []);
-  const [expanded, setExpanded] = useState(false);
+  const updates = useUpdates();
+  const [pane, setPane] = useState<"details"|"updates"|null>(null);
+  const expanded = pane !== null;
   const [lighting, setLighting] = useState(false);
   const noticeTimer = useRef<number>(undefined);
   const chooseGpuRef = useRef<(g: GpuChoice) => void>(() => {});
@@ -199,19 +204,22 @@ export function App() {
     });
   }
 
-  async function toggleDetails() {
-    const next = !expanded;
+  async function showPane(next: typeof pane) {
     if (native) {
       const w = getCurrentWindow();
       const scale = await w.scaleFactor();
       const pos = (await w.outerPosition()).toLogical(scale);
-      const width = next ? PANEL_W + DETAILS_W : PANEL_W;
+      const screen=await currentMonitor();
+      const area=screen?.workArea;
+      const left=(area?.position.x??0)/scale;
+      const available=area?area.size.width/scale:1100;
+      const width = Math.min(available,PANEL_W + (next==="updates"?410:next?DETAILS_W:0));
       // Grow to the left so the panel itself stays where the user put it.
-      const dx = next ? -DETAILS_W : DETAILS_W;
+      const dx = (await w.outerSize()).width/scale-width;
       await w.setSize(new LogicalSize(width, PANEL_H));
-      await w.setPosition(new LogicalPosition(Math.max(0, pos.x + dx), pos.y));
+      await w.setPosition(new LogicalPosition(Math.max(left, Math.min(left+available-width,pos.x + dx)), pos.y));
     }
-    setExpanded(next);
+    setPane(next);
   }
 
   const restartPending = s?.gpuRestartPending;
@@ -220,7 +228,8 @@ export function App() {
 
   return (
     <div className={`shell${expanded ? " expanded" : ""}`}>
-      {expanded && s && <Details s={s} onConfirm={setConfirm} say={say} onHint={setHint} refresh={refresh} onPending={setPending} />}
+      {pane==="details" && s && <Details s={s} onConfirm={setConfirm} say={say} onHint={setHint} refresh={refresh} onPending={setPending} />}
+      {pane==="updates" && <HardwareUpdates updates={updates} model={s?.model??"ASUS"} close={()=>showPane(null)} />}
       <section className="panel" aria-label="Armourless">
         <header data-tauri-drag-region>
           <Logo />
@@ -246,7 +255,7 @@ export function App() {
                 }
               },
             })}>{pending?.key === "update" ? "Updating…" : "Update"}</button>}
-          <button className="icon" aria-label={expanded ? "Hide details" : "Show details"} title={expanded ? "Hide details" : "Show details"} onClick={toggleDetails}>
+          <button className="icon" aria-label={expanded ? "Hide details" : "Show details"} title={expanded ? "Hide details" : "Show details"} onClick={()=>showPane(expanded?null:"details")}>
             {expanded ? <PanelLeftClose size={16} /> : <PanelLeftOpen size={16} />}
           </button>
           <button className="icon" aria-label="Hide panel" title="Hide (M4 or tray icon brings it back)" onClick={() => native && call("hide_panel")}>
@@ -254,6 +263,7 @@ export function App() {
           </button>
         </header>
 
+        <div className="panel-body">
         {!s ? (
           <div className="loading">Connecting…</div>
         ) : s.driver ? (
@@ -328,6 +338,10 @@ export function App() {
           </>
         )}
 
+        </div>
+        <nav className="shortcuts" aria-label="Hardware">
+          <button aria-pressed={pane==="updates"} onClick={()=>showPane(pane==="updates"?null:"updates")}><Tile icon={Download} tint="#0a84ff"/>Updates{updates.count>0&&<span className="counter">{updates.count}</span>}<ChevronLeft size={12}/></button>
+        </nav>
         <footer className={working ? "working" : notice?.error ? "error" : restartPending && !hint && !notice ? "warn" : ""} aria-live="polite">
           {working && <span className="spinner" aria-hidden />}
           <span>{line}</span>
