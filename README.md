@@ -26,6 +26,12 @@ Install Node.js 22, Rust (MSVC), Microsoft C++ Build Tools and WebView2. Run `np
 
 The [Next.js website](site/README.md) has its own lockfile. Run `npm --prefix site ci` and `npm run site:dev`.
 
+## Hardware updates and accessories
+
+Development builds check the ASUS support catalog for the local model and Windows version. Open **Updates** for the last successful check, manual refresh, local driver comparisons and notification preferences. Checks run daily by default, including startup and wake when overdue. Only confirmed newer versions contribute to the badge. Selecting a download saves the file to Downloads without running it. The signed Armourless updater remains separate.
+
+**My devices** shows compatible ASUS and Razer accessories, the Razer Hammerhead HyperSpeed for PlayStation and the soundcore Space Q45, with opt-in automation. See the [compatibility matrix and hardware test procedure](COMPATIBILITY.md) for model limits, privacy, and experimental controls. The browser preview uses simulated devices.
+
 ## Windows updates
 
 Starting with 0.1.1, the panel checks GitHub Releases for a newer signed build. The user chooses Update and confirms the app restart. The current-user NSIS update runs silently. Older versions need a one-time installation of an updater-enabled build.

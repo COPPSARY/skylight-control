@@ -3,7 +3,7 @@ import { Check, ChevronDown } from "lucide-react";
 import { PageHead } from "@/components/page-head";
 import { Closing } from "@/components/closing";
 import { DeviceReports } from "@/components/device-reports";
-import { supportedDevice } from "@/lib/site";
+import { repo, supportedDevice } from "@/lib/site";
 
 export const metadata: Metadata = { title: "Compatibility" };
 
@@ -51,6 +51,23 @@ export default function Compatibility() {
         </div>
       </section>
 
+      <section className="container-page pb-14">
+        <h2 className="text-3xl">Hardware in development</h2>
+        <p className="mt-4 text-muted">The current installer covers the controls above. New hardware features are being tested in development builds.</p>
+        <ul className="mt-6 divide-y divide-line border-y border-line">
+          {[
+            ["Verified", "GU604VI model, BIOS and driver detection against the ASUS catalog"],
+            ["Partial", "ASUS downloads and daily checks on the GU604VI. Installation stays manual."],
+            ["Experimental", "ROG Harpe Ace Mini, ROG Azoth, Razer DeathAdder and Viper mice, Razer Hammerhead HyperSpeed for PlayStation and soundcore Space Q45. Physical testing is pending."],
+            ["Unsupported", "Other accessories, including AULA keyboards"],
+          ].map(([status, description]) => (
+            <li key={status} className="grid gap-2 py-4 sm:grid-cols-[10rem_1fr]">
+              <strong>{status}</strong><span className="text-muted">{description}</span>
+            </li>
+          ))}
+        </ul>
+        <a className="link mt-5 inline-block" href={repo + "/blob/main/COMPATIBILITY.md"}>View the test matrix and connection limits</a>
+      </section>
       <DeviceReports />
       <Closing />
     </main>
