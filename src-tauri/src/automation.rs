@@ -56,6 +56,8 @@ pub fn start(app: AppHandle) {
         loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
             if DISPLAY_WOKE.swap(false, Ordering::AcqRel) {
+                crate::hardware::wake();
+                crate::accessories::wake();
                 retries = 3;
             }
             if retries > 0 {
@@ -82,6 +84,7 @@ pub fn start(app: AppHandle) {
 }
 
 fn on_change(app: &AppHandle, ac: bool) {
+    crate::accessories::wake();
     let s = settings::load();
     let mut parts = vec![if ac { "Plugged in" } else { "On battery" }.to_string()];
 

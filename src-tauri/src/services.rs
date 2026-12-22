@@ -151,8 +151,7 @@ pub fn change(id: &str, action: &str, confirmed: bool) -> Result<(), String> {
     Err("Windows accepted the request but the final state was not confirmed. Refresh before retrying.".into())
 }
 
-pub fn elevated_change(id: &str, action: &str, confirmed: bool) -> Result<(), String> {
-    validate(id, action, confirmed)?;
+pub(crate) fn run_elevated(arguments: &str, timeout: u32) -> Result<u32, String> {
     use windows::{
         core::{w, PCWSTR},
         Win32::{
@@ -171,7 +170,7 @@ pub fn elevated_change(id: &str, action: &str, confirmed: bool) -> Result<(), St
         .encode_utf16()
         .chain(Some(0))
         .collect();
-    let args: Vec<u16> = format!("--service-action {action} {id} --confirmed")
+    let args: Vec<u16> = arguments
         .encode_utf16()
         .chain(Some(0))
         .collect();
@@ -187,7 +186,7 @@ pub fn elevated_change(id: &str, action: &str, confirmed: bool) -> Result<(), St
     unsafe {
         ShellExecuteExW(&mut info)
             .map_err(|e| format!("Administrator approval cancelled or unavailable: {e}"))?;
-        let wait = WaitForSingleObject(info.hProcess, 60000);
+        let wait = WaitForSingleObject(info.hProcess, timeout);
         let mut code = 1;
         let queried = GetExitCodeProcess(info.hProcess, &mut code);
         let _ = CloseHandle(info.hProcess);
@@ -198,9 +197,15 @@ pub fn elevated_change(id: &str, action: &str, confirmed: bool) -> Result<(), St
             );
         }
         queried.map_err(|e| e.to_string())?;
-        if code != 0 {
-            return Err("Windows could not complete the service request. No startup configuration was changed. Refresh for the current state.".into());
-        }
+        Ok(code)
+    }
+}
+
+pub fn elevated_change(id: &str, action: &str, confirmed: bool) -> Result<(), String> {
+    validate(id, action, confirmed)?;
+    let code = run_elevated(&format!("--service-action {action} {id} --confirmed"), 60000)?;
+    if code != 0 {
+        return Err("Windows could not complete the service request. Refresh for the current state.".into());
     }
     let expected = if matches!(action, "stop" | "replace") {
         "Stopped"

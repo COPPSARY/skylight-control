@@ -1,0 +1,59 @@
+{
+  "Result": {
+    "Count": 41,
+    "Obj": [
+      {
+        "Name": "Networking",
+        "Count": 2,
+        "Files": [
+          {
+            "Id": "56@157@0@3@52@67@WirelessLan_DCH_ROG_Intel_J_V24.50.0.4Sub1_50258.exe",
+            "Version": "V24.50.0.4",
+            "Title": "Intel Wireless LAN",
+            "Description": "<br/>Description :<br/>Intel Wireless LAN Driver<br/><br>Minimum OS Version :<br/>Windows 11 64-bit 22H2<br/><br/>Device List :<br/>AX211<br/>",
+            "FileSize": "25.42 MB",
+            "ReleaseDate": "2026/07/01",
+            "DownloadUrl": {
+              "Global": "https://dlcdnets.asus.com/pub/ASUS/GamingNB/Image/Driver/Networking/50258/WirelessLan_DCH_ROG_Intel_J_V24.50.0.4Sub1_50258.exe?model=GU604VI",
+              "China": ""
+            },
+            "sha256": "01D16F731FDD3724BC8F1513EE25BC4510E4074B9E1D2991BD66EF1286687904",
+            "severityContentWording": "Recommended",
+            "HardwareInfoList": [
+              {
+                "hardwareid": "PCI\\VEN_8086&DEV_51F1&SUBSYS_00948086",
+                "date": null,
+                "version": null
+              }
+            ]
+          },
+          {
+            "Id": "56@157@0@3@52@67@WirelessLan_DCH_ROG_Intel_J_V23.160.0.4Sub1_45189.exe",
+            "Version": "V23.160.0.4",
+            "Title": "Intel Wireless LAN",
+            "Description": "<br/>Description :<br/>Intel Wireless LAN Driver<br/><br>Minimum OS Version :<br/>Windows 11 64-bit 22H2<br/><br/>Device List :<br/>AX211<br/>",
+            "FileSize": "21.93 MB",
+            "ReleaseDate": "2025/09/26",
+            "DownloadUrl": {
+              "Global": "https://dlcdnets.asus.com/pub/ASUS/GamingNB/Image/Driver/Networking/45189/WirelessLan_DCH_ROG_Intel_J_V23.160.0.4Sub1_45189.exe?model=GU604VI",
+              "China": ""
+            },
+            "sha256": "7CA8227D777871F3DE2A5EB53E7FA66E5E65DBDDCEC4E1CBABE608E8EC30F892",
+            "severityContentWording": "Recommended",
+            "HardwareInfoList": [
+              {
+                "hardwareid": "PCI\\VEN_8086&DEV_51F1&SUBSYS_00948086",
+                "date": null,
+                "version": null
+              }
+            ]
+          }
+        ],
+        "LangOptions": null,
+        "IsDescShow": false
+      }
+    ]
+  },
+  "Status": "SUCCESS",
+  "Message": "SUCCESS"
+}

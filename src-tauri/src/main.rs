@@ -1,12 +1,15 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 mod acpi;
+mod accessories;
 mod automation;
+mod audio;
 mod battery;
 mod brightness;
 mod device;
 mod display;
 mod fans;
 mod hotkeys;
+mod hardware;
 mod keyboard;
 #[cfg(debug_assertions)]
 mod keyscan;
@@ -126,6 +129,9 @@ fn quit(app: tauri::AppHandle) {
 
 fn main() {
     let args: Vec<String> = std::env::args().collect();
+    if args.get(1).is_some_and(|a| a == "--missing-driver") {
+        std::process::exit(hardware::drivers::helper(&args));
+    }
     // Elevated helper used by the services section.
     if args.get(1).is_some_and(|a| a == "--service-action") {
         let ok = args.len() == 5 && args[4] == "--confirmed" && services::change(&args[3], &args[2], true).is_ok();
@@ -160,6 +166,12 @@ fn main() {
         .manage(updates::Updates::default())
         .plugin(hotkeys::plugin())
         .invoke_handler(tauri::generate_handler![
+            hardware::drivers::missing_drivers, hardware::drivers::search_drivers, hardware::drivers::install_driver,
+            hardware::hardware_updates, hardware::check_hardware_updates,
+            hardware::set_hardware_preferences, hardware::download_hardware_update,
+            audio::list_audio, audio::set_audio, audio::q45::read_q45, audio::q45::apply_q45,
+            accessories::list_devices, accessories::read_device, accessories::apply_device,
+            accessories::set_device_rules, accessories::backup_profile, accessories::load_profile,
             updates::check_update, updates::install_update,
             get_state, set_mode, set_charge_limit, set_gpu, set_overdrive, set_refresh, set_keyboard,
             list_services, change_service, hotkey_status, restart_pc, quit, set_autostart, osd_last,
@@ -169,6 +181,8 @@ fn main() {
             panel::panel_ready, panel::hide_panel
         ])
         .setup(|app| {
+            hardware::start(app.handle());
+            accessories::start(app.handle());
             std::thread::spawn(device::reapply_saved);
             hotkeys::start(app.handle().clone());
             automation::start(app.handle().clone());

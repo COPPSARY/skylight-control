@@ -22,6 +22,8 @@ pub struct Settings {
     /// Sustained power cap in watts, keyed by mode. Only ever lower than the firmware's own.
     pub power_caps: std::collections::BTreeMap<String, u32>,
     pub fn_lock: Option<bool>,
+    pub hardware_updates: crate::hardware::Preferences,
+    pub accessories: std::collections::BTreeMap<String, crate::accessories::Rules>,
 }
 
 fn path() -> Option<PathBuf> {
@@ -36,19 +38,23 @@ pub fn load() -> Settings {
 }
 
 pub fn update(change: impl FnOnce(&mut Settings)) {
+    let _ = try_update(change);
+}
+
+pub fn try_update(change: impl FnOnce(&mut Settings)) -> Result<(), String> {
     static WRITE: std::sync::Mutex<()> = std::sync::Mutex::new(());
     let _guard = WRITE.lock().unwrap_or_else(|e| e.into_inner());
     let mut s = load();
     change(&mut s);
-    let Some(p) = path() else { return };
+    save(&path().ok_or("Settings folder unavailable.")?, &s)
+}
+
+pub fn save(p: &std::path::Path, data: &impl Serialize) -> Result<(), String> {
     if let Some(dir) = p.parent() {
-        let _ = std::fs::create_dir_all(dir);
+        std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
     }
     // Write-then-rename so a crash never leaves a half-written file.
     let tmp = p.with_extension("tmp");
-    if let Ok(json) = serde_json::to_vec_pretty(&s) {
-        if std::fs::write(&tmp, json).is_ok() {
-            let _ = std::fs::rename(&tmp, &p);
-        }
-    }
+    std::fs::write(&tmp, serde_json::to_vec(data).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
+    std::fs::rename(&tmp, p).map_err(|e| e.to_string())
 }

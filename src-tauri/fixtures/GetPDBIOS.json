@@ -1,0 +1,98 @@
+{
+  "Result": {
+    "Count": 11,
+    "Obj": [
+      {
+        "Name": "BIOS Update(Windows)",
+        "Count": 1,
+        "Files": [
+          {
+            "Id": "56@157@0@3@-1@62@ASUS_GU604VI_314_BIOS_Update.exe",
+            "Version": "314",
+            "Title": "BIOS Update for Windows",
+            "FileSize": "16.06 MB",
+            "ReleaseDate": "2025/10/01",
+            "DownloadUrl": {
+              "Global": "https://dlcdnets.asus.com/pub/ASUS/GamingNB/Image/BIOS/122965/ASUS_GU604VI_314_BIOS_Update.exe?model=GU604VI",
+              "China": null
+            },
+            "sha256": "B1B53F2FAA29C9E1E8B88D38027501F442324C6E0BE58B5070D03B0D4F67AFB2",
+            "severityContentWording": "Recommended"
+          },
+          {
+            "Id": "56@157@0@3@-1@62@ASUS_GU604VI_313_BIOS_Update_2.exe",
+            "Version": "313",
+            "Title": "BIOS Update for Windows",
+            "FileSize": "16.07 MB",
+            "ReleaseDate": "2024/09/13",
+            "DownloadUrl": {
+              "Global": "https://dlcdnets.asus.com/pub/ASUS/GamingNB/Image/BIOS/117584/ASUS_GU604VI_313_BIOS_Update_2.exe?model=GU604VI",
+              "China": null
+            },
+            "sha256": "253C81156F919E22F98C9E06B5714BE3AB87C25E439AE8EE408CF7D688E13E0A",
+            "severityContentWording": ""
+          }
+        ],
+        "LangOptions": null,
+        "IsDescShow": false
+      },
+      {
+        "Name": "BIOS",
+        "Count": 1,
+        "Files": [
+          {
+            "Id": "56@157@0@3@-1@3@GU604VIAS314.zip",
+            "Version": "314",
+            "Title": "BIOS for ASUS EZ Flash Utility",
+            "FileSize": "13.99 MB",
+            "ReleaseDate": "2025/09/29",
+            "DownloadUrl": {
+              "Global": "https://dlcdnets.asus.com/pub/ASUS/GamingNB/Image/BIOS/122965/GU604VIAS314.zip?model=GU604VI",
+              "China": null
+            },
+            "sha256": "5249C0E7CA8C4471977BBF9503B5264A49895F39D4ACC01B21E6B0EE282AE577",
+            "severityContentWording": "Recommended"
+          },
+          {
+            "Id": "56@157@0@3@-1@3@GU604VIAS313.zip",
+            "Version": "313",
+            "Title": "BIOS for ASUS EZ Flash Utility",
+            "FileSize": "13.99 MB",
+            "ReleaseDate": "2024/09/13",
+            "DownloadUrl": {
+              "Global": "https://dlcdnets.asus.com/pub/ASUS/GamingNB/Image/BIOS/117584/GU604VIAS313.zip?model=GU604VI",
+              "China": null
+            },
+            "sha256": "05F00BF07B2C0D7809C433886DAAD34A2D2B1028DC424922133671D7180364C3",
+            "severityContentWording": ""
+          }
+        ],
+        "LangOptions": null,
+        "IsDescShow": false
+      },
+      {
+        "Name": "Firmware",
+        "Count": 1,
+        "Files": [
+          {
+            "Id": "56@157@0@3@-1@20@WD_SSD_FWUpdate_ASUS_Z_V1.0.0.07_17642_2.exe",
+            "Version": "V1.0.0.07",
+            "Title": "SSD Firmware Update",
+            "FileSize": "10.83 MB",
+            "ReleaseDate": "2026/04/13",
+            "DownloadUrl": {
+              "Global": "https://dlcdnets.asus.com/pub/ASUS/GamingNB/Image/Software/Firmware/17642/WD_SSD_FWUpdate_ASUS_Z_V1.0.0.07_17642_2.exe?model=GU604VI",
+              "China": null
+            },
+            "sha256": "FFCECD7D7D4A202A71ADBDC51602EB174081C2916B110D8912F2503F87123BD6",
+            "severityContentWording": "Recommended"
+          }
+        ],
+        "LangOptions": null,
+        "IsDescShow": false
+      }
+    ]
+  },
+  "Status": "SUCCESS",
+  "Message": "SUCCESS"
+}
