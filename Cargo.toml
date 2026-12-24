@@ -1,0 +1,19 @@
+[workspace]
+resolver = "2"
+members = ["crates/*"]
+# The Tauri app is replaced step by step and keeps its own lock file until then.
+exclude = ["src-tauri"]
+
+[workspace.package]
+version = "0.1.2"
+edition = "2021"
+license = "GPL-3.0-only"
+repository = "https://github.com/nithkidd/Armourless"
+publish = false
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

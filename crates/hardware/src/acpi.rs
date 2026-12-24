@@ -29,7 +29,6 @@ pub fn value(raw: u32) -> Option<u32> {
     present(raw).then_some(raw & 0xFFFF)
 }
 
-#[cfg(windows)]
 mod imp {
     use std::ffi::c_void;
     type Handle = *mut c_void;
@@ -106,7 +105,6 @@ mod imp {
         }
     }
 }
-#[cfg(windows)]
 pub use imp::Acpi;
 
 #[cfg(test)]

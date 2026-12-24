@@ -51,17 +51,37 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 name = "armourless"
 version = "0.1.2"
 dependencies = [
+ "armourless-core",
+ "armourless-hardware",
+ "serde",
+ "serde_json",
+ "tauri",
+ "tauri-build",
+ "tauri-plugin-global-shortcut",
+ "tauri-plugin-single-instance",
+ "tauri-plugin-updater",
+ "windows 0.61.3",
+]
+
+[[package]]
+name = "armourless-core"
+version = "0.1.2"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "armourless-hardware"
+version = "0.1.2"
+dependencies = [
+ "armourless-core",
  "hidapi",
  "reqwest",
  "rustls",
  "serde",
  "serde_json",
  "sha2",
- "tauri",
- "tauri-build",
- "tauri-plugin-global-shortcut",
- "tauri-plugin-single-instance",
- "tauri-plugin-updater",
  "windows 0.61.3",
  "wmi",
 ]

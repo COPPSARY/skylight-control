@@ -1,23 +1,6 @@
 //! Battery details straight from the Windows battery driver (same source as `powercfg /batteryreport`).
-use serde::Serialize;
-
-#[derive(Serialize, Clone, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct Battery {
-    /// Positive while charging, negative while discharging (mW).
-    pub rate_mw: Option<i32>,
-    pub charging: bool,
-    pub remaining_mwh: Option<u32>,
-    pub full_mwh: Option<u32>,
-    pub design_mwh: Option<u32>,
-    pub cycles: Option<u32>,
-    /// Full charge capacity as a share of design capacity.
-    pub health: Option<u32>,
-}
-
-#[cfg(windows)]
 mod imp {
-    use super::Battery;
+    use armourless_core::state::Battery;
     use std::ffi::c_void;
     use windows::core::{GUID, PCWSTR};
     use windows::Win32::Devices::DeviceAndDriverInstallation::*;
@@ -110,5 +93,4 @@ mod imp {
         Some(b)
     }
 }
-#[cfg(windows)]
 pub use imp::read;

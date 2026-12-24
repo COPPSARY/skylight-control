@@ -3,30 +3,17 @@ mod catalog;
 pub mod drivers;
 mod network;
 
-use crate::{osd, settings};
+use armourless_core::{
+    event, paths,
+    settings::{self, Checks as Preferences},
+};
 use catalog::{Entry, Package, System};
 use serde::{Deserialize, Serialize};
 use std::{
     path::PathBuf,
-    sync::{mpsc, Mutex, OnceLock},
+    sync::{mpsc, LazyLock, Mutex, OnceLock},
     time::{Duration, SystemTime},
 };
-use tauri::{AppHandle, Emitter, Manager};
-
-#[derive(Clone, Copy, Serialize, Deserialize)]
-#[serde(default)]
-pub struct Preferences {
-    automatic: bool,
-    notify: bool,
-}
-impl Default for Preferences {
-    fn default() -> Self {
-        Self {
-            automatic: true,
-            notify: true,
-        }
-    }
-}
 
 #[derive(Serialize, Deserialize)]
 struct Cache {
@@ -84,8 +71,7 @@ impl State {
         }
     }
 }
-#[derive(Default)]
-struct Service(Mutex<State>);
+static STATE: LazyLock<Mutex<State>> = LazyLock::new(Mutex::default);
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 pub struct Report {
@@ -103,26 +89,18 @@ fn now() -> u64 {
         .unwrap_or_default()
         .as_secs()
 }
-fn path(app: &AppHandle) -> Result<PathBuf, String> {
-    app.path()
-        .app_local_data_dir()
-        .map(|p| p.join("asus-v1.json"))
-        .map_err(|e| e.to_string())
+fn path() -> Option<PathBuf> {
+    paths::local().map(|p| p.join("asus-v1.json"))
 }
-fn state(app: &AppHandle) -> std::sync::MutexGuard<'_, State> {
-    app.state::<Service>()
-        .inner()
-        .0
-        .lock()
-        .unwrap_or_else(|e| e.into_inner())
+fn state() -> std::sync::MutexGuard<'static, State> {
+    STATE.lock().unwrap_or_else(|e| e.into_inner())
 }
 fn due(checked: Option<u64>, now: u64) -> bool {
     checked.is_none_or(|t| t > now || now - t >= 86400)
 }
-#[tauri::command]
-pub fn hardware_updates(app: AppHandle) -> Report {
+pub fn hardware_updates() -> Report {
     let system = System::detect();
-    let s = state(&app);
+    let s = state();
     Report {
         system: system.clone().ok(),
         checked: s.cache.as_ref().map(|c| c.checked),
@@ -136,15 +114,15 @@ pub fn hardware_updates(app: AppHandle) -> Report {
             .collect(),
     }
 }
-fn emit(app: &AppHandle) {
-    let _ = app.emit_to("main", "hardware-updates", hardware_updates(app.clone()));
+fn emit() {
+    event::news("hardware-updates", hardware_updates());
 }
 
-fn check(app: &AppHandle, manual: bool) {
-    if !state(app).begin(manual, settings::load().hardware_updates.automatic, now()) {
+fn check(manual: bool) {
+    if !state().begin(manual, settings::load().hardware_updates.automatic, now()) {
         return;
     }
-    emit(app);
+    emit();
     let result = System::detect().and_then(|system| {
         Ok(Cache {
             entries: network::fetch(&system)?,
@@ -154,9 +132,9 @@ fn check(app: &AppHandle, manual: bool) {
     });
     let failed_save = result
         .as_ref()
-        .is_ok_and(|cache| path(app).and_then(|p| settings::save(&p, cache)).is_err());
+        .is_ok_and(|cache| path().is_none_or(|p| settings::save(&p, cache).is_err()));
     let count = {
-        let mut s = state(app);
+        let mut s = state();
         let count = s.finish(result);
         if failed_save {
             s.error = Some("Could not save this check for offline use.".into());
@@ -164,19 +142,16 @@ fn check(app: &AppHandle, manual: bool) {
         count
     };
     if !manual && count > 0 && settings::load().hardware_updates.notify {
-        osd::show(
-            app,
-            osd::Osd {
-                kind: "updates".into(),
-                label: format!(
-                    "{count} new {}",
-                    if count == 1 { "update" } else { "updates" }
-                ),
-                value: count as u32,
-            },
+        event::notice(
+            "updates",
+            format!(
+                "{count} new {}",
+                if count == 1 { "update" } else { "updates" }
+            ),
+            count as u32,
         );
     }
-    emit(app);
+    emit();
 }
 
 static WAKE: OnceLock<mpsc::SyncSender<()>> = OnceLock::new();
@@ -185,22 +160,17 @@ pub fn wake() {
         let _ = tx.try_send(());
     }
 }
-pub fn start(app: &AppHandle) {
-    let cache = path(app)
-        .ok()
+pub fn start() {
+    let cache = path()
         .and_then(|p| std::fs::read(p).ok())
         .and_then(|b| serde_json::from_slice::<Cache>(&b).ok())
         .filter(|c| Some(&c.system) == System::detect().ok().as_ref());
-    app.manage(Service(Mutex::new(State {
-        cache,
-        ..Default::default()
-    })));
+    state().cache = cache;
     let (tx, rx) = mpsc::sync_channel(1);
     let _ = WAKE.set(tx);
-    let app = app.clone();
     std::thread::spawn(move || loop {
-        check(&app, false);
-        let next = state(&app)
+        check(false);
+        let next = state()
             .cache
             .as_ref()
             .map_or(0, |c| c.checked.saturating_add(86400));
@@ -211,49 +181,37 @@ pub fn start(app: &AppHandle) {
         let _ = rx.recv_timeout(Duration::from_secs(wait.max(1)));
     });
 }
-#[tauri::command]
-pub async fn check_hardware_updates(app: AppHandle) -> Result<Report, String> {
-    crate::blocking(move || {
-        check(&app, true);
-        wake();
-        Ok(hardware_updates(app))
-    })
-    .await
+pub fn check_hardware_updates() -> Report {
+    check(true);
+    wake();
+    hardware_updates()
 }
-#[tauri::command]
-pub fn set_hardware_preferences(
-    app: AppHandle,
-    preferences: Preferences,
-) -> Result<Report, String> {
+pub fn set_hardware_preferences(preferences: Preferences) -> Result<Report, String> {
     settings::try_update(|s| s.hardware_updates = preferences)?;
     wake();
-    Ok(hardware_updates(app))
+    Ok(hardware_updates())
 }
 
-#[tauri::command]
-pub async fn download_hardware_update(app: AppHandle, id: String) -> Result<String, String> {
-    crate::blocking(move || {
-        let sys = System::detect()?;
-        let e = state(&app)
-            .cache
-            .as_ref()
-            .filter(|c| c.system == sys)
-            .and_then(|c| {
-                c.entries.iter().find(|e| {
-                    e.package.id == id
-                        && e.package.download
-                        && e.package.status != catalog::Status::Incompatible
-                })
+pub fn download_hardware_update(id: String) -> Result<String, String> {
+    let sys = System::detect()?;
+    let e = state()
+        .cache
+        .as_ref()
+        .filter(|c| c.system == sys)
+        .and_then(|c| {
+            c.entries.iter().find(|e| {
+                e.package.id == id
+                    && e.package.download
+                    && e.package.status != catalog::Status::Incompatible
             })
-            .cloned()
-            .ok_or("Download unavailable. Check again.")?;
-        network::download(
-            &app.path().download_dir().map_err(|e| e.to_string())?,
-            &sys,
-            e,
-        )
-    })
-    .await
+        })
+        .cloned()
+        .ok_or("Download unavailable. Check again.")?;
+    network::download(
+        &crate::support::downloads().ok_or("Downloads folder unavailable.")?,
+        &sys,
+        e,
+    )
 }
 
 #[cfg(test)]

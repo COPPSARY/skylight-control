@@ -273,20 +273,15 @@ fn enumerate(change: Option<(&str, Control, u8)>) -> Result<Vec<Headset>, String
     Ok(devices.into_values().collect())
 }
 
-#[tauri::command]
-pub async fn list_audio() -> Result<Vec<Headset>, String> {
-    crate::blocking(|| enumerate(None)).await
+pub fn list_audio() -> Result<Vec<Headset>, String> {
+    enumerate(None)
 }
-#[tauri::command]
-pub async fn set_audio(id: String, control: Control, value: u8) -> Result<Endpoint, String> {
-    crate::blocking(move || {
-        enumerate(Some((&id, control, value)))?
-            .into_iter()
-            .flat_map(|d| d.endpoints)
-            .find(|e| e.id == id)
-            .ok_or("Could not read back this endpoint".into())
-    })
-    .await
+pub fn set_audio(id: String, control: Control, value: u8) -> Result<Endpoint, String> {
+    enumerate(Some((&id, control, value)))?
+        .into_iter()
+        .flat_map(|d| d.endpoints)
+        .find(|e| e.id == id)
+        .ok_or("Could not read back this endpoint".into())
 }
 #[cfg(test)]
 mod tests {

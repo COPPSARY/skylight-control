@@ -138,7 +138,7 @@ impl Link {
 }
 
 impl Provider for Razer {
-    fn discover(&'static self, _: &AppHandle, api: &HidApi) -> Vec<Target> {
+    fn discover(&'static self, api: &HidApi) -> Vec<Target> {
         api.device_list()
             .filter(|d| d.vendor_id() == 0x1532)
             .filter_map(|d| {

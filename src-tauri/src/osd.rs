@@ -1,15 +1,7 @@
 //! Small on-screen indicator for hotkey changes. Created once, reused, never takes focus.
-use serde::Serialize;
+use armourless_core::event::Notice as Osd;
 use std::sync::{atomic::{AtomicU64, Ordering}, Mutex};
 use tauri::{AppHandle, Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
-
-#[derive(Clone, Serialize)]
-pub struct Osd {
-    /// "mode" | "display" | "keyboard" | "error"
-    pub kind: String,
-    pub label: String,
-    pub value: u32,
-}
 
 static LAST: Mutex<Option<Osd>> = Mutex::new(None);
 static GENERATION: AtomicU64 = AtomicU64::new(0);

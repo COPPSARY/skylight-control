@@ -1,10 +1,7 @@
 //! Plugged in / on battery rules: per-source mode, auto refresh rate, Optimized GPU.
-use crate::{device, display, hotkeys, osd::Osd, settings};
-use tauri::AppHandle;
-
-fn mode_name(m: u32) -> &'static str {
-    match m { 1 => "Turbo", 2 => "Silent", _ => "Balanced" }
-}
+use crate::{device, display};
+use armourless_core::{event::{self, Event}, settings, state::{mode_name, Gpu}};
+use serde_json::Value;
 
 /// Refresh rate that suits the power source: lowest on battery, highest plugged in.
 pub fn rate_for(ac: bool) -> Option<u32> {
@@ -48,7 +45,7 @@ fn watch_display() {
     }
 }
 
-pub fn start(app: AppHandle) {
+pub fn start() {
     std::thread::spawn(move || {
         watch_display();
         let mut retries = 0;
@@ -56,7 +53,7 @@ pub fn start(app: AppHandle) {
         loop {
             std::thread::sleep(std::time::Duration::from_secs(2));
             if DISPLAY_WOKE.swap(false, Ordering::AcqRel) {
-                crate::hardware::wake();
+                crate::downloads::wake();
                 crate::accessories::wake();
                 retries = 3;
             }
@@ -64,7 +61,7 @@ pub fn start(app: AppHandle) {
                 retries -= 1;
                 if device::restore_overdrive().is_ok() {
                     retries = 0;
-                    crate::panel::refresh(&app);
+                    event::post(Event::Changed);
                 }
             }
             let now = device::ac();
@@ -77,13 +74,13 @@ pub fn start(app: AppHandle) {
                 continue;
             }
             last = now;
-            on_change(&app, now.unwrap());
+            on_change(now.unwrap());
             retries = 3;
         }
     });
 }
 
-fn on_change(app: &AppHandle, ac: bool) {
+fn on_change(ac: bool) {
     crate::accessories::wake();
     let s = settings::load();
     let mut parts = vec![if ac { "Plugged in" } else { "On battery" }.to_string()];
@@ -104,56 +101,45 @@ fn on_change(app: &AppHandle, ac: bool) {
     if s.auto_gpu {
         match (ac, device::gpu_now()) {
             // Turning the GPU on is safe: do it silently.
-            (true, Some("eco")) => {
-                if device::set_gpu("standard", true).is_ok() {
+            (true, Some(Gpu::Eco)) => {
+                if device::set_gpu(Gpu::Standard, true).is_ok() {
                     parts.push("GPU on".into());
                 }
             }
             // Turning it off can close apps using it: ask in the panel.
-            (false, Some("standard")) => ask_eco = true,
+            (false, Some(Gpu::Standard)) => ask_eco = true,
             _ => {}
         }
     }
 
-    hotkeys::feedback(app, Osd { kind: "power".into(), label: parts.join(" · "), value: ac as u32 });
+    event::feedback("power", parts.join(" · "), ac as u32);
     if ask_eco {
-        hotkeys::show(app);
-        crate::panel::send(app, "gpu-auto-eco", ());
+        event::post(Event::Ask("gpu-auto-eco", Value::Null));
     }
 }
 
-#[tauri::command]
-pub async fn set_auto_hz(on: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        settings::update(|s| s.auto_hz = on);
-        if on { apply_auto_hz() } else { Ok(()) }
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub fn set_auto_hz(on: bool) -> Result<(), String> {
+    settings::update(|s| s.auto_hz = on);
+    if on { apply_auto_hz() } else { Ok(()) }
 }
 
 /// Turning Auto on applies it right away. The panel confirms before calling with `confirmed`.
-#[tauri::command]
-pub async fn set_auto_gpu(on: bool, confirmed: bool) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        if !on {
-            settings::update(|s| s.auto_gpu = false);
-            return Ok(());
-        }
-        if !confirmed {
-            return Err("Auto GPU needs confirmation.".into());
-        }
-        let gpu = device::gpu_now();
-        if gpu == Some("ultimate") {
-            return Err("Switch to Standard and restart first, then choose Auto.".into());
-        }
-        settings::update(|s| s.auto_gpu = true);
-        match (device::ac(), gpu) {
-            (Some(true), Some("eco")) => device::set_gpu("standard", true).map(|_| ()),
-            (Some(false), Some("standard")) => device::set_gpu("eco", true).map(|_| ()),
-            _ => Ok(()),
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())?
+pub fn set_auto_gpu(on: bool, confirmed: bool) -> Result<(), String> {
+    if !on {
+        settings::update(|s| s.auto_gpu = false);
+        return Ok(());
+    }
+    if !confirmed {
+        return Err("Auto GPU needs confirmation.".into());
+    }
+    let gpu = device::gpu_now();
+    if gpu == Some(Gpu::Ultimate) {
+        return Err("Switch to Standard and restart first, then choose Auto.".into());
+    }
+    settings::update(|s| s.auto_gpu = true);
+    match (device::ac(), gpu) {
+        (Some(true), Some(Gpu::Eco)) => device::set_gpu(Gpu::Standard, true).map(|_| ()),
+        (Some(false), Some(Gpu::Standard)) => device::set_gpu(Gpu::Eco, true).map(|_| ()),
+        _ => Ok(()),
+    }
 }

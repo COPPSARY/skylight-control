@@ -38,6 +38,17 @@ pub fn code() -> Option<String> {
         .filter(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_alphanumeric()))
 }
 
+/// The user's Downloads folder, wherever they moved it.
+pub fn downloads() -> Option<std::path::PathBuf> {
+    use windows::Win32::{System::Com::CoTaskMemFree, UI::Shell::{FOLDERID_Downloads, SHGetKnownFolderPath, KF_FLAG_DEFAULT}};
+    unsafe {
+        let raw = SHGetKnownFolderPath(&FOLDERID_Downloads, KF_FLAG_DEFAULT, None).ok()?;
+        let path = raw.to_string().ok();
+        CoTaskMemFree(Some(raw.0.cast()));
+        path.map(Into::into)
+    }
+}
+
 /// Opens a fixed settings page or official support page; never an arbitrary URL.
 pub fn open(page: &str) -> Result<(), String> {
     let target = match page {
@@ -69,4 +80,11 @@ pub fn open(page: &str) -> Result<(), String> {
     } else {
         Err("Could not open the browser.".into())
     }
+}
+
+pub fn restart(confirmed: bool) -> Result<(), String> {
+    if !confirmed {
+        return Err("Restart needs confirmation.".into());
+    }
+    std::process::Command::new("shutdown").args(["/r", "/t", "0"]).spawn().map(|_| ()).map_err(|e| e.to_string())
 }

@@ -110,6 +110,11 @@ pub fn refresh(app: &AppHandle) {
     }
 }
 
+/// News for a panel that exists; nobody else needs it.
+pub fn tell(app: &AppHandle, event: &str, payload: serde_json::Value) {
+    let _ = app.emit_to("main", event, payload);
+}
+
 #[tauri::command]
 pub fn panel_ready(app: AppHandle) {
     READY.store(true, Ordering::SeqCst);

@@ -1,16 +1,6 @@
 //! Refresh rate of the built-in panel (never touches external monitors).
-use serde::Serialize;
-
-#[derive(Serialize, Clone)]
-#[serde(rename_all = "camelCase")]
-pub struct Display {
-    pub hz: u32,
-    pub rates: Vec<u32>,
-}
-
-#[cfg(windows)]
 mod imp {
-    use super::Display;
+    use armourless_core::state::Display;
     use windows::core::PCWSTR;
     use windows::Win32::Devices::Display::*;
     use windows::Win32::Foundation::*;
@@ -86,5 +76,4 @@ mod imp {
         if r == DISP_CHANGE_SUCCESSFUL { Ok(()) } else { Err(format!("Windows refused the refresh rate (code {}).", r.0)) }
     }
 }
-#[cfg(windows)]
 pub use imp::{current, set_hz};

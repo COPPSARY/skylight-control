@@ -327,42 +327,34 @@ fn changes(b: &[u8], new: &Config) -> Result<Vec<Packet>, String> {
     }
     Ok(out)
 }
-#[tauri::command]
-pub async fn read_q45(id: String) -> Result<State, String> {
-    crate::blocking(move || {
-        let _guard = LOCK.lock().map_err(|_| "Headset busy")?;
-        parse(&request(&mut connect_q45(&id)?, READ, &[])?)
-    })
-    .await
+pub fn read_q45(id: String) -> Result<State, String> {
+    let _guard = LOCK.lock().map_err(|_| "Headset busy")?;
+    parse(&request(&mut connect_q45(&id)?, READ, &[])?)
 }
-#[tauri::command]
-pub async fn apply_q45(
+pub fn apply_q45(
     id: String,
     base: Config,
     config: Config,
     confirmed: bool,
 ) -> Result<State, String> {
-    crate::blocking(move || {
-        let _guard = LOCK.lock().map_err(|_| "Headset busy")?;
-        if !confirmed {
-            return Err("Confirm the changes first.".into());
-        }
-        let mut stream = connect_q45(&id)?;
-        let raw = request(&mut stream, READ, &[])?;
-        if parse(&raw)?.config != base {
-            return Err("Headset settings changed. Reload before saving.".into());
-        }
-        for (cmd, body) in changes(&raw, &config)? {
-            request(&mut stream, cmd, &body)
-                .map_err(|e| format!("Some changes may have applied. Reconnect and reload. {e}"))?;
-        }
-        let state = parse(&request(&mut stream, READ, &[])?)?;
-        if state.config != config {
-            return Err("Readback differs. Reload to check what the headset kept.".into());
-        }
-        Ok(state)
-    })
-    .await
+    let _guard = LOCK.lock().map_err(|_| "Headset busy")?;
+    if !confirmed {
+        return Err("Confirm the changes first.".into());
+    }
+    let mut stream = connect_q45(&id)?;
+    let raw = request(&mut stream, READ, &[])?;
+    if parse(&raw)?.config != base {
+        return Err("Headset settings changed. Reload before saving.".into());
+    }
+    for (cmd, body) in changes(&raw, &config)? {
+        request(&mut stream, cmd, &body)
+            .map_err(|e| format!("Some changes may have applied. Reconnect and reload. {e}"))?;
+    }
+    let state = parse(&request(&mut stream, READ, &[])?)?;
+    if state.config != config {
+        return Err("Readback differs. Reload to check what the headset kept.".into());
+    }
+    Ok(state)
 }
 
 #[cfg(test)]

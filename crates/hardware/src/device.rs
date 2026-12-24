@@ -1,54 +1,14 @@
 //! Laptop state and controls. Every write goes through here, serialized by LOCK.
-use crate::{acpi::*, settings};
-use serde::Serialize;
+use crate::acpi::*;
+use armourless_core::{settings, state::{Gpu, State, SILENT, TURBO}};
 use std::sync::{Mutex, OnceLock};
 
 static LOCK: Mutex<()> = Mutex::new(());
 /// MUX value seen when Armourless started; a different current value means a restart is pending.
 static BOOT_MUX: OnceLock<Option<u32>> = OnceLock::new();
 
-#[derive(Serialize, Default)]
-#[serde(rename_all = "camelCase")]
-pub struct State {
-    pub model: String,
-    pub driver: Option<String>,
-    pub battery: Option<u8>,
-    pub ac: Option<bool>,
-    pub cpu_temp: Option<u32>,
-    pub gpu_temp: Option<u32>,
-    pub cpu_fan: Option<u32>,
-    pub gpu_fan: Option<u32>,
-    /// 0 Balanced, 1 Turbo, 2 Silent. Write-only in firmware, so this is the last value Armourless set.
-    pub mode: Option<u32>,
-    pub mode_supported: bool,
-    /// "eco" | "standard" | "ultimate"
-    pub gpu: Option<&'static str>,
-    pub gpu_restart_pending: bool,
-    pub charge_limit: Option<u32>,
-    pub charge_supported: bool,
-    pub overdrive: Option<bool>,
-    pub keyboard: Option<u32>,
-    pub keyboard_supported: bool,
-    pub display: Option<crate::display::Display>,
-    pub power: Option<crate::battery::Battery>,
-    pub autostart: bool,
-    pub auto_hz: bool,
-    pub auto_gpu: bool,
-    /// The active mode uses a custom fan curve.
-    pub custom_fans: bool,
-    pub lighting: Option<crate::keyboard::Lighting>,
-    pub power_cap: Option<u32>,
-    pub power_cap_supported: bool,
-    pub fn_lock: Option<bool>,
-    pub mic_muted: Option<bool>,
-    pub bios: Option<String>,
-    pub bios_date: Option<String>,
-    pub model_code: Option<String>,
-}
-
 pub fn model() -> String {
-    #[cfg(windows)]
-    {
+        {
         use windows::{core::w, Win32::System::Registry::*};
         let mut buf = [0u16; 256];
         let mut len = 512u32;
@@ -65,21 +25,19 @@ pub fn model() -> String {
     "Unknown laptop".into()
 }
 
-fn gpu_mode(eco: Option<u32>, mux: Option<u32>) -> Option<&'static str> {
+fn gpu_mode(eco: Option<u32>, mux: Option<u32>) -> Option<Gpu> {
     match (mux, eco) {
-        (Some(0), _) => Some("ultimate"),
-        (_, Some(1)) => Some("eco"),
-        (_, Some(_)) | (Some(_), None) => Some("standard"),
+        (Some(0), _) => Some(Gpu::Ultimate),
+        (_, Some(1)) => Some(Gpu::Eco),
+        (_, Some(_)) | (Some(_), None) => Some(Gpu::Standard),
         _ => None,
     }
 }
 
-#[cfg(windows)]
 pub fn ac() -> Option<bool> {
     power().1
 }
 
-#[cfg(windows)]
 fn power() -> (Option<u8>, Option<bool>) {
     use windows::Win32::System::Power::*;
     let mut p = SYSTEM_POWER_STATUS::default();
@@ -91,7 +49,6 @@ fn power() -> (Option<u8>, Option<bool>) {
     (battery, ac)
 }
 
-#[cfg(windows)]
 pub fn state() -> State {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let saved = settings::load();
@@ -135,7 +92,6 @@ pub fn state() -> State {
     s
 }
 
-#[cfg(windows)]
 fn set_windows_power_mode(mode: u32) {
     // Keep the Windows power-mode slider in step with the firmware preset.
     use windows::{core::{s, w}, Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW}};
@@ -143,8 +99,8 @@ fn set_windows_power_mode(mode: u32) {
     struct Guid(u32, u16, u16, [u8; 8]);
     type SetOverlay = unsafe extern "system" fn(*const Guid) -> u32;
     let g = match mode {
-        1 => Guid(0xded574b5, 0x45a0, 0x4f42, [0x87, 0x37, 0x46, 0x34, 0x5c, 0x09, 0xc2, 0x38]), // best performance
-        2 => Guid(0x961cc777, 0x2547, 0x4f9d, [0x81, 0x74, 0x7d, 0x86, 0x18, 0x1b, 0x8a, 0x7a]), // best efficiency
+        TURBO => Guid(0xded574b5, 0x45a0, 0x4f42, [0x87, 0x37, 0x46, 0x34, 0x5c, 0x09, 0xc2, 0x38]), // best performance
+        SILENT => Guid(0x961cc777, 0x2547, 0x4f9d, [0x81, 0x74, 0x7d, 0x86, 0x18, 0x1b, 0x8a, 0x7a]), // best efficiency
         _ => Guid(0, 0, 0, [0; 8]),                                                                  // balanced
     };
     unsafe {
@@ -156,7 +112,6 @@ fn set_windows_power_mode(mode: u32) {
     }
 }
 
-#[cfg(windows)]
 pub fn apply_mode(mode: u32) -> Result<(), String> {
     if mode > 2 {
         return Err("Unknown mode.".into());
@@ -173,7 +128,6 @@ pub fn apply_mode(mode: u32) -> Result<(), String> {
 }
 
 /// A mode the user picked: also remembered for the current power source.
-#[cfg(windows)]
 pub fn set_mode(mode: u32) -> Result<(), String> {
     apply_mode(mode)?;
     let ac = ac();
@@ -186,14 +140,12 @@ pub fn set_mode(mode: u32) -> Result<(), String> {
 }
 
 /// Current GPU mode without the rest of the state.
-#[cfg(windows)]
-pub fn gpu_now() -> Option<&'static str> {
+pub fn gpu_now() -> Option<Gpu> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let acpi = Acpi::open().ok()?;
     gpu_mode(value(acpi.get(GPU_ECO)), value(acpi.get(GPU_MUX)))
 }
 
-#[cfg(windows)]
 pub fn set_charge_limit(limit: u32) -> Result<(), String> {
     if !(50..=100).contains(&limit) {
         return Err("Charge limit must be between 50% and 100%.".into());
@@ -204,7 +156,6 @@ pub fn set_charge_limit(limit: u32) -> Result<(), String> {
     Ok(())
 }
 
-#[cfg(windows)]
 pub fn set_overdrive(on: bool) -> Result<(), String> {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let acpi = Acpi::open()?;
@@ -233,8 +184,7 @@ pub fn restore_overdrive() -> Result<(), String> {
 }
 
 /// Returns true when a restart is needed to finish the switch.
-#[cfg(windows)]
-pub fn set_gpu(target: &str, confirmed: bool) -> Result<bool, String> {
+pub fn set_gpu(target: Gpu, confirmed: bool) -> Result<bool, String> {
     if !confirmed {
         return Err("GPU changes need confirmation.".into());
     }
@@ -243,14 +193,14 @@ pub fn set_gpu(target: &str, confirmed: bool) -> Result<bool, String> {
     let eco = value(acpi.get(GPU_ECO));
     let mux = value(acpi.get(GPU_MUX));
     match target {
-        "eco" => {
+        Gpu::Eco => {
             if mux == Some(0) {
                 return Err("Switch to Standard and restart before using Eco.".into());
             }
             acpi.set(GPU_ECO, 1)?;
             Ok(false)
         }
-        "standard" => {
+        Gpu::Standard => {
             if eco == Some(1) {
                 acpi.set(GPU_ECO, 0)?;
             }
@@ -260,7 +210,7 @@ pub fn set_gpu(target: &str, confirmed: bool) -> Result<bool, String> {
             }
             Ok(false)
         }
-        "ultimate" => {
+        Gpu::Ultimate => {
             if mux.is_none() {
                 return Err("This laptop has no MUX switch.".into());
             }
@@ -270,12 +220,10 @@ pub fn set_gpu(target: &str, confirmed: bool) -> Result<bool, String> {
             acpi.set(GPU_MUX, 0)?;
             Ok(true)
         }
-        _ => Err("Unknown GPU mode.".into()),
     }
 }
 
 /// Firmware forgets write-only values on some models after a restart; re-send what the user chose.
-#[cfg(windows)]
 pub fn reapply_saved() {
     let saved = settings::load();
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
@@ -309,7 +257,6 @@ pub fn reapply_saved() {
     }
 }
 
-#[cfg(windows)]
 pub fn probe() {
     let acpi = match Acpi::open() {
         Ok(a) => a,
@@ -332,21 +279,10 @@ pub fn probe() {
 mod tests {
     use super::*;
     #[test]
-    fn overdrive_preference_survives_restart_and_defaults_to_unmanaged() {
-        let mut saved: settings::Settings = serde_json::from_str("{}").unwrap();
-        assert_eq!(saved.overdrive, None);
-        for on in [true, false] {
-            saved.overdrive = Some(on);
-            let json = serde_json::to_vec(&saved).unwrap();
-            let loaded: settings::Settings = serde_json::from_slice(&json).unwrap();
-            assert_eq!(loaded.overdrive, Some(on));
-        }
-    }
-    #[test]
     fn gpu_modes() {
-        assert_eq!(gpu_mode(Some(0), Some(1)), Some("standard"));
-        assert_eq!(gpu_mode(Some(1), Some(1)), Some("eco"));
-        assert_eq!(gpu_mode(Some(0), Some(0)), Some("ultimate"));
+        assert_eq!(gpu_mode(Some(0), Some(1)), Some(Gpu::Standard));
+        assert_eq!(gpu_mode(Some(1), Some(1)), Some(Gpu::Eco));
+        assert_eq!(gpu_mode(Some(0), Some(0)), Some(Gpu::Ultimate));
         assert_eq!(gpu_mode(None, None), None);
     }
 }

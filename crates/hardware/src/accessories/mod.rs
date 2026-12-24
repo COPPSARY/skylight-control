@@ -1,27 +1,21 @@
 //! The tray owns discovery, HID serialization and rules, even without a webview.
 mod asus;
 mod razer;
-use crate::{device, osd, settings};
+use crate::device;
+use armourless_core::{
+    event, paths,
+    settings::{self, Rules},
+};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::{BTreeMap, HashMap, HashSet},
     ffi::CString,
-    sync::{mpsc, Arc, Mutex, OnceLock},
+    sync::{mpsc, Arc, LazyLock, Mutex, OnceLock},
     time::Duration,
 };
-use tauri::{AppHandle, Emitter, Manager};
 
 type Result<T> = std::result::Result<T, String>;
 type Rgb = [u8; 3];
-
-#[derive(Default, Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct Rules {
-    pub sync: bool,
-    pub dim: bool,
-    pub notify: bool,
-    pub profile: Option<u8>,
-}
 
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -83,7 +77,7 @@ struct Target {
 }
 
 trait Provider: Sync + Send {
-    fn discover(&'static self, app: &AppHandle, api: &hidapi::HidApi) -> Vec<Target>;
+    fn discover(&'static self, api: &hidapi::HidApi) -> Vec<Target>;
     fn battery(&self, t: &Target) -> Result<(u8, bool)>;
     fn read(&self, t: &Target, saved: &BTreeMap<u8, Config>) -> Result<Config>;
     fn apply(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
@@ -93,12 +87,13 @@ trait Provider: Sync + Send {
 const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer];
 const OFFLINE: &str = "Device disconnected or asleep. Reconnect it and try again.";
 #[derive(Default)]
-struct ManagerState {
+struct Manager {
     devices: Mutex<BTreeMap<String, Target>>,
     gates: Mutex<HashMap<String, Arc<Mutex<()>>>>,
 }
-fn gate(app: &AppHandle, key: &str) -> Arc<Mutex<()>> {
-    app.state::<ManagerState>()
+static MANAGER: LazyLock<Manager> = LazyLock::new(Manager::default);
+fn gate(key: &str) -> Arc<Mutex<()>> {
+    MANAGER
         .gates
         .lock()
         .unwrap()
@@ -106,8 +101,8 @@ fn gate(app: &AppHandle, key: &str) -> Arc<Mutex<()>> {
         .or_default()
         .clone()
 }
-fn target(app: &AppHandle, id: &str) -> Result<Target> {
-    app.state::<ManagerState>()
+fn target(id: &str) -> Result<Target> {
+    MANAGER
         .devices
         .lock()
         .unwrap()
@@ -115,15 +110,11 @@ fn target(app: &AppHandle, id: &str) -> Result<Target> {
         .cloned()
         .ok_or_else(|| OFFLINE.into())
 }
-fn with_device<T>(
-    app: &AppHandle,
-    id: &str,
-    action: impl FnOnce(&Target) -> Result<T>,
-) -> Result<T> {
-    let key = target(app, id)?.physical;
-    let gate = gate(app, &key);
+fn with_device<T>(id: &str, action: impl FnOnce(&Target) -> Result<T>) -> Result<T> {
+    let key = target(id)?.physical;
+    let gate = gate(&key);
     let _exclusive = gate.lock().map_err(|_| OFFLINE)?;
-    let t = target(app, id)?;
+    let t = target(id)?;
     if t.physical != key || t.device.capabilities.is_empty() {
         return Err("Configuration unavailable on this connection.".into());
     }
@@ -135,34 +126,31 @@ struct Profiles {
     saved: BTreeMap<u8, Config>,
     backup: BTreeMap<u8, Config>,
 }
-fn path(app: &AppHandle, t: &Target) -> Result<std::path::PathBuf> {
-    Ok(app
-        .path()
-        .app_local_data_dir()
-        .map_err(|e| e.to_string())?
+fn path(t: &Target) -> Result<std::path::PathBuf> {
+    Ok(paths::local()
+        .ok_or("Profile folder unavailable.")?
         .join("profiles")
         .join(format!("{}.json", t.device.id)))
 }
-fn profiles(app: &AppHandle, t: &Target) -> Result<Profiles> {
-    match std::fs::read(path(app, t)?) {
+fn profiles(t: &Target) -> Result<Profiles> {
+    match std::fs::read(path(t)?) {
         Ok(b) => serde_json::from_slice(&b).map_err(|_| "Cannot read saved profiles.".into()),
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Profiles::default()),
         Err(e) => Err(e.to_string()),
     }
 }
-fn change(app: &AppHandle, t: &Target, old: &Config, new: &Config) -> Result<()> {
+fn change(t: &Target, old: &Config, new: &Config) -> Result<()> {
     if old == new {
         return Ok(());
     }
     t.provider.apply(t, old, new)?;
     t.provider.verify(t, old, new)?;
-    let _ = app.emit_to("main", "device-configuration", &t.device.id);
+    event::news("device-configuration", &t.device.id);
     Ok(())
 }
 
-#[tauri::command]
-pub fn list_devices(app: AppHandle) -> Vec<Device> {
-    app.state::<ManagerState>()
+pub fn list_devices() -> Vec<Device> {
+    MANAGER
         .devices
         .lock()
         .unwrap()
@@ -170,101 +158,70 @@ pub fn list_devices(app: AppHandle) -> Vec<Device> {
         .map(|t| t.device.clone())
         .collect()
 }
-#[tauri::command]
-pub async fn read_device(app: AppHandle, id: String) -> Result<Config> {
-    crate::blocking(move || {
-        with_device(&app, &id, |t| t.provider.read(t, &profiles(&app, t)?.saved))
-    })
-    .await
+pub fn read_device(id: String) -> Result<Config> {
+    with_device(&id, |t| t.provider.read(t, &profiles(t)?.saved))
 }
-#[tauri::command]
-pub async fn apply_device(
-    app: AppHandle,
-    id: String,
-    config: Config,
-    base: Config,
-) -> Result<Config> {
-    crate::blocking(move || {
-        with_device(&app, &id, |t| {
-            let mut p = profiles(&app, t)?;
-            let old = t.provider.read(t, &p.saved)?;
-            if old != base {
-                return Err("Settings changed on the device. Reload before saving.".into());
-            }
-            change(&app, t, &old, &config)?;
-            if old.profile == config.profile {
-                p.saved.insert(config.profile, config.clone());
-                settings::save(&path(&app, t)?, &p)?;
-            }
-            let current = t.provider.read(t, &p.saved)?;
-            wake();
-            Ok(current)
-        })
+pub fn apply_device(id: String, config: Config, base: Config) -> Result<Config> {
+    with_device(&id, |t| {
+        let mut p = profiles(t)?;
+        let old = t.provider.read(t, &p.saved)?;
+        if old != base {
+            return Err("Settings changed on the device. Reload before saving.".into());
+        }
+        change(t, &old, &config)?;
+        if old.profile == config.profile {
+            p.saved.insert(config.profile, config.clone());
+            settings::save(&path(t)?, &p)?;
+        }
+        let current = t.provider.read(t, &p.saved)?;
+        wake();
+        Ok(current)
     })
-    .await
 }
-#[tauri::command]
-pub async fn backup_profile(app: AppHandle, id: String) -> Result<u8> {
-    crate::blocking(move || {
-        with_device(&app, &id, |t| {
-            let mut p = profiles(&app, t)?;
-            let c = t.provider.read(t, &p.saved)?;
-            let slot = c.profile;
-            p.backup.insert(slot, c);
-            settings::save(&path(&app, t)?, &p)?;
-            Ok(slot)
-        })
+pub fn backup_profile(id: String) -> Result<u8> {
+    with_device(&id, |t| {
+        let mut p = profiles(t)?;
+        let c = t.provider.read(t, &p.saved)?;
+        let slot = c.profile;
+        p.backup.insert(slot, c);
+        settings::save(&path(t)?, &p)?;
+        Ok(slot)
     })
-    .await
 }
-#[tauri::command]
-pub async fn load_profile(app: AppHandle, id: String, slot: u8) -> Result<Config> {
-    crate::blocking(move || {
-        with_device(&app, &id, |t| {
-            profiles(&app, t)?
-                .backup
-                .remove(&slot)
-                .ok_or_else(|| "No backup for this profile.".into())
-        })
+pub fn load_profile(id: String, slot: u8) -> Result<Config> {
+    with_device(&id, |t| {
+        profiles(t)?
+            .backup
+            .remove(&slot)
+            .ok_or_else(|| "No backup for this profile.".into())
     })
-    .await
 }
-#[tauri::command]
-pub async fn set_device_rules(app: AppHandle, id: String, rules: Rules) -> Result<Rules> {
-    crate::blocking(move || {
-        with_device(&app, &id, |t| {
-            if t.device.capabilities.contains(&"razer")
-                && (rules.profile.is_some() || rules.sync || rules.dim)
-            {
-                return Err("Only battery alerts are available on this model.".into());
-            }
-            if rules.profile.is_some_and(|v| v >= t.device.profiles) {
-                return Err("Invalid profile.".into());
-            }
-            if rules.dim
-                && !rules.sync
-                && t.device.kind == "keyboard"
-                && !profiles(&app, t)?.saved.values().any(|c| c.light.is_some())
-            {
-                return Err("Save a lighting preset before enabling dimming.".into());
-            }
-            settings::try_update(|s| {
-                s.accessories.insert(id.clone(), rules.clone());
-            })?;
-            if let Some(d) = app
-                .state::<ManagerState>()
-                .devices
-                .lock()
-                .unwrap()
-                .get_mut(&id)
-            {
-                d.device.rules = rules.clone()
-            }
-            wake();
-            Ok(rules)
-        })
+pub fn set_device_rules(id: String, rules: Rules) -> Result<Rules> {
+    with_device(&id, |t| {
+        if t.device.capabilities.contains(&"razer")
+            && (rules.profile.is_some() || rules.sync || rules.dim)
+        {
+            return Err("Only battery alerts are available on this model.".into());
+        }
+        if rules.profile.is_some_and(|v| v >= t.device.profiles) {
+            return Err("Invalid profile.".into());
+        }
+        if rules.dim
+            && !rules.sync
+            && t.device.kind == "keyboard"
+            && !profiles(t)?.saved.values().any(|c| c.light.is_some())
+        {
+            return Err("Save a lighting preset before enabling dimming.".into());
+        }
+        settings::try_update(|s| {
+            s.accessories.insert(id.clone(), rules.clone());
+        })?;
+        if let Some(d) = MANAGER.devices.lock().unwrap().get_mut(&id) {
+            d.device.rules = rules.clone()
+        }
+        wake();
+        Ok(rules)
     })
-    .await
 }
 
 #[derive(Default)]
@@ -310,7 +267,6 @@ fn sync_without_saved_preset_does_not_repeat_writes() {
     assert!(s.applied.is_none());
 }
 fn automate(
-    app: &AppHandle,
     t: &Target,
     s: &mut Session,
     connected: bool,
@@ -320,17 +276,14 @@ fn automate(
     let r = &d.rules;
     let low = d.battery.is_some_and(|v| v <= 20) && !d.charging && r.notify;
     if low && !s.low {
-        osd::show(
-            app,
-            osd::Osd {
-                kind: "low".into(),
-                label: format!(
-                    "{} {}%",
-                    d.model.trim_start_matches("ROG "),
-                    d.battery.unwrap()
-                ),
-                value: 0,
-            },
+        event::notice(
+            "low",
+            format!(
+                "{} {}%",
+                d.model.trim_start_matches("ROG "),
+                d.battery.unwrap()
+            ),
+            0,
         )
     }
     s.low = low;
@@ -339,7 +292,7 @@ fn automate(
     if connect.is_none() && !r.sync && !r.dim && s.applied.is_none() && !restore_keys {
         return Ok(());
     }
-    let p = profiles(app, t)?;
+    let p = profiles(t)?;
     if connect.is_none()
         && !r.sync
         && !r.dim
@@ -357,7 +310,7 @@ fn automate(
             profile: slot,
             ..c.clone()
         };
-        change(app, t, &c, &next)?;
+        change(t, &c, &next)?;
         c = t.provider.read(t, &p.saved)?;
     }
     s.observe(&c, d.kind == "mouse");
@@ -394,7 +347,7 @@ fn automate(
             light: wanted.clone(),
             ..c.clone()
         };
-        change(app, t, &c, &next)?;
+        change(t, &c, &next)?;
         s.applied = wanted;
     }
     if !r.sync && !r.dim {
@@ -434,18 +387,16 @@ fn watch() -> bool {
     unsafe { CM_Register_Notification(&filter, None, Some(changed), &mut handle) == CR_SUCCESS }
 }
 
-pub fn start(app: &AppHandle) {
-    app.manage(ManagerState::default());
+pub fn start() {
     let (tx, rx) = mpsc::sync_channel(1);
     let _ = WAKE.set(tx);
-    let app = app.clone();
     std::thread::spawn(move || {
         let watching = watch();
         let mut sessions: HashMap<String, Session> = HashMap::new();
         loop {
             let mut interval = if watching { 300 } else { 10 };
             if let Ok(api) = hidapi::HidApi::new() {
-                let before = list_devices(app.clone());
+                let before = list_devices();
                 let mut found = BTreeMap::new();
                 let prefs = settings::load();
                 // Pair changes behind a receiver do not generate USB arrival events.
@@ -455,9 +406,9 @@ pub fn start(app: &AppHandle) {
                 {
                     interval = 15;
                 }
-                for mut t in PROVIDERS.iter().flat_map(|p| p.discover(&app, &api)) {
+                for mut t in PROVIDERS.iter().flat_map(|p| p.discover(&api)) {
                     let id = t.device.id.clone();
-                    let gate = gate(&app, &t.physical);
+                    let gate = gate(&t.physical);
                     let _guard = gate.lock().unwrap();
                     t.device.rules = prefs.accessories.get(&id).cloned().unwrap_or_default();
                     if !t.device.capabilities.is_empty() {
@@ -478,7 +429,6 @@ pub fn start(app: &AppHandle) {
                         if !t.device.capabilities.is_empty() {
                             let connected = !sessions.contains_key(&id);
                             if let Err(e) = automate(
-                                &app,
                                 &t,
                                 sessions.entry(id.clone()).or_default(),
                                 connected,
@@ -494,15 +444,15 @@ pub fn start(app: &AppHandle) {
                 }
                 let ids: HashSet<_> = found.keys().cloned().collect();
                 sessions.retain(|id, _| ids.contains(id));
-                *app.state::<ManagerState>().devices.lock().unwrap() = found;
-                let after = list_devices(app.clone());
+                *MANAGER.devices.lock().unwrap() = found;
+                let after = list_devices();
                 if before != after {
-                    let event = if before.iter().map(|d| &d.id).eq(after.iter().map(|d| &d.id)) {
+                    let name = if before.iter().map(|d| &d.id).eq(after.iter().map(|d| &d.id)) {
                         "device-battery"
                     } else {
                         "device-connection"
                     };
-                    let _ = app.emit_to("main", event, &after);
+                    event::news(name, &after);
                 }
             }
             if rx.recv_timeout(Duration::from_secs(interval)).is_ok() {

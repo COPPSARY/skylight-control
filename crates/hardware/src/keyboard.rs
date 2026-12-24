@@ -1,4 +1,5 @@
 //! Keyboard backlight through the ASUS lighting HID interface (vendor page 0xFF31).
+use armourless_core::{settings, state::Lighting};
 use hidapi::HidApi;
 use std::sync::OnceLock;
 
@@ -136,7 +137,7 @@ fn next_level(level: u32, up: bool) -> u32 {
 
 pub fn step_brightness(presses: &[bool]) -> Result<u32, String> {
     let _guard = BACKLIGHT.lock().unwrap_or_else(|e| e.into_inner());
-    let current = crate::settings::load().keyboard.unwrap_or(2);
+    let current = settings::load().keyboard.unwrap_or(2);
     let target = presses.iter().copied().fold(current, next_level);
     write_brightness(target)?;
     Ok(target)
@@ -152,23 +153,13 @@ fn write_brightness(level: u32) -> Result<(), String> {
     let dev = controller(REPORT)?;
     send(&dev, &init)?;
     send(&dev, &[REPORT, 0xBA, 0xC5, 0xC4, level as u8])?;
-    crate::settings::update(|s| s.keyboard = Some(level));
+    settings::update(|s| s.keyboard = Some(level));
     Ok(())
 }
 
 // ---------- lighting effects (Aura report 0x5D) ----------
 
 const AURA: u8 = 0x5D;
-
-#[derive(Clone, Copy, serde::Serialize, serde::Deserialize, PartialEq, Debug)]
-#[serde(rename_all = "camelCase")]
-pub struct Lighting {
-    /// 0 Static, 1 Breathe, 2 Color cycle, 3 Rainbow
-    pub effect: u8,
-    pub color: [u8; 3],
-    /// 0 slow, 1 medium, 2 fast
-    pub speed: u8,
-}
 
 fn aura_message(l: &Lighting) -> [u8; 17] {
     let mut m = [0u8; 17];
@@ -199,14 +190,14 @@ pub fn set_lighting(l: Lighting) -> Result<(), String> {
     send(&dev, &aura_message(&l))?;
     send(&dev, &[AURA, 0xB5, 0, 0, 0])?;
     send(&dev, &[AURA, 0xB4])?;
-    crate::settings::update(|s| s.lighting = Some(l));
+    settings::update(|s| s.lighting = Some(l));
     crate::accessories::wake();
     Ok(())
 }
 
 /// Fn+F4: Static -> Breathe -> Cycle -> Rainbow.
 pub fn next_effect() -> Result<Lighting, String> {
-    let mut l = crate::settings::load().lighting.unwrap_or(Lighting {
+    let mut l = settings::load().lighting.unwrap_or(Lighting {
         effect: 0,
         color: [255, 255, 255],
         speed: 1,

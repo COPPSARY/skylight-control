@@ -28,9 +28,8 @@ fn missing() -> Result<Vec<Missing>, String> {
     let wmi = wmi::WMIConnection::new().map_err(|e| e.to_string())?;
     wmi.raw_query("SELECT Name,HardwareID FROM Win32_PnPEntity WHERE Present=TRUE AND ConfigManagerErrorCode=28").map_err(|e|e.to_string())
 }
-#[tauri::command]
-pub async fn missing_drivers() -> Result<Vec<Missing>, String> {
-    crate::blocking(missing).await
+pub fn missing_drivers() -> Result<Vec<Missing>, String> {
+    missing()
 }
 fn valid(id: &str) -> bool {
     id.len() == 36
@@ -66,27 +65,23 @@ fn agent(selection: Option<(&str, u32)>) -> Result<Output, String> {
         .output()
         .map_err(|e| e.to_string())
 }
-#[tauri::command]
-pub async fn search_drivers() -> Result<Vec<Candidate>, String> {
-    crate::blocking(|| {
-        let _lock = BUSY
-            .try_lock()
-            .map_err(|_| "Driver operation already running.")?;
-        if missing()?.is_empty() {
-            return Ok(Vec::new());
-        }
-        let result = agent(None)?;
-        if !result.status.success() {
-            return Err(
-                "Could not search Windows Update. Check your connection or use Windows Settings."
-                    .into(),
-            );
-        }
-        let candidates: Vec<Candidate> = serde_json::from_slice(&result.stdout)
-            .map_err(|_| "Unexpected reply from Windows Update.")?;
-        Ok(candidates.into_iter().filter(|c| valid(&c.id)).collect())
-    })
-    .await
+pub fn search_drivers() -> Result<Vec<Candidate>, String> {
+    let _lock = BUSY
+        .try_lock()
+        .map_err(|_| "Driver operation already running.")?;
+    if missing()?.is_empty() {
+        return Ok(Vec::new());
+    }
+    let result = agent(None)?;
+    if !result.status.success() {
+        return Err(
+            "Could not search Windows Update. Check your connection or use Windows Settings."
+                .into(),
+        );
+    }
+    let candidates: Vec<Candidate> = serde_json::from_slice(&result.stdout)
+        .map_err(|_| "Unexpected reply from Windows Update.")?;
+    Ok(candidates.into_iter().filter(|c| valid(&c.id)).collect())
 }
 pub fn helper(args: &[String]) -> i32 {
     if args.len() != 5 || args[4] != "--confirmed" || !valid(&args[2]) {
@@ -100,36 +95,30 @@ pub fn helper(args: &[String]) -> i32 {
         .and_then(|r| r.status.code())
         .unwrap_or(1)
 }
-#[tauri::command]
-pub async fn install_driver(id: String, revision: u32, confirmed: bool) -> Result<bool, String> {
-    crate::blocking(move || {
-        if !confirmed || !valid(&id) {
-            return Err("Confirm a specific Windows Update driver first.".into());
-        }
-        let _lock = BUSY
-            .try_lock()
-            .map_err(|_| "Driver operation already running.")?;
-        if missing()?.is_empty() {
-            return Err("No devices are missing a driver.".into());
-        }
-        let code = crate::services::run_elevated(
-            &format!("--missing-driver {id} {revision} --confirmed"),
-            900_000,
-        )?;
-        match code {
-            0 => Ok(false),
-            16 => Ok(true),
-            10 => Err("The device or applicable driver changed. Search again.".into()),
-            12 => Err("Open Windows Update to review the license agreement.".into()),
-            13 => Err("Windows Update could not download the driver.".into()),
-            14 => Err("Windows requires a restart before installation.".into()),
-            15 => Err("The installer reported a failure. Check Windows Update history.".into()),
-            _ => Err(
-                "Windows Update did not complete this operation. Check Windows Settings.".into(),
-            ),
-        }
-    })
-    .await
+pub fn install_driver(id: String, revision: u32, confirmed: bool) -> Result<bool, String> {
+    if !confirmed || !valid(&id) {
+        return Err("Confirm a specific Windows Update driver first.".into());
+    }
+    let _lock = BUSY
+        .try_lock()
+        .map_err(|_| "Driver operation already running.")?;
+    if missing()?.is_empty() {
+        return Err("No devices are missing a driver.".into());
+    }
+    let code = crate::services::run_elevated(
+        &format!("--missing-driver {id} {revision} --confirmed"),
+        900_000,
+    )?;
+    match code {
+        0 => Ok(false),
+        16 => Ok(true),
+        10 => Err("The device or applicable driver changed. Search again.".into()),
+        12 => Err("Open Windows Update to review the license agreement.".into()),
+        13 => Err("Windows Update could not download the driver.".into()),
+        14 => Err("Windows requires a restart before installation.".into()),
+        15 => Err("The installer reported a failure. Check Windows Update history.".into()),
+        _ => Err("Windows Update did not complete this operation. Check Windows Settings.".into()),
+    }
 }
 #[cfg(test)]
 mod tests {

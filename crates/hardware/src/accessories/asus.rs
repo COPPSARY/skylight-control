@@ -283,7 +283,7 @@ fn read(t: &Target, saved: &BTreeMap<u8, Config>) -> Result<Config> {
 }
 
 impl Provider for Asus {
-    fn discover(&'static self, app: &AppHandle, api: &HidApi) -> Vec<Target> {
+    fn discover(&'static self, api: &HidApi) -> Vec<Target> {
         let mut list = vec![];
         let mut seen = HashSet::new();
         let mut receivers = HashMap::new();
@@ -306,7 +306,7 @@ impl Provider for Asus {
                 }) else {
                     continue;
                 };
-                let lock = gate(app, &key(&path(rx)));
+                let lock = gate(&key(&path(rx)));
                 let _guard = lock.lock().unwrap();
                 slots = receivers
                     .entry(group.to_owned())
@@ -370,7 +370,7 @@ impl Provider for Asus {
                 provider: self,
             };
             if ADVANCED && !mouse && !bt {
-                let lock = gate(app, &t.physical);
+                let lock = gate(&t.physical);
                 let _guard = lock.lock().unwrap();
                 if !ansi(&t) {
                     t.device
