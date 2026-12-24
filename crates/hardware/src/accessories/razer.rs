@@ -27,7 +27,7 @@ fn control_collection(d: &DeviceInfo) -> bool {
     let mut data = PHIDP_PREPARSED_DATA::default();
     let mut caps = HIDP_CAPS::default();
     unsafe {
-        if !HidD_GetPreparsedData(HANDLE(file.as_raw_handle()), &mut data) {
+        if HidD_GetPreparsedData(HANDLE(file.as_raw_handle()), &mut data) == 0 {
             return false;
         }
         let ok = HidP_GetCaps(data, &mut caps).is_ok();
