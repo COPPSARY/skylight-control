@@ -39,7 +39,12 @@ Test-That 'the new version runs' (Wait-For { Get-Process skylight-control -Error
 $settings = "$env:APPDATA\SkylightControl\settings.json"
 Test-That 'the settings came along' ((Wait-For { Test-Path $settings }) -and (Get-Content $settings -Raw | ConvertFrom-Json).chargeLimit -eq 80)
 Test-That 'the old settings are still there' (Test-Path "$env:APPDATA\Armourless\settings.json")
-$answer = { & cmd /c "`"$new\skylight-control.exe`" card 2>nul" | Out-String }
+# With pipes instead of a console, as Skylight does.
+$answer = {
+    $start = [Diagnostics.ProcessStartInfo]::new("$new\skylight-control.exe", 'card')
+    $start.RedirectStandardOutput = $true; $start.UseShellExecute = $false
+    [Diagnostics.Process]::Start($start).StandardOutput.ReadToEnd()
+}
 Test-That 'it answers' (Wait-For { (& $answer) -match '"title"' })
 
 # From one new version to the next, while it is open.
