@@ -12,7 +12,7 @@
 
 | Command | What |
 |---|---|
-| `cargo test --workspace --locked` | All tests that need no hardware |
+| `node scripts/test.mjs` | All tests that need no hardware, side by side |
 | `cargo run -p control-app --features preview -- --try` | The panel with made-up data. It changes nothing |
 | `cargo build --release -p control-app` | `target/release/skylight-control.exe` |
 | `node scripts/setup.mjs` | `target/setup/SkylightControlSetup.exe` |
