@@ -21,7 +21,7 @@ export function DeviceReports() {
       `**Laptop** — ${other ? "[laptop name]" : model}`,
       `**Model code** — ${known ? "GU604VI" : "[exact code from System Information]"}`,
       "**Windows version** — ",
-      "**Armourless version** — ",
+      "**Skylight Control version** — ",
       "",
       "### What worked",
       "",
@@ -36,7 +36,7 @@ export function DeviceReports() {
       <div>
         <h2 className="text-3xl">Community reports</h2>
         <p className="mt-4 max-w-md text-muted">Choose a laptop to find reports from other owners or share your results. Models in the same series can have different hardware.</p>
-        <p className="mt-3 max-w-md text-muted">For your exact code, look under System Model in Windows System Information or open Details in Armourless.</p>
+        <p className="mt-3 max-w-md text-muted">For your exact code, look under System Model in Windows System Information or open Details in the app.</p>
       </div>
       <div>
         <ModelPicker value={device} onChange={setDevice} />

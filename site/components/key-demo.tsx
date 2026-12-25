@@ -27,12 +27,12 @@ export function KeyDemo() {
     (k: Key) => {
       if (k === "m4") setPanel((v) => !v);
       if (k === "m3") {
-        flash(micOn ? "/shots/osd-mic.png" : "/shots/osd-mic-on.png", micOn ? "Microphone off" : "Microphone on");
+        flash(micOn ? "/shots/osd-mic.png" : "/shots/osd-mic-on.png", micOn ? "Microphone muted" : "Microphone on");
         setMicOn(!micOn);
       }
       if (k === "f4") {
         setRgb(!rgb);
-        flash("/shots/osd-lighting.png", rgb ? "Mode lighting" : "Rainbow lighting");
+        flash(rgb ? "/shots/osd-static.png" : "/shots/osd-rainbow.png", rgb ? "Static lighting" : "Rainbow lighting");
       }
       if (k === "f5") {
         const next = (mode + 1) % MODES.length;
@@ -61,7 +61,7 @@ export function KeyDemo() {
     <figure className="preview" aria-label="Interactive panel preview">
       <div className="preview-screen">
         {panel ? (
-          <img src={PANEL[MODES[mode]]} width={680} height={1000} alt={`Armourless panel in ${MODES[mode]} mode`} />
+          <img src={PANEL[MODES[mode]]} width={888} height={1296} alt={`The panel in ${MODES[mode]} mode`} />
         ) : (
           <button className="btn-secondary" onClick={() => press("m4")}>Show panel</button>
         )}

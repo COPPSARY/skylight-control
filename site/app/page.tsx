@@ -18,10 +18,10 @@ export default function Home() {
     <main>
       <section className="hero container-page">
         <div>
-          <p className="mb-4 text-sm font-medium text-accent">Open source for Windows 11</p>
-          <h1>Armourless</h1>
+          <p className="mb-4 text-sm font-medium text-accent">Open source for Windows</p>
+          <h1>Skylight Control</h1>
           <p className="mt-5 max-w-[480px] text-lg leading-relaxed text-muted sm:text-xl">
-            Control your ASUS laptop’s fans, graphics, charging and keyboard lighting from the Windows system tray.
+            Your laptop’s fans, graphics, battery and lights in one small panel. It works on its own, and together with Skylight.
           </p>
           <div className="mt-8 flex flex-wrap gap-3">
             <Link href="/download" className="btn-primary h-12"><Download size={18} /> Download for Windows</Link>
@@ -50,7 +50,7 @@ export default function Home() {
       </section>
 
       <section className="container-page grid items-center gap-10 border-t border-line py-20 md:grid-cols-2">
-        <img src="/shots/details.png" alt="The Details panel with CPU and GPU fan curves" width={1400} height={1000} loading="lazy" className="rounded-xl border border-line-strong" />
+        <img src="/shots/details.png" alt="The Details panel with CPU and GPU fan curves" width={928} height={1280} loading="lazy" className="w-full max-w-[400px] justify-self-center rounded-xl border border-line-strong" />
         <div className="max-w-md justify-self-center">
           <h2 className="text-3xl">A closer look at cooling</h2>
           <p className="mt-4 text-muted">Open Details to check temperatures and fan speeds. On supported laptops, drag eight points on each curve to choose how fast the fans run as temperatures rise.</p>
@@ -62,12 +62,12 @@ export default function Home() {
       <section className="container-page grid gap-10 border-t border-line py-20 md:grid-cols-2 md:gap-20">
         <div>
           <h2 className="text-3xl">Before you install</h2>
-          <p className="mt-4 text-muted">The {supportedDevice} is confirmed on Windows 11 x64. Check your model before installing. The installer is unsigned, so check its SHA-256 before opening it.</p>
+          <p className="mt-4 text-muted">Fans, graphics and lighting work on ASUS ROG and TUF laptops for now. Other makers are being built. The {supportedDevice} is the one it is tested on. The installer is unsigned, so check its SHA-256 before opening it.</p>
           <Link href="/download" className="link mt-5">Download and setup <ArrowRight size={16} /></Link>
         </div>
         <div>
           <h2 className="text-3xl">Running in the tray</h2>
-          <p className="mt-4 text-muted">Press M4 or click the tray icon to open the panel. After 20 seconds hidden, the window closes to free memory. In our v0.1.0 test, the app used about {memory.tray} MB in the tray.</p>
+          <p className="mt-4 text-muted">Press M4 or click the tray icon to open the panel. It uses about {memory.open} MB while the panel is open, and about {memory.tray} MB while it waits in the tray.</p>
           <Link href="/lightweight" className="link mt-5">Memory and disk usage <ArrowRight size={16} /></Link>
         </div>
       </section>

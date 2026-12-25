@@ -1,45 +1,85 @@
-# Armourless
+<img src="crates/app/assets/logo.svg" width="96" alt="">
 
-Armourless is a lightweight, open-source Windows 11 control panel for ASUS laptops. Switch fan modes, set a battery charge limit, adjust keyboard lighting and manage graphics from the tray or keyboard.
+# Skylight Control
 
-[Download for Windows](https://armourless.vercel.app/download) · [Compatibility](https://armourless.vercel.app/compatibility) · [Code signing policy](https://armourless.vercel.app/code-signing) · [Privacy policy](https://armourless.vercel.app/privacy) · [Windows builds](https://github.com/nithkidd/Armourless/actions/workflows/windows.yml)
+Fan modes, graphics, screen, battery and lights of your laptop, in one small panel. It works on its own, and as a plugin of [Skylight](https://github.com/COPPSARY/skylight).
 
-![Armourless control panel and fan curves](site/public/shots/details.png)
+[Download for Windows](https://github.com/COPPSARY/skylight-control/releases/latest) · [What works on which laptop](COMPATIBILITY.md) · [Report a problem](https://github.com/COPPSARY/skylight-control/issues)
 
-## Install and remove
+![The panel](site/public/shots/panel.png)
 
-Download from [GitHub Releases](https://github.com/nithkidd/Armourless/releases). The installer has no Windows publisher signature. If you use v0.1.0, install the latest release once to enable future in-app updates. Check the SHA-256 on the download page before running the installer. Press M4 or click the tray icon to open the panel. Uninstall through Windows Settings → Apps → Installed apps. Hardware settings can persist after removal.
+- **Native and small.** Written in Rust, with no browser inside. The setup is 2 MB. The panel takes about 23 MB of memory while it is open, and about 9 MB while it waits in the tray.
+- **Made for keys.** M4 opens the panel, Fn+F5 changes the mode, M3 mutes the microphone. A short message at the top of the screen says what happened.
+- **It asks first.** Anything that can close apps, needs a restart or stops a service tells you what will happen, and waits for your yes.
+- **No account and no tracking.** Your settings stay on your laptop.
 
-The initial test device is the ROG Zephyrus M16 GU604VI. Controls depend on model and firmware. Save your work before switching graphics modes. Some changes close apps or require a restart.
+It was called Armourless until version 0.1.2.
 
-## Code signing policy
+## Which laptops
 
-Armourless is seeking SignPath Foundation support. No certificate has been granted. The [code signing policy](https://armourless.vercel.app/code-signing) describes the proposed signing process. [@nithkidd](https://github.com/nithkidd) maintains the project, reviews outside contributions and manually approves signing requests. In-app update signatures are separate from Windows code signing.
+Version 0.2.0 is for Windows 11, and Windows 10 from version 2004, on 64-bit Intel and AMD processors.
+
+| Laptop | Fans, graphics, charge limit, keyboard light | Screen, battery health, microphone, sound |
+| --- | --- | --- |
+| ROG Zephyrus M16 GU604VI | Yes, this is the laptop it is tested on | Yes |
+| Other ASUS ROG and TUF laptops | Whatever the firmware offers | Yes |
+| Other makers | Not yet, being built | Yes, where Windows offers it |
+
+A control only appears if the laptop has it. [COMPATIBILITY.md](COMPATIBILITY.md) has the details, also for mice, keyboards and headsets. Linux is being built. The program starts there, but has no window yet.
+
+## Install
+
+1. Download `SkylightControlSetup.exe` from the [latest release](https://github.com/COPPSARY/skylight-control/releases/latest) and open it.
+2. The setup is not signed for Windows, so it may warn you. Compare the SHA-256 with the one in the release, then choose **More info** and **Run anyway**.
+3. Click **Install**. It needs no administrator rights and nothing else, not even Skylight.
+
+If you have Armourless, the setup replaces it and keeps your settings. Armourless 0.1.1 and 0.1.2 also offer the update in their panel.
+
+New versions show up in the panel under **Updates**. Nothing is installed before you click. To remove the app, use Windows Settings, Apps, Installed apps. What you set on the laptop itself, such as the charge limit, stays.
+
+## With Skylight
+
+Open the panel, then **Details**, **Settings**, and turn on **Show in Skylight**. Then turn the plugin on in Skylight's own settings. Its island gets a card with the mode, temperatures, fans and battery, and buttons to change the mode. This needs a version of Skylight with plugins.
+
+## From the command line
+
+```
+skylight-control show                 opens the panel
+skylight-control set mode silent      silent, balanced or turbo
+skylight-control set gpu eco          eco, standard or ultimate, asks in the panel first
+skylight-control status               everything it knows, as JSON
+```
+
+## Build it
+
+You need Rust and, for the setup, Node 22 and [NSIS 3](https://nsis.sourceforge.io).
+
+```
+cargo test --workspace
+cargo run -p control-app --features preview -- --try     the panel with made-up data
+node scripts/setup.mjs                                   target/setup/SkylightControlSetup.exe
+node scripts/linux.mjs                                   the tests on Linux, in Docker
+```
+
+| Folder | What |
+| --- | --- |
+| `crates/glass` | Draws the glass, text and icons |
+| `crates/core` | Settings, limits, commands and the Skylight plugin |
+| `crates/hardware` | Talks to the laptop and its accessories |
+| `crates/app` | Tray, panel and messages |
+| `packaging/windows` | The setup, and its test on a clean Windows |
+
+### Publish a version
+
+1. Set the version in `Cargo.toml` and push. GitHub builds the setup, updates the last Armourless with it and removes it again.
+2. Fetch that setup: `gh run download <run> -n SkylightControlSetup -D target/setup`
+3. `npm ci`, then `node scripts/release.mjs`. It signs the setup and writes `latest.json`. The key is in `%USERPROFILE%\.tauri\armourless.key`. Keep a copy somewhere safe: without it, no installed copy takes another update.
+4. Attach both files to a release with the tag `v<version>` and mark it as the latest.
 
 ## Contributing
 
-Use [GitHub Issues](https://github.com/nithkidd/Armourless/issues) for reproducible bugs. Include your model, Windows version, app version and steps to reproduce. Remove personal data and serial numbers. For changes, open a pull request and describe your tests. Hardware-specific changes should identify the models tested and any limits. All outside contributions require maintainer review.
-
-## Development
-
-Install Node.js 22, Rust (MSVC), Microsoft C++ Build Tools and WebView2. Run `npm ci` and `npm run tauri dev`. Use `npm run dev` for a browser preview with simulated data. Build with `npm run tauri build`. Run `npm test` for Rust tests and `npm run test:browser` with Chrome and the site dependencies installed for browser tests.
-
-The [Next.js website](site/README.md) has its own lockfile. Run `npm --prefix site ci` and `npm run site:dev`.
-
-## Hardware updates and accessories
-
-Development builds check the ASUS support catalog for the local model and Windows version. Open **Updates** for the last successful check, manual refresh, local driver comparisons and notification preferences. Checks run daily by default, including startup and wake when overdue. Only confirmed newer versions contribute to the badge. Selecting a download saves the file to Downloads without running it. The signed Armourless updater remains separate.
-
-**My devices** shows compatible ASUS and Razer accessories, the Razer Hammerhead HyperSpeed for PlayStation and the soundcore Space Q45, with opt-in automation. See the [compatibility matrix and hardware test procedure](COMPATIBILITY.md) for model limits, privacy, and experimental controls. The browser preview uses simulated devices.
-
-## Windows updates
-
-Starting with 0.1.1, the panel checks GitHub Releases for a newer signed build. The user chooses Update and confirms the app restart. The current-user NSIS update runs silently. Older versions need a one-time installation of an updater-enabled build.
-
-For each release, increment the version in package.json, package-lock.json, src-tauri/Cargo.toml, src-tauri/Cargo.lock and src-tauri/tauri.conf.json. Run `npm run release:windows` on the Windows x64 signing machine. Keep the private signing key at `%USERPROFILE%\.tauri\armourless.key` and its matching .pub file together. Back them up securely outside the repository. Losing the private key prevents updating existing clients.
-
-Publish the generated setup executable and latest.json from `src-tauri/target/release/bundle/nsis` together in a stable GitHub release tagged `v<version>` in nithkidd/Armourless. The manifest embeds the signature. Mark the release latest after attaching both files. Keep the website download version, size and SHA-256 synchronized with the published executable.
+Bug reports help most with the model, the Windows version and the steps. Leave out serial numbers. For changes to hardware controls, say which models you tried them on.
 
 ## License
 
-[GPL-3.0-only](LICENSE). Dependencies retain their respective licenses. Armourless is an independent project with no affiliation with ASUS.
+[GPL-3.0-only](LICENSE), as parts of the hardware code are based on [G-Helper](https://github.com/seerge/g-helper). `crates/glass` is MIT. Skylight Control is not affiliated with the makers of the laptops and accessories it works with.

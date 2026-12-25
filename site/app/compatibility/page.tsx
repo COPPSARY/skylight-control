@@ -24,7 +24,7 @@ const controls = [
 export default function Compatibility() {
   return (
     <main>
-      <PageHead title="Compatibility" lead="Armourless requires Windows 11 x64 and the ASUS system control driver. Check confirmed devices or look up community reports for your model." />
+      <PageHead title="Compatibility" lead="Fans, graphics, charge limit and keyboard light work on ASUS ROG and TUF laptops for now. Other makers and Linux are being built. Screen, battery health, microphone and sound work on any laptop where Windows offers them." />
 
       <section className="container-page py-14">
         <h2 className="text-3xl">Supported devices</h2>
@@ -32,7 +32,7 @@ export default function Compatibility() {
           <div className="flex flex-wrap items-center justify-between gap-3 py-5">
             <h3 className="text-xl">{supportedDevice}</h3>
             <span className="inline-flex items-center gap-2 text-sm font-medium text-accent">
-              <Check size={18} aria-hidden /> All {controls.length} controls confirmed
+              <Check size={18} aria-hidden /> All {controls.length} controls confirmed in 0.1.2
             </span>
           </div>
           <details className="group border-t border-line">
@@ -53,7 +53,7 @@ export default function Compatibility() {
 
       <section className="container-page pb-14">
         <h2 className="text-3xl">Hardware in development</h2>
-        <p className="mt-4 text-muted">The current installer covers the controls above. New hardware features are being tested in development builds.</p>
+        <p className="mt-4 text-muted">These are in 0.2.0 as well, with less testing behind them.</p>
         <ul className="mt-6 divide-y divide-line border-y border-line">
           {[
             ["Verified", "GU604VI model, BIOS and driver detection against the ASUS catalog"],

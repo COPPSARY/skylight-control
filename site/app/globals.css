@@ -59,8 +59,8 @@ main h1, main h2 { letter-spacing: -.04em; text-wrap: balance; }
 .hero { display: grid; grid-template-columns: 1.12fr 1fr; align-items:center; gap: 40px; padding-block: clamp(48px, 6vw, 88px); }
 .hero h1 { font-size: clamp(60px, 7.6vw, 96px); font-weight:600; letter-spacing: -.04em; line-height:1.05; }
 .preview { width: min(100%, 344px); justify-self: center; }
-.preview-screen { position:relative; aspect-ratio: 680 / 1000; display:grid; place-items:center; border:1px solid var(--color-line-strong); border-radius:14px; overflow:hidden; background:var(--color-surface); }
-.indicator { position:absolute; width:36%; border-radius:22%; }
+.preview-screen { position:relative; aspect-ratio: 888 / 1296; display:grid; place-items:center; border:1px solid var(--color-line-strong); border-radius:14px; overflow:hidden; background:var(--color-surface); }
+.indicator { position:absolute; top:4%; height:7.2%; width:auto; }
 .shortcut { display:grid; justify-items:center; align-content:center; gap:4px; padding-block:6px; cursor:pointer; color:var(--color-muted); font-size:13px; }
 .shortcut:hover kbd, .shortcut:focus-visible kbd { color:var(--color-accent); border-color:var(--color-accent); }
 .shortcut kbd { font-size:13px; min-width:48px; height:28px; }

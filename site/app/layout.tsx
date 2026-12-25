@@ -6,10 +6,10 @@ import { Footer } from "@/components/footer";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://armourless.vercel.app"),
-  title: { default: "Armourless — ASUS laptop controls for Windows 11", template: "%s · Armourless" },
-  description: "An open-source control panel for ASUS laptops: fan modes, GPU, refresh rate, battery care, keyboard lighting and keyboard shortcuts.",
+  title: { default: "Skylight Control: fans, graphics and battery in one small panel", template: "%s · Skylight Control" },
+  description: "A small open-source control panel for your laptop: fan modes, graphics, refresh rate, battery care, keyboard lighting and keyboard shortcuts.",
   icons: { icon: "/logo.svg" },
-  openGraph: { title: "Armourless", description: "An open-source control panel for ASUS laptops.", images: ["/shots/panel.png"] },
+  openGraph: { title: "Skylight Control", description: "A small open-source control panel for your laptop.", images: ["/shots/panel.png"] },
 };
 export const viewport: Viewport = { themeColor: "#0c0c0e" };
 

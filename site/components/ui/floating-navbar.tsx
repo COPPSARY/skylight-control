@@ -23,7 +23,7 @@ export function FloatingNavbar() {
         <div className="flex h-16 items-center gap-2">
           <Link href="/" className="sm:mr-4 flex items-center gap-1.5 font-semibold sm:gap-2.5">
             <img src="/logo.svg" alt="" width={22} height={22} />
-            Armourless
+            Skylight Control
           </Link>
           <div className="hidden items-center gap-1 lg:flex">
             {links.map((l) => (

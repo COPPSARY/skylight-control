@@ -13,8 +13,8 @@ export function Footer() {
       <div className="container-page">
         <div className="grid gap-8 sm:grid-cols-2 lg:grid-cols-[2fr_1fr_1fr_1fr]">
           <div>
-            <Link href="/" className="flex items-center gap-2.5 font-semibold"><img src="/logo.svg" alt="" width={20} height={20} />Armourless</Link>
-            <p className="mt-3 max-w-xs text-muted">An open-source control panel for ASUS laptops.</p>
+            <Link href="/" className="flex items-center gap-2.5 font-semibold"><img src="/logo.svg" alt="" width={20} height={20} />Skylight Control</Link>
+            <p className="mt-3 max-w-xs text-muted">A small open-source control panel for your laptop.</p>
           </div>
           {cols.map((c) => (
             <div key={c.title}>
@@ -30,7 +30,7 @@ export function Footer() {
           ))}
         </div>
         <div className="mt-10 border-t border-line pt-6"><p className="max-w-4xl text-[13px] text-dim">
-          Armourless is an independent open-source project, not affiliated with or endorsed by ASUSTeK Computer Inc. ASUS, ROG and TUF are trademarks of their owners and are named only to describe compatibility.
+          Skylight Control is open source and not affiliated with the makers of laptops and accessories. Their names belong to them and only say what the app works with.
         </p></div>
       </div>
     </footer>

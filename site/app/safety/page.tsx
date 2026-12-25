@@ -19,7 +19,7 @@ export default function Safety() {
           <p className="mt-4 max-w-md text-[17px] text-muted">Anything that can close apps, needs a restart or limits performance asks first and says exactly what will happen. Approving once doesn't approve the next time.</p>
           <Facts className="mt-6 max-w-md" rows={[["GPU modes", "Asks before manual changes"], ["Power cap", "Asks before manual changes"], ["Stopping a service", "Asks before manual changes"], ["GPU off on unplug", "Asks each time it happens"]]} />
         </div>
-        <img src="/shots/confirm-gpu.png" alt="Confirmation before turning off the discrete GPU" width={680} height={1000} className="w-full max-w-[360px] justify-self-center rounded-xl border border-line-strong" />
+        <img src="/shots/confirm-gpu.png" alt="Confirmation before turning off the discrete GPU" width={888} height={1296} className="w-full max-w-[360px] justify-self-center rounded-xl border border-line-strong" />
       </section>
 
       <section className="container-page border-t border-line py-20">
@@ -36,14 +36,14 @@ export default function Safety() {
         <h2 className="mt-3 text-3xl">Background activity</h2>
         <div className="mt-8 grid gap-10 md:grid-cols-3">
           {[
-            ["Update checks", "Armourless checks GitHub for new releases and asks before downloading an update."],
+            ["Update checks", "The app checks GitHub for new releases and asks before downloading an update."],
             ["No account, no telemetry", "Hardware preferences stay on your laptop."],
             ["Your services stay", "Vendor background services keep running unless you choose to stop one in Details. You can restart it there."],
           ].map(([t, d], i) => (
             <div key={t}>
               <h3 className="text-lg">{t}</h3>
               <p className="mt-2 text-[15px] text-muted">{d}</p>
-              {i === 1 && <code className="mt-2 block break-all font-mono text-sm text-fg">%APPDATA%\Armourless\settings.json</code>}
+              {i === 1 && <code className="mt-2 block break-all font-mono text-sm text-fg">%APPDATA%\SkylightControl\settings.json</code>}
             </div>
           ))}
         </div>
@@ -55,7 +55,7 @@ export default function Safety() {
         <p className="mt-4 max-w-2xl text-[17px] text-muted">Every line is public under GPL-3.0-only. Compare the installer's fingerprint with the one below, or build it from source.</p>
         <div className="mt-8 grid gap-6 md:grid-cols-2">
           <CodeBlock label="PowerShell" code={`Get-FileHash .\\${release.file}\n# ${release.sha256}`} />
-          <CodeBlock label="Build from source" code={`git clone ${repo}\ncd Armourless\nnpm ci\nnpm run tauri build`} />
+          <CodeBlock label="Build from source" code={`git clone ${repo}\ncd skylight-control\nnode scripts/setup.mjs`} />
         </div>
       </section>
 
