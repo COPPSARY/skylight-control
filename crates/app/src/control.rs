@@ -55,7 +55,7 @@ pub fn plan(act: &Act, s: &State) -> Plan {
             let task = task(None, "restart_pc", json!({"confirmed": true}), "Restarting\u{2026}");
             return ask("Restart now?", "Save your work first. The computer restarts immediately.", "Restart", task);
         }
-        Act::Lighting | Act::Details | Act::Devices | Act::Updates | Act::Close | Act::Answer(_) => return Plan::Nothing,
+        Act::Lighting | Act::Details | Act::Devices | Act::Device(_) | Act::Updates | Act::Close | Act::Answer(_) => return Plan::Nothing,
     })
 }
 

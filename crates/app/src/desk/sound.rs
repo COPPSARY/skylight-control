@@ -2,6 +2,7 @@
 use super::{index, run, waits, Edit, Got};
 use crate::control::{ask, Plan, Task};
 use crate::view::list::{self, body, button, buttons, fact, go, head, pick, slide, switch, text, Item};
+use crate::view::panel::Level;
 use control_glass::icons::{self, Icon};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -169,6 +170,12 @@ impl Sound {
     /// Headsets, without what every computer has.
     pub fn count(&self) -> usize {
         self.list().iter().filter(|d| d.kind != Kind::Audio).count()
+    }
+    pub fn batteries(&self) -> impl Iterator<Item = Level> + '_ {
+        self.list().iter().filter_map(|d| Some(Level {
+            id: d.id.clone(), name: d.model.clone(), icon: if d.kind == Kind::Hammerhead { &icons::EARBUDS } else { &icons::HEADPHONES },
+            level: d.battery?, charging: false,
+        }))
     }
     fn saved(&self) -> Option<&Config> {
         match &self.base {

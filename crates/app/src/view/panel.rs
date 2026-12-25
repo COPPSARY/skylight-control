@@ -20,6 +20,10 @@ const ROW: f32 = 74.0;
 const LINE: f32 = 26.0;
 const TALL: f32 = 34.0;
 const FOOT: f32 = 36.0;
+/// The batteries of everything that is connected.
+const LEVELS: f32 = 38.0;
+/// How many of them fit beside each other.
+const MOST: usize = 5;
 
 const TITLE: Style = style(16.0, 680.0, Align::Left);
 const NAME: Style = style(13.5, 580.0, Align::Left);
@@ -28,6 +32,7 @@ const TROUBLE: f32 = 72.0;
 const NOTE_BELOW: Style = style(12.5, 460.0, Align::Left);
 const NOTE: Style = style(12.0, 460.0, Align::Right);
 const VALUE: Style = style(20.0, 640.0, Align::Center);
+const LEVEL: Style = style(12.5, 560.0, Align::Left);
 const SMALL: Style = style(11.5, 480.0, Align::Center);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -51,6 +56,8 @@ pub enum Act {
     Lighting,
     Details,
     Devices,
+    /// The page of one of them.
+    Device(String),
     Updates,
     Restart,
     Close,
@@ -78,9 +85,25 @@ enum Spot {
     Lighting,
     Details,
     Close,
+    Level(usize),
     Devices,
     Updates,
     Restart,
+}
+
+/// The battery of something that is connected.
+#[derive(Clone)]
+pub struct Level {
+    pub id: String,
+    pub name: String,
+    pub icon: &'static Icon,
+    pub level: u8,
+    pub charging: bool,
+}
+impl PartialEq for Level {
+    fn eq(&self, o: &Self) -> bool {
+        (&self.id, &self.name, self.level, self.charging) == (&o.id, &o.name, o.level, o.charging)
+    }
 }
 
 struct Row {
@@ -92,6 +115,7 @@ struct Row {
 pub struct Panel {
     state: State,
     rows: Vec<Row>,
+    levels: Vec<(Level, Rect, Feel)>,
     overdrive: Option<Switch>,
     details: Button,
     close: Button,
@@ -99,7 +123,7 @@ pub struct Panel {
     updates: Button,
     swatch: (Rect, Feel),
     restart: Button,
-    hint: &'static str,
+    hint: String,
     /// What just happened, until it is taken back.
     notice: Option<(String, bool)>,
     pending: Option<Task>,
@@ -170,6 +194,7 @@ impl View for Panel {
         }
         let mut all: Vec<Rect> = self.rows.iter().map(|r| r.set.area).collect();
         all.extend(self.overdrive.iter().map(|s| s.area));
+        all.extend(self.levels.iter().map(|l| l.1));
         all.extend([self.details.area, self.close.area, self.devices.area, self.updates.area, self.swatch.0]);
         if self.sheet.is_some() {
             // It lies over everything.
@@ -225,6 +250,9 @@ impl View for Panel {
         for b in [&mut self.details, &mut self.close, &mut self.devices, &mut self.updates, &mut self.restart] {
             see((b.feel.moving(), b.step(t)), b.area);
         }
+        for (_, area, feel) in &mut self.levels {
+            see((feel.moving(), feel.step(t)), *area);
+        }
         see((self.swatch.1.moving(), self.swatch.1.step(t)), self.swatch.0);
         if std::mem::take(&mut self.all) {
             dirty.push(self.whole());
@@ -248,6 +276,9 @@ impl View for Panel {
         for r in &self.rows {
             self.draw_row(p, theme, r);
         }
+        for l in &self.levels {
+            draw_level(p, l);
+        }
         self.devices.draw(p, theme);
         self.updates.draw(p, theme);
         self.line.draw(p, self.foot(), self.time);
@@ -264,10 +295,10 @@ impl View for Panel {
 impl Panel {
     pub fn new(state: State) -> Self {
         let mut me = Self {
-            state: State::default(), rows: vec![], overdrive: None, details: Button::new(Some(&icons::MIXER), ""),
+            state: State::default(), rows: vec![], levels: vec![], overdrive: None, details: Button::new(Some(&icons::MIXER), ""),
             close: Button::new(Some(&icons::CROSS), ""), devices: Button::new(Some(&icons::MOUSE), "My devices"),
             updates: Button::new(Some(&icons::DOWNLOAD), "Updates"), swatch: (Rect::default(), Feel::default()),
-            restart: Button::new(None, "Restart"), hint: "", notice: None, pending: None, line: Line::default(), sheet: None,
+            restart: Button::new(None, "Restart"), hint: String::new(), notice: None, pending: None, line: Line::default(), sheet: None,
             focus: None, time: 0.0, dirty: vec![], all: false, height: 0.0,
         };
         me.set(state);
@@ -281,6 +312,31 @@ impl Panel {
                 self.dirty.push(b.area.grow(8.0));
             }
         }
+    }
+
+    /// Everything with a battery that is connected. Takes no space without any.
+    pub fn batteries(&mut self, mut all: Vec<Level>) {
+        if all.len() > MOST {
+            // The ones that are empty first matter most.
+            let mut order: Vec<_> = all.iter().map(|l| l.level).collect();
+            order.sort_unstable();
+            let last = order[MOST - 1];
+            all.retain(|l| l.level <= last);
+            all.truncate(MOST);
+        }
+        if self.levels.iter().map(|l| &l.0).eq(&all) {
+            return;
+        }
+        let mut old = std::mem::take(&mut self.levels);
+        self.levels = all.into_iter().map(|l| {
+            let feel = old.iter_mut().find(|o| o.0.id == l.id).map(|o| std::mem::take(&mut o.2)).unwrap_or_default();
+            (l, Rect::default(), feel)
+        }).collect();
+        if matches!(self.focus, Some(Spot::Level(i)) if i >= self.levels.len()) {
+            self.focus = None;
+        }
+        self.arrange();
+        self.dirty = vec![self.whole()];
     }
 
     /// Shows which of the side panes is open.
@@ -384,7 +440,7 @@ impl Panel {
             (Some(t), _) if !t.text.is_empty() => say(&t.text, Tone::Working),
             (_, Some((text, true))) => say(text, Tone::Trouble),
             (_, Some((text, false))) => say(text, Tone::Plain),
-            _ if !self.hint.is_empty() => say(self.hint, Tone::Quiet),
+            _ if !self.hint.is_empty() => say(&self.hint, Tone::Quiet),
             _ if self.state.gpu_restart_pending => say("Restart to finish switching.", Tone::Plain),
             _ => say(&self.state.model, Tone::Quiet),
         };
@@ -450,6 +506,13 @@ impl Panel {
             }
             y += ROW;
         }
+        if !self.levels.is_empty() {
+            let wide = (WIDTH - 2.0 * PAD) / MOST as f32;
+            for (i, l) in self.levels.iter_mut().enumerate() {
+                l.1 = rect(PAD + i as f32 * wide, y, wide, LEVELS - 8.0);
+            }
+            y += LEVELS;
+        }
         let half = (WIDTH - 2.0 * PAD - 8.0) / 2.0;
         self.devices.area = rect(PAD, y + 2.0, half, 38.0);
         self.updates.area = rect(PAD + half + 8.0, y + 2.0, half, 38.0);
@@ -490,6 +553,11 @@ impl Panel {
                 act = Some(does);
             }
         }
+        for (l, area, feel) in &mut self.levels {
+            if feel.pointer(*area, e) {
+                act = Some(Act::Device(l.id.clone()));
+            }
+        }
         if self.state.lighting.is_some() && self.swatch.1.pointer(self.swatch.0.grow(6.0), e) {
             act = Some(Act::Lighting);
         }
@@ -507,6 +575,7 @@ impl Panel {
             }
             all.push(Spot::Row(i));
         }
+        all.extend((0..self.levels.len()).map(Spot::Level));
         all.extend([Spot::Devices, Spot::Updates]);
         if self.state.gpu_restart_pending {
             all.push(Spot::Restart);
@@ -557,6 +626,11 @@ impl Panel {
                         self.swatch.1.tap(self.swatch.0);
                         return Some(Act::Lighting);
                     }
+                    Spot::Level(i) => {
+                        let (l, area, feel) = self.levels.get_mut(i)?;
+                        feel.tap(*area);
+                        return Some(Act::Device(l.id.clone()));
+                    }
                     Spot::Details => (&mut self.details, Act::Details),
                     Spot::Close => (&mut self.close, Act::Close),
                     Spot::Devices => (&mut self.devices, Act::Devices),
@@ -595,6 +669,7 @@ impl Panel {
             Some(Spot::Row(i)) if i < self.rows.len() => self.rows[i].set.area,
             Some(Spot::Overdrive) => self.overdrive.as_ref().map_or(Rect::default(), |s| s.area),
             Some(Spot::Lighting) => self.swatch.0,
+            Some(Spot::Level(i)) if i < self.levels.len() => self.levels[i].1,
             Some(Spot::Details) => self.details.area,
             Some(Spot::Close) => self.close.area,
             Some(Spot::Devices) => self.devices.area,
@@ -616,7 +691,13 @@ impl Panel {
         rect(PAD, self.height - FOOT + 1.0, WIDTH - 2.0 * PAD - less, FOOT - 6.0)
     }
 
-    fn hint_at(&self, at: Point) -> &'static str {
+    fn hint_at(&self, at: Point) -> String {
+        if let Some((l, ..)) = self.levels.iter().find(|l| l.1.holds(at)) {
+            return if l.charging { format!("{} \u{b7} charging", l.name) } else { l.name.clone() };
+        }
+        self.hint_of(at).into()
+    }
+    fn hint_of(&self, at: Point) -> &'static str {
         if self.overdrive.as_ref().is_some_and(|s| s.area.grow(4.0).holds(at)) {
             return "Speeds up pixels to reduce blur in games.";
         }
@@ -743,6 +824,17 @@ fn battery(s: &State, level: u8) -> (Colour, String) {
         format!("{}h {:02}m left", minutes / 60, minutes % 60)
     });
     (if level <= 20 { RED } else { WHITE }, words)
+}
+
+fn draw_level(p: &mut Painter, (l, area, feel): &(Level, Rect, Feel)) {
+    let r = feel.shape(*area);
+    p.fill(r, r.h / 2.0, WHITE, 0.08 * feel.hover());
+    let ink = if l.charging { GREEN } else if l.level <= 20 { RED } else { WHITE };
+    let words = format!("{}%", l.level);
+    let wide = p.text.width(&words, LEVEL);
+    let x = r.center().0 - (wide + 21.0) / 2.0;
+    p.icon(l.icon, (x + 8.0, r.center().1), 16.0, WHITE, 0.8);
+    p.write(&words, LEVEL, rect(x + 21.0, r.y, wide + 2.0, r.h), ink, 0.95);
 }
 
 /// 25 wide, from its left end.
@@ -893,6 +985,23 @@ mod tests {
         for r in &full.rows {
             assert!(r.set.area.y + r.set.area.h < full.devices.area.y);
         }
+    }
+
+    #[test]
+    fn batteries_take_space_only_when_there_are_some() {
+        let one = |id: &str, level| Level { id: id.into(), name: format!("The {id}"), icon: &icons::MOUSE, level, charging: false };
+        let mut p = Panel::new(sample());
+        let before = p.height;
+        p.batteries(vec![one("mouse", 73), one("keyboard", 12)]);
+        assert_eq!(p.height, before + LEVELS);
+        let at = p.levels[1].1.center();
+        assert_eq!(tap(&mut p, at), Some(Act::Device("keyboard".into())));
+        assert_eq!(p.hint, "The keyboard");
+        p.batteries((0..9).map(|i| one(&i.to_string(), 90 - i * 10)).collect());
+        assert_eq!(p.levels.iter().map(|l| l.0.level).collect::<Vec<_>>(), [50, 40, 30, 20, 10]);
+        assert!(p.levels[4].1.x + p.levels[4].1.w <= WIDTH - PAD + 0.1);
+        p.batteries(vec![]);
+        assert_eq!(p.height, before);
     }
 
     #[test]

@@ -6,9 +6,11 @@ mod updates;
 use crate::control::{ask, Plan, Task};
 use crate::view::chart::Chart;
 use crate::view::list::{self, buttons, button, dots, fact, head, keys, pick, slide, switch, text, Item};
+use crate::view::panel::Level;
 use crate::view::side::Page;
 use control_core::fans::{Curves, POWER_CAPS};
 use control_core::state::{mode_name, Gpu, Lighting, State, EFFECTS};
+use control_glass::icons;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use devices::Devices;
@@ -212,6 +214,21 @@ impl Desk {
     /// How many devices and updates there are to look at.
     pub fn counts(&self) -> (usize, usize) {
         (self.devices.count(), self.updates.count())
+    }
+
+    /// What is connected and has a battery. The laptop too, where the panel has no other place for it.
+    pub fn batteries(&self) -> Vec<Level> {
+        let own = self.state.battery.filter(|_| !self.state.charge_supported);
+        let charging = self.state.power.as_ref().is_some_and(|p| p.charging);
+        let own = own.map(|level| Level { id: String::new(), name: "This computer".into(), icon: &icons::BATTERY, level, charging });
+        own.into_iter().chain(self.devices.batteries()).chain(self.devices.sound.batteries()).collect()
+    }
+    /// Goes to the page of one of them.
+    pub fn visit(&mut self, id: &str) {
+        self.subject = Some(Subject::Devices);
+        self.turn(0);
+        let id = id.to_string();
+        self.edit(Edit::Device(if self.devices.knows(&id) { devices::Step::Open(id) } else { devices::Step::Sound(sound::Step::Open(id)) }));
     }
 
     pub fn set(&mut self, state: State) {
@@ -636,6 +653,9 @@ impl Desk {
                 Plan::Run(run("set_autostart", json!({"on": on}), "", ""))
             }),
         ];
+        all.push(switch("Tell me when something connects", "With its name and battery.", self.state.greet, |on| {
+            Plan::Run(run("set_greet", json!({"on": on}), "", ""))
+        }));
         if let Some(on) = self.state.skylight {
             all.push(switch("Show in Skylight", "Then switch it on in Skylight\u{2019}s settings, under Plugins.", on, |on| {
                 Plan::Run(run("set_skylight", json!({"on": on}), "", ""))

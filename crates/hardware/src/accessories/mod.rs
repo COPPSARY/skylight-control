@@ -13,7 +13,7 @@ use std::{
     collections::{BTreeMap, HashMap, HashSet},
     ffi::CString,
     sync::{mpsc, Arc, LazyLock, Mutex, OnceLock},
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 type Result<T> = std::result::Result<T, String>;
@@ -294,6 +294,37 @@ impl Session {
 
 #[cfg(test)]
 #[test]
+fn only_what_is_new_is_told() {
+    let one = |id: &str, connection| Device {
+        id: id.into(), model: id.into(), kind: "mouse", connection, revision: String::new(), battery: None, charging: false, capabilities: vec![],
+        limits: Limits::default(), profiles: 1, rules: Rules::default(), error: None,
+    };
+    let (usb, air) = (one("usb", "USB"), one("air", "2.4 GHz"));
+    let mut g = Greeter::default();
+    let start = Instant::now();
+    let mut at = |s: u64, all: &[&Device]| {
+        let all: Vec<Device> = all.iter().map(|d| (*d).clone()).collect();
+        g.news(&all, start + Duration::from_secs(s)).iter().map(|d| d.id.clone()).collect::<Vec<_>>()
+    };
+    assert!(at(0, &[&usb]).is_empty(), "there from the start");
+    assert_eq!(at(60, &[&usb, &air]), ["air"]);
+    assert!(at(120, &[&usb, &air]).is_empty());
+    assert!(at(180, &[&air]).is_empty());
+    assert!(at(185, &[&usb, &air]).is_empty(), "only a loose cable");
+    assert!(at(300, &[]).is_empty());
+    assert_eq!(at(600, &[&usb, &air]), ["usb"], "the other one only slept");
+    assert!(at(700, &[&usb]).is_empty());
+    for s in (1000..4700).step_by(300) {
+        assert!(at(s, &[&usb]).is_empty());
+    }
+    assert_eq!(at(4900, &[&usb, &air]), ["air"], "away for more than an hour");
+    // The computer sleeps for a night and finds them one after the other.
+    assert!(at(5000, &[]).is_empty());
+    assert!(at(40_000, &[&air]).is_empty());
+    assert!(at(40_005, &[&usb, &air]).is_empty());
+}
+#[cfg(test)]
+#[test]
 fn a_rule_does_not_repeat_itself() {
     let light = |brightness| Some(Light { color: [1, 2, 3], brightness, effect: "Static".into(), speed: 1, keys: vec![] });
     // One that cannot tell its light, and one that rounds it.
@@ -409,6 +440,41 @@ fn automate(
     Ok(())
 }
 
+/// Remembers who was here, so that only what is really new is told.
+#[derive(Default)]
+struct Greeter {
+    here: HashSet<String>,
+    left: HashMap<String, Instant>,
+    last: Option<Instant>,
+}
+impl Greeter {
+    fn news<'a>(&mut self, all: &'a [Device], now: Instant) -> Vec<&'a Device> {
+        // Longer than any round. The computer slept, and what it had then is no news.
+        let slept = self.last.is_some_and(|l| now.duration_since(l) > Duration::from_secs(400));
+        // What was there from the start is no news either.
+        let started = self.last.replace(now).is_some();
+        if slept {
+            self.left.values_mut().for_each(|t| *t = now);
+        }
+        let new = |d: &&Device| {
+            // One without a cable goes whenever it sleeps, and comes back when it is touched.
+            let short = Duration::from_secs(if d.connection == "USB" { 10 } else { 3600 });
+            let back = self.left.remove(&d.id).is_some_and(|t| now.duration_since(t) <= short);
+            started && !back && !self.here.contains(&d.id) && d.connection != "Built in"
+        };
+        let new = all.iter().filter(new).collect();
+        let before = std::mem::replace(&mut self.here, all.iter().map(|d| d.id.clone()).collect());
+        self.left.extend(before.into_iter().filter(|id| !self.here.contains(id)).map(|id| (id, now)));
+        new
+    }
+}
+fn greet(d: &Device) {
+    let value = match d.kind { "mouse" => 1, "keyboard" => 2, "headset" => 3, "controller" => 4, _ => 0 };
+    let how = d.battery.map_or("Connected".into(), |b| format!("{b}%"));
+    event::news("device-arrived", &d.id);
+    event::notice("device", format!("{} \u{b7} {how}", d.model), value);
+}
+
 static WAKE: OnceLock<mpsc::SyncSender<()>> = OnceLock::new();
 pub fn wake() {
     if let Some(tx) = WAKE.get() {
@@ -445,6 +511,7 @@ pub fn start() {
     std::thread::spawn(move || {
         let watching = watch();
         let mut sessions: HashMap<String, Session> = HashMap::new();
+        let mut greeter = Greeter::default();
         loop {
             let mut interval = if watching { 300 } else { 10 };
             if let Ok(api) = hidapi::HidApi::new() {
@@ -498,6 +565,10 @@ pub fn start() {
                 sessions.retain(|id, _| ids.contains(id));
                 *MANAGER.devices.lock().unwrap() = found;
                 let after = list_devices();
+                let new = greeter.news(&after, Instant::now());
+                if !prefs.quiet {
+                    new.into_iter().for_each(greet);
+                }
                 if before != after {
                     let name = if before.iter().map(|d| &d.id).eq(after.iter().map(|d| &d.id)) {
                         "device-battery"

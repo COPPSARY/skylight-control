@@ -54,6 +54,7 @@ pub fn state() -> State {
     let saved = settings::load();
     let (battery, ac) = power();
     let mut s = State { model: model(), battery, ac, display: crate::display::current(), power: crate::battery::read(), autostart: crate::startup::enabled(), skylight: control_core::skylight::added(), ..Default::default() };
+    s.greet = !saved.quiet;
     s.auto_hz = saved.auto_hz;
     s.auto_gpu = saved.auto_gpu;
     s.custom_fans = saved.mode.is_some_and(|m| saved.fan_curves.contains_key(&m.to_string()));

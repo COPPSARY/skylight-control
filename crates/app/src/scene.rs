@@ -243,8 +243,10 @@ impl<V: View> Scene<V> {
 
     /// Draws whatever changed on the content since the last time.
     fn refresh(&mut self, text: &Text, (w, h): (u32, u32), origin: Point) {
-        if self.content.is_none() {
+        // It may have become higher or lower since.
+        if self.content.as_ref().is_none_or(|c| (c.width(), c.height()) != (w, h)) {
             self.content = Pixmap::new(w, h);
+            self.small.clear();
             self.stale = vec![self.view.whole()];
             self.bent.clear();
         }
@@ -396,6 +398,34 @@ mod tests {
         s.take(glass.draw(&text, Some(&mut backdrop(picture(size), 1.5)), light, glass.reach(None)).unwrap());
         s.frame(&text);
         assert!(!s.bent.is_empty());
+    }
+
+    #[test]
+    fn it_can_get_higher_and_lower_while_it_opens() {
+        use crate::view::panel::Level;
+        let text = Text::new();
+        let mut s = Scene::new(Panel::new(sample()), Theme::default(), 1.5);
+        s.show(true);
+        let one = Level { id: "a".into(), name: "Mouse".into(), icon: &control_glass::icons::MOUSE, level: 50, charging: false };
+        for i in 0..12 {
+            s.step(0.01);
+            s.view.batteries(if i % 4 > 1 { vec![one.clone()] } else { vec![] });
+            // As the window does it.
+            s.look(None);
+            let size = pixels(s.view.size(), s.scale);
+            let shown = s.frame(&text);
+            assert_eq!((shown[0].page.width(), shown[0].page.height()), size);
+            s.reuse(shown);
+        }
+        while s.step(0.02) {
+            s.frame(&text);
+        }
+        let mut new = Scene::new(Panel::new(sample()), Theme::default(), 1.5);
+        new.view.batteries(vec![one]);
+        new.shown = Layer::new(true);
+        while new.step(0.02) {}
+        s.all = true;
+        assert!(s.frame(&text).pop().unwrap().page == new.frame(&text).pop().unwrap().page);
     }
 
     #[test]

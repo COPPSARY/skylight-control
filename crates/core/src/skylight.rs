@@ -123,6 +123,8 @@ pub fn alert(n: &Notice) -> Value {
         "power" => ("battery", None),
         "low" => ("battery", Some(ORANGE)),
         "updates" => ("download", None),
+        // Skylight has no pictures of the others.
+        "device" => (if n.value == 2 { "keyboard" } else { "plug" }, None),
         _ => ("alert", Some(RED)),
     };
     json!({

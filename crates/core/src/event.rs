@@ -6,7 +6,7 @@ use std::sync::OnceLock;
 /// Short message for the on-screen indicator.
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq)]
 pub struct Notice {
-    /// "mode" | "display" | "keyboard" | "lighting" | "mic" | "brightness" | "power" | "low" | "updates" | "skylight" | "error"
+    /// "mode" | "display" | "keyboard" | "lighting" | "mic" | "brightness" | "power" | "low" | "updates" | "device" | "skylight" | "error"
     pub kind: String,
     pub label: String,
     pub value: u32,

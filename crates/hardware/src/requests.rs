@@ -27,6 +27,10 @@ pub fn call(name: &str, args: Value) -> Result<Value, String> {
         "set_overdrive" => reply(device::set_overdrive(a.get("on")?)?),
         "set_autostart" => reply(startup::set(a.get("on")?)?),
         "set_skylight" => reply(control_core::skylight::choose(a.get("on")?)?),
+        "set_greet" => {
+            let on: bool = a.get("on")?;
+            reply(settings::try_update(|s| s.quiet = !on)?)
+        }
         "set_mic_muted" => reply(mic::set_muted(a.get("on")?)?),
         "set_gpu" => {
             let restart = device::set_gpu(a.get("mode")?, a.get("confirmed")?)?;

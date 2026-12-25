@@ -29,6 +29,8 @@ pub struct Settings {
     pub black: Option<f32>,
     /// Whether it shows itself in Skylight. None until that was decided, by itself or by the user.
     pub skylight: Option<bool>,
+    /// No message when something is connected.
+    pub quiet: bool,
     /// The panel shows up in screenshots.
     pub seen: bool,
 }

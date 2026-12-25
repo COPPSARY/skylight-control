@@ -52,6 +52,13 @@ fn look(n: &Notice) -> (&'static Icon, Colour) {
         "power" => (&icons::BATTERY, WHITE),
         "low" => (&icons::BATTERY, ORANGE),
         "updates" => (&icons::DOWNLOAD, WHITE),
+        "device" => (match n.value {
+            1 => &icons::MOUSE,
+            2 => &icons::KEYBOARD,
+            3 => &icons::HEADPHONES,
+            4 => &icons::GAMEPAD,
+            _ => &icons::PLUG,
+        }, WHITE),
         "skylight" => (&icons::LAYERS, WHITE),
         _ => (&icons::ALERT, RED),
     }
@@ -128,6 +135,11 @@ impl Pill {
         let zoom = self.shown.zoom();
         let r = rect((Self::size().0 - self.width.now) / 2.0, TOP + self.drop.now * 22.0, self.width.now, HEIGHT);
         r.zoom(zoom)
+    }
+
+    /// Where it stays once nothing moves.
+    pub fn rest(&self) -> Rect {
+        rect((Self::size().0 - self.width.goal) / 2.0, TOP, self.width.goal, HEIGHT)
     }
 
     pub fn draw(&self, p: &mut Painter, theme: &Theme, behind: Option<&Backdrop>) {

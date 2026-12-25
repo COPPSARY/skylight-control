@@ -4,6 +4,7 @@ use super::{hue, hue_of, index, run, waits, Edit, Got, COLOURS};
 use crate::control::{Plan, Task};
 use crate::view::board::{self, Face};
 use crate::view::list::{self, button, buttons, chips, dots, fact, go, head, pick, slide, switch, text, Item};
+use crate::view::panel::Level;
 use control_core::settings::Rules;
 use control_glass::icons::{self, Icon};
 use serde::{Deserialize, Serialize};
@@ -62,6 +63,16 @@ impl Accessory {
     }
     fn mouse(&self) -> bool {
         self.kind == "mouse"
+    }
+    fn icon(&self) -> &'static Icon {
+        match self.kind.as_str() {
+            "mouse" => &icons::MOUSE,
+            "keyboard" => &icons::KEYBOARD,
+            "headset" => &icons::HEADPHONES,
+            "controller" => &icons::GAMEPAD,
+            "other" => &icons::PLUG,
+            _ => &icons::SUN,
+        }
     }
 }
 
@@ -214,6 +225,14 @@ impl Devices {
             Got::Here(all) => all,
             _ => &[],
         }
+    }
+    pub fn knows(&self, id: &str) -> bool {
+        self.list().iter().any(|d| d.id == id)
+    }
+    pub fn batteries(&self) -> impl Iterator<Item = Level> + '_ {
+        self.list().iter().filter_map(|d| Some(Level {
+            id: d.id.clone(), name: d.model.clone(), icon: d.icon(), level: d.battery?, charging: d.charging,
+        }))
     }
     pub fn count(&self) -> usize {
         self.list().len() + self.sound.count()
@@ -457,21 +476,13 @@ impl Devices {
             }
             Got::Here(devices) => {
                 for d in devices {
-                    let icon: &'static Icon = match d.kind.as_str() {
-                        "mouse" => &icons::MOUSE,
-                        "keyboard" => &icons::KEYBOARD,
-                        "headset" => &icons::HEADPHONES,
-                        "controller" => &icons::GAMEPAD,
-                        "other" => &icons::PLUG,
-                        _ => &icons::SUN,
-                    };
                     let level = d.battery.map_or(String::new(), |b| format!("{b}%"));
                     let kept = self.kept.contains_key(&d.id);
                     let how = if kept {
                         "Has changes that are not saved yet".into()
                     } else if d.charging { format!("{} \u{b7} charging", d.connection) } else { d.connection.clone() };
                     let id = d.id.clone();
-                    all.push(go(&d.model, &how, &level, None, move || Plan::Edit(Edit::Device(Step::Open(id.clone())))).icon(icon));
+                    all.push(go(&d.model, &how, &level, None, move || Plan::Edit(Edit::Device(Step::Open(id.clone())))).icon(d.icon()));
                 }
             }
             Got::Failed(why) => all.push(text(why).trouble()),

@@ -199,6 +199,7 @@ pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value,
             (s.gpu, s.gpu_restart_pending) = (to, restart);
             return Ok(json!(restart));
         }
+        "set_greet" => s.greet = args["on"] == true,
         "set_skylight" => s.skylight = Some(args["on"] == true),
         "set_autostart" => s.autostart = args["on"] == true,
         "set_auto_hz" => s.auto_hz = args["on"] == true,
@@ -252,6 +253,11 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), String> {
         let (mode, fan) = match view.as_str() { "panel:silent" => (SILENT, 0), "panel:turbo" => (TURBO, 4600), _ => (BALANCED, 2300) };
         let mut panel = panel::Panel::new(State { mode: Some(mode), cpu_fan: Some(fan), gpu_fan: Some(fan), ..sample() });
         panel.counts(2, 3);
+        if view == "panel:levels" {
+            let mut d = crate::desk::Desk::new(crate::desk::Look { black: 1.0, seen: false });
+            d.got("list_devices", &serde_json::Value::Null, Ok(pretend::devices()));
+            panel.batteries(d.batteries());
+        }
         if view == "panel:eco" {
             let eco = panel::Act::Graphics(Gpu::Eco);
             if let crate::control::Plan::Ask(q) = crate::control::plan(&eco, panel.state()) {

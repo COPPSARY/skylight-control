@@ -17,6 +17,12 @@ temperatures, fan speed and where the power comes from.
 
 You can drag the buttons in a row, as well as click them.
 
+Below the rows are the batteries of your mouse, keyboard, headset and everything else that tells how full it is. A
+click on one opens its page. Without any, the row is not there.
+
+**When something connects,** a short message shows its name and battery. Click it to open the page of that device.
+You can turn these messages off under Details, Settings.
+
 > [!IMPORTANT]
 > Save your work before you change the graphics mode. Eco can close apps that use the graphics card, and
 > displays connected through it go blank. The panel asks every time.
@@ -30,7 +36,7 @@ The sliders at the top of the panel open it, beside the panel.
 | Tuning | A limit for sustained power, and the fan curves |
 | System | What happens when you plug in or unplug, and the services of your laptop's maker |
 | Info | Model, battery health, sensors, display modes |
-| Settings | Glass to black, start with Windows, Skylight, and the state of the keys |
+| Settings | Glass to black, start with Windows, messages when something connects, Skylight, and the state of the keys |
 
 **Fan curves.** Pick both fans or one, and drag the eight points. The shaded part is what the firmware wants at
 least. A curve belongs to the mode you are in. **Apply** uses it, **Reset** goes back to the one from the factory.

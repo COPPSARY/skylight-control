@@ -297,6 +297,8 @@ struct App {
     panel: Option<Pane<Panel>>,
     panel_watch: Option<Watch>,
     side_input: HWND,
+    /// Over the pill while a click on it does something.
+    pill_input: HWND,
     side: Option<Pane<Side>>,
     side_watch: Option<Watch>,
     desk: Desk,
@@ -305,6 +307,9 @@ struct App {
     /// The pipe of Skylight, and what tells it. None for made-up data.
     island: Option<String>,
     teller: Option<Sender<Notice>>,
+    /// What was connected last, and when. And the page to go to.
+    arrived: Option<(Instant, String)>,
+    goal: Option<String>,
     pill: Option<(PillScene, Surface)>,
     pill_watch: Option<Watch>,
     /// Where the user left the panel.
@@ -340,7 +345,8 @@ impl App {
         }
         // The answer opens it when there was none before.
         let Some(state) = self.state.clone() else { return Ok(()) };
-        let panel = Panel::new(state);
+        let mut panel = Panel::new(state);
+        panel.batteries(self.desk.batteries());
         let mut p = Pane::new(panel, self.theme, scale, w!("Skylight Control"), self.input)?;
         let (w, h) = p.size();
         let air = ((AIR - GAP) * scale) as i32;
@@ -365,6 +371,20 @@ impl App {
         let fits = left + px(AIR) >= work.left;
         let right = x + px(p.scene.view.body().w + BETWEEN);
         Some(((if fits { left } else { right }, y), fits))
+    }
+
+    /// The page of one device. Without a name it is this computer.
+    fn visit(&mut self, id: &str) -> Result<()> {
+        let subject = if id.is_empty() { Subject::Details } else { Subject::Devices };
+        if self.desk.subject != Some(subject) || !self.side.as_ref().is_some_and(|s| s.open) {
+            self.turn(subject)?;
+        }
+        if !id.is_empty() && self.side.is_some() {
+            self.desk.visit(id);
+            self.fetch();
+            self.lay();
+        }
+        Ok(())
     }
 
     /// Shows a page in the side pane, or puts it away if it is there already.
@@ -523,11 +543,37 @@ impl App {
         if std::mem::take(&mut self.wanted) && self.panel.is_none() {
             self.open()?;
         }
+        self.reach()?;
         let Some(state) = self.state.clone() else { return Ok(()) };
         self.desk.set(state.clone());
+        let levels = self.desk.batteries();
+        self.refit(|p| {
+            p.set(state);
+            p.batteries(levels);
+        });
+        self.lay();
+        self.fetch();
+        for (name, data) in std::mem::take(&mut self.asked) {
+            let Some(state) = &self.state else { continue };
+            let plan = control::asked(name, &data, state);
+            self.follow(plan, None);
+        }
+        Ok(())
+    }
+
+    /// Goes where a message pointed to, as soon as the panel is there.
+    fn reach(&mut self) -> Result<()> {
+        if self.panel.is_none() {
+            return Ok(());
+        }
+        self.goal.take().map_or(Ok(()), |id| self.visit(&id))
+    }
+
+    /// Changes the panel, which may be higher or lower afterwards.
+    fn refit(&mut self, change: impl FnOnce(&mut Panel)) {
         if let Some(p) = &mut self.panel {
             let before = p.size();
-            p.scene.view.set(state);
+            change(&mut p.scene.view);
             let after = p.size();
             if before != after {
                 // It stands on its lower edge.
@@ -543,14 +589,6 @@ impl App {
                 }
             }
         }
-        self.lay();
-        self.fetch();
-        for (name, data) in std::mem::take(&mut self.asked) {
-            let Some(state) = &self.state else { continue };
-            let plan = control::asked(name, &data, state);
-            self.follow(plan, None);
-        }
-        Ok(())
     }
 
     fn follow(&mut self, plan: Plan, act: Option<&Act>) {
@@ -689,7 +727,11 @@ impl App {
     /// Shows how much there is to see behind the buttons.
     fn count(&mut self) {
         let (devices, updates) = self.desk.counts();
-        self.panel.iter_mut().for_each(|p| p.scene.view.counts(devices, updates));
+        let levels = self.desk.batteries();
+        self.refit(|p| {
+            p.counts(devices, updates);
+            p.batteries(levels);
+        });
     }
 
     /// In the panel, or in the pill if nobody would see it there.
@@ -720,6 +762,7 @@ impl App {
             Act::Lighting => self.turn(Subject::Lighting)?,
             Act::Updates => self.turn(Subject::Updates)?,
             Act::Devices => self.turn(Subject::Devices)?,
+            Act::Device(id) => self.visit(&id)?,
             act => {
                 let Some(p) = &self.panel else { return Ok(()) };
                 let plan = control::plan(&act, p.scene.view.state());
@@ -776,14 +819,41 @@ impl App {
             surface.paint(&[patch], (w as i32, h as i32))?;
         }
         surface.show();
+        if n.kind == "device" {
+            let (r, scale) = (scene.pill.rest(), scene.scale);
+            let px = |v: f32| (v * scale).round() as i32;
+            let _ = unsafe {
+                let (x, y, w, h) = (x + px(r.x), y + px(r.y), px(r.w), px(r.h));
+                SetWindowPos(self.pill_input, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE | SWP_SHOWWINDOW)
+            };
+        } else {
+            self.unpress();
+        }
         unsafe { SetTimer(Some(self.input), PILL_TIMER, STAY, None) };
         Ok(())
     }
 
+    /// Clicks go through the pill again.
+    fn unpress(&self) {
+        let _ = unsafe { ShowWindow(self.pill_input, SW_HIDE) };
+    }
+
     fn event(&mut self, e: Event) -> Result<()> {
         match e {
-            Event::Notice(n) => self.tell(n)?,
-            Event::Show => self.show()?,
+            Event::Notice(n) => {
+                if n.kind != "device" {
+                    self.arrived = None;
+                }
+                self.tell(n)?
+            }
+            Event::Show => {
+                self.show()?;
+                // A click on what was just said about it.
+                if let Some((_, id)) = self.arrived.take().filter(|a| a.0.elapsed().as_secs() < 8) {
+                    self.goal = Some(id);
+                    self.reach()?;
+                }
+            }
             Event::Toggle => self.toggle()?,
             Event::Quit => self.quit = true,
             Event::Changed if self.panel.is_some() => self.read(),
@@ -791,6 +861,7 @@ impl App {
                 self.asked.push((name, data));
                 self.show()?;
             }
+            Event::News("device-arrived", id) => self.arrived = id.as_str().map(|id| (Instant::now(), id.into())),
             Event::News(name, data) => {
                 self.desk.news(name, data);
                 self.count();
@@ -805,6 +876,11 @@ impl App {
     fn input(&mut self, from: HWND, i: Input) -> Result<()> {
         let side = from == self.side_input;
         match i {
+            Input::Pointer(Pointer::Up(_)) if from == self.pill_input => {
+                self.unpress();
+                self.event(Event::Show)?;
+            }
+            Input::Pointer(_) | Input::Wheel(_) | Input::Key(..) | Input::Away if from == self.pill_input => {}
             Input::Pointer(e) => self.pointer(side, e)?,
             Input::Wheel(by) => {
                 if let Some(s) = self.side.as_mut().filter(|s| s.open && side) {
@@ -827,7 +903,7 @@ impl App {
                     let act = self.side.as_mut().filter(|p| p.open).and_then(|p| p.scene.view.key(key));
                     act.into_iter().for_each(|a| self.side_act(a));
                 } else if let Some(act) = self.panel.as_mut().filter(|p| p.open).and_then(|p| p.scene.view.key(key)) {
-                    let opens = matches!(act, Act::Details | Act::Lighting | Act::Updates | Act::Devices);
+                    let opens = matches!(act, Act::Details | Act::Lighting | Act::Updates | Act::Devices | Act::Device(_));
                     self.act(act)?;
                     // The keyboard goes along.
                     if opens && self.desk.subject.is_some() {
@@ -860,6 +936,7 @@ impl App {
             }
             Input::Timer(_) => {
                 let _ = unsafe { KillTimer(Some(self.input), PILL_TIMER) };
+                self.unpress();
                 if let Some((scene, _)) = &mut self.pill {
                     scene.pill.hide();
                 }
@@ -870,6 +947,7 @@ impl App {
                 (self.pill, self.place, self.side) = (None, None, None);
                 self.desk.subject = None;
                 let _ = unsafe { ShowWindow(self.side_input, SW_HIDE) };
+                self.unpress();
                 for w in [&self.panel_watch, &self.side_watch, &self.pill_watch].into_iter().flatten() {
                     w.set(None);
                 }
@@ -1035,7 +1113,7 @@ pub fn run(args: &[String]) -> Result<()> {
         SetLayeredWindowAttributes(h, COLORREF(0), 1, LWA_ALPHA)?;
         Ok::<_, windows::core::Error>(h)
     };
-    let (window, side_input) = (make()?, make()?);
+    let (window, side_input, pill_input) = (make()?, make()?, make()?);
     if !play {
         control_core::paths::adopt();
     }
@@ -1053,8 +1131,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let pretend: Ask = |_, _| Err(String::new());
     let real: Ask = control_hardware::requests::call;
     let mut app = App {
-        text: Rc::new(Text::new()), theme: Theme { black }, mail, post, input: window, panel: None, panel_watch: None, side_input, side: None, side_watch: None,
-        desk: Desk::new(look), drag: None, island: (!play).then(|| link::ISLAND.into()), teller: None, pill: None,
+        text: Rc::new(Text::new()), theme: Theme { black }, mail, post, input: window, panel: None, panel_watch: None, side_input, pill_input, side: None, side_watch: None,
+        desk: Desk::new(look), drag: None, island: (!play).then(|| link::ISLAND.into()), teller: None, arrived: None, goal: None, pill: None,
         pill_watch: None, place: None, state: None, ask: if play { pretend } else { real }, reading: false, running: false,
         tasks: VecDeque::new(), asked: vec![], tray: None, away: None, toggled: None, quit: false, wanted: false, play,
     };
@@ -1075,6 +1153,13 @@ pub fn run(args: &[String]) -> Result<()> {
         control_core::event::notice("skylight", "Switch it on under Plugins", 0);
     }
     app.show()?;
+    if has("--greet") {
+        std::thread::spawn(|| {
+            std::thread::sleep(std::time::Duration::from_secs(2));
+            control_core::event::news("device-arrived", "ace");
+            control_core::event::notice("device", "Wireless Mouse \u{b7} 73%", 1);
+        });
+    }
     let mut last: Option<Instant> = None;
     loop {
         let mut m = MSG::default();
