@@ -1,13 +1,14 @@
 //! The panel: everything one reaches for, one row each.
 use super::parts::{Line, Sheet, Tone, Words};
 use crate::control::{Question, Task};
+use crate::scene::View;
 use armourless_core::state::{Gpu, State, BACKLIGHT, BALANCED, EFFECTS, SILENT, TURBO};
 use armourless_glass::controls::{Button, Choice, Feel, Point, Pointer, Segments, Switch, SWITCH};
 use armourless_glass::icons::{self, Icon};
 use armourless_glass::paint::{rect, WHITE};
 use armourless_glass::text::{style, Align, Style, Text};
-use armourless_glass::theme::{CORNER, GREEN, ORANGE, RED};
-use armourless_glass::{Backdrop, Colour, Painter, Rect, Theme};
+use armourless_glass::theme::{GREEN, ORANGE, RED};
+use armourless_glass::{Colour, Painter, Rect, Theme};
 
 pub const WIDTH: f32 = 364.0;
 /// Room for the shadow and for springs that go too far.
@@ -64,6 +65,8 @@ pub enum Key {
     Back,
     Left,
     Right,
+    Up,
+    Down,
     Press,
     Escape,
 }
@@ -148,6 +151,116 @@ fn offers(s: &State) -> Vec<(What, Vec<Choice>, Option<usize>)> {
     all
 }
 
+impl View for Panel {
+    fn body(&self) -> Rect {
+        rect(0.0, 0.0, WIDTH, self.height)
+    }
+    /// The one next to the clock.
+    fn corner(&self) -> Point {
+        (WIDTH, self.height)
+    }
+    fn touch(&mut self, area: Rect) {
+        self.dirty.push(area);
+    }
+
+    /// Areas that changed since the last time. No control is only partly in one.
+    fn take_dirty(&mut self) -> Vec<Rect> {
+        if self.dirty.is_empty() {
+            return vec![];
+        }
+        let mut all: Vec<Rect> = self.rows.iter().map(|r| r.set.area).collect();
+        all.extend(self.overdrive.iter().map(|s| s.area));
+        all.extend([self.details.area, self.close.area, self.devices.area, self.updates.area, self.swatch.0]);
+        if self.sheet.is_some() {
+            // It lies over everything.
+            self.dirty.clear();
+            return vec![self.whole()];
+        }
+        let mut done: Vec<Rect> = vec![];
+        for mut dirty in std::mem::take(&mut self.dirty) {
+            // One that is touched has to be drawn as a whole, for what it bends.
+            while let Some(i) = all.iter().position(|a| dirty.touches(&a.grow(8.0))) {
+                dirty = dirty.join(&all.swap_remove(i).grow(8.0));
+            }
+            while let Some(i) = done.iter().position(|d| dirty.touches(d)) {
+                dirty = dirty.join(&done.swap_remove(i));
+            }
+            done.push(dirty);
+        }
+        done
+    }
+
+    fn step(&mut self, t: f32) -> bool {
+        // Even the last step moves something, so ask before.
+        const REACH: f32 = 28.0;
+        let foot = self.foot();
+        let (mut on, mut dirty) = (false, std::mem::take(&mut self.dirty));
+        let mut see = |moved: (bool, bool), area: Rect| {
+            on |= moved.1;
+            if moved.0 {
+                dirty.push(area.grow(REACH));
+            }
+        };
+        if self.pending.is_some() {
+            self.time += t;
+        }
+        for r in &mut self.rows {
+            if let Some(time) = &mut r.set.busy {
+                *time = self.time;
+                see((true, true), r.set.area.grow(-24.0));
+            }
+            see((r.set.moving(), r.set.step(t)), r.set.area);
+        }
+        see(self.line.step(t), foot.grow(-20.0));
+        if let Some(s) = &mut self.sheet {
+            see(s.step(t), foot);
+            if s.gone() {
+                self.sheet = None;
+                self.all = true;
+            }
+        }
+        if let Some(s) = &mut self.overdrive {
+            see((s.moving(), s.step(t)), s.area);
+        }
+        for b in [&mut self.details, &mut self.close, &mut self.devices, &mut self.updates, &mut self.restart] {
+            see((b.feel.moving(), b.step(t)), b.area);
+        }
+        see((self.swatch.1.moving(), self.swatch.1.step(t)), self.swatch.0);
+        if std::mem::take(&mut self.all) {
+            dirty.push(self.whole());
+        }
+        self.dirty = dirty;
+        on
+    }
+
+    /// Only the glass, which changes with what is behind it.
+    fn draw(&self, p: &mut Painter, theme: &Theme) {
+        p.icon(&icons::SHIELD, (PAD + 11.0, 30.0), 22.0, WHITE, 1.0);
+        p.write("Armourless", TITLE, rect(PAD + 30.0, 15.0, 200.0, 30.0), WHITE, 1.0);
+        self.details.draw(p, theme);
+        self.close.draw(p, theme);
+        self.draw_stats(p);
+        if let Some(why) = &self.state.driver {
+            let r = rect(PAD, HEAD + STATS + 8.0, WIDTH - 2.0 * PAD, 20.0);
+            p.write("Can't reach the laptop's firmware", NAME, r, ORANGE, 1.0);
+            p.paragraph(why, NOTE_BELOW, Rect { y: r.y + 21.0, ..r }, WHITE, 0.6);
+        }
+        for r in &self.rows {
+            self.draw_row(p, theme, r);
+        }
+        self.devices.draw(p, theme);
+        self.updates.draw(p, theme);
+        self.line.draw(p, self.foot(), self.time);
+        if self.state.gpu_restart_pending && self.pending.is_none() {
+            self.restart.draw(p, theme);
+        }
+        if let Some(s) = &self.sheet {
+            s.draw(p, theme, rect(0.0, 0.0, WIDTH, self.height));
+        }
+        self.draw_focus(p);
+    }
+}
+
 impl Panel {
     pub fn new(state: State) -> Self {
         let mut me = Self {
@@ -167,6 +280,13 @@ impl Panel {
         self.dirty = vec![self.whole()];
     }
 
+    /// Shows which of the side panes is open.
+    pub fn mark(&mut self, act: Option<&Act>) {
+        for (b, does) in [(&mut self.details, Act::Details), (&mut self.devices, Act::Devices), (&mut self.updates, Act::Updates)] {
+            b.on = act == Some(&does);
+        }
+        self.dirty.push(self.whole());
+    }
     pub fn state(&self) -> &State {
         &self.state
     }
@@ -334,47 +454,6 @@ impl Panel {
         self.restart.area = rect(right - 70.0, self.height - FOOT + 4.0, 70.0, 24.0);
     }
 
-    pub fn whole(&self) -> Rect {
-        rect(-AIR, -AIR, WIDTH + 2.0 * AIR, self.height + 2.0 * AIR)
-    }
-
-    /// Something behind the panel changed there.
-    pub fn touch(&mut self, area: Rect) {
-        self.dirty.push(area);
-    }
-
-    /// Areas that changed since the last time. No control is only partly in one.
-    pub fn take_dirty(&mut self) -> Vec<Rect> {
-        if self.dirty.is_empty() {
-            return vec![];
-        }
-        let mut all: Vec<Rect> = self.rows.iter().map(|r| r.set.area).collect();
-        all.extend(self.overdrive.iter().map(|s| s.area));
-        all.extend([self.details.area, self.close.area, self.devices.area, self.updates.area, self.swatch.0]);
-        if self.sheet.is_some() {
-            // It lies over everything.
-            self.dirty.clear();
-            return vec![self.whole()];
-        }
-        let mut done: Vec<Rect> = vec![];
-        for mut dirty in std::mem::take(&mut self.dirty) {
-            // One that is touched has to be drawn as a whole, for what it bends.
-            while let Some(i) = all.iter().position(|a| dirty.touches(&a.grow(8.0))) {
-                dirty = dirty.join(&all.swap_remove(i).grow(8.0));
-            }
-            while let Some(i) = done.iter().position(|d| dirty.touches(d)) {
-                dirty = dirty.join(&done.swap_remove(i));
-            }
-            done.push(dirty);
-        }
-        done
-    }
-
-    /// Size of the window around it.
-    pub fn size(&self) -> Point {
-        (WIDTH + 2.0 * AIR, self.height + 2.0 * AIR)
-    }
-
     /// `e` is in the space of the panel, not of the window.
     pub fn pointer(&mut self, e: Pointer) -> Option<Act> {
         if let Some(s) = &mut self.sheet {
@@ -456,8 +535,8 @@ impl Panel {
         self.dirty.push(self.whole());
         match key {
             Key::Escape => return Some(Act::Close),
-            Key::Next => self.focus = to(now.map_or(0, |n| n + 1)),
-            Key::Back => self.focus = to(now.map_or(all.len() - 1, |n| n + all.len() - 1)),
+            Key::Next | Key::Down => self.focus = to(now.map_or(0, |n| n + 1)),
+            Key::Back | Key::Up => self.focus = to(now.map_or(all.len() - 1, |n| n + all.len() - 1)),
             Key::Left | Key::Right => {
                 let Some(Spot::Row(i)) = self.focus else { return None };
                 let i = (i, self.rows[i].set.next(if key == Key::Left { -1 } else { 1 })?);
@@ -553,81 +632,6 @@ impl Panel {
             (What::Charge, _) => "Stops early to slow battery wear.",
             (What::Keys, _) => "Keyboard backlight.",
         }
-    }
-
-    pub fn step(&mut self, t: f32) -> bool {
-        // Even the last step moves something, so ask before.
-        const REACH: f32 = 28.0;
-        let foot = self.foot();
-        let (mut on, mut dirty) = (false, std::mem::take(&mut self.dirty));
-        let mut see = |moved: (bool, bool), area: Rect| {
-            on |= moved.1;
-            if moved.0 {
-                dirty.push(area.grow(REACH));
-            }
-        };
-        if self.pending.is_some() {
-            self.time += t;
-        }
-        for r in &mut self.rows {
-            if let Some(time) = &mut r.set.busy {
-                *time = self.time;
-                see((true, true), r.set.area.grow(-24.0));
-            }
-            see((r.set.moving(), r.set.step(t)), r.set.area);
-        }
-        see(self.line.step(t), foot.grow(-20.0));
-        if let Some(s) = &mut self.sheet {
-            see(s.step(t), foot);
-            if s.gone() {
-                self.sheet = None;
-                self.all = true;
-            }
-        }
-        if let Some(s) = &mut self.overdrive {
-            see((s.moving(), s.step(t)), s.area);
-        }
-        for b in [&mut self.details, &mut self.close, &mut self.devices, &mut self.updates, &mut self.restart] {
-            see((b.feel.moving(), b.step(t)), b.area);
-        }
-        see((self.swatch.1.moving(), self.swatch.1.step(t)), self.swatch.0);
-        if std::mem::take(&mut self.all) {
-            dirty.push(self.whole());
-        }
-        self.dirty = dirty;
-        on
-    }
-
-    /// Only the glass, which changes with what is behind it.
-    pub fn draw_pane(&self, p: &mut Painter, theme: &Theme, light: f32, behind: Option<&Backdrop>) {
-        let m = theme.pane(light);
-        p.pane(rect(0.0, 0.0, WIDTH, self.height), CORNER, &m, behind);
-    }
-
-    pub fn draw(&self, p: &mut Painter, theme: &Theme) {
-        p.icon(&icons::SHIELD, (PAD + 11.0, 30.0), 22.0, WHITE, 1.0);
-        p.write("Armourless", TITLE, rect(PAD + 30.0, 15.0, 200.0, 30.0), WHITE, 1.0);
-        self.details.draw(p, theme);
-        self.close.draw(p, theme);
-        self.draw_stats(p);
-        if let Some(why) = &self.state.driver {
-            let r = rect(PAD, HEAD + STATS + 8.0, WIDTH - 2.0 * PAD, 20.0);
-            p.write("Can't reach the laptop's firmware", NAME, r, ORANGE, 1.0);
-            p.paragraph(why, NOTE_BELOW, Rect { y: r.y + 21.0, ..r }, WHITE, 0.6);
-        }
-        for r in &self.rows {
-            self.draw_row(p, theme, r);
-        }
-        self.devices.draw(p, theme);
-        self.updates.draw(p, theme);
-        self.line.draw(p, self.foot(), self.time);
-        if self.state.gpu_restart_pending && self.pending.is_none() {
-            self.restart.draw(p, theme);
-        }
-        if let Some(s) = &self.sheet {
-            s.draw(p, theme, rect(0.0, 0.0, WIDTH, self.height));
-        }
-        self.draw_focus(p);
     }
 
     fn draw_stats(&self, p: &mut Painter) {

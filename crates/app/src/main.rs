@@ -3,6 +3,8 @@
 #[cfg_attr(not(windows), allow(dead_code))]
 mod control;
 #[cfg_attr(not(windows), allow(dead_code))]
+mod desk;
+#[cfg_attr(not(windows), allow(dead_code))]
 mod scene;
 #[cfg(feature = "preview")]
 mod shot;

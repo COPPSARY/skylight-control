@@ -1,6 +1,6 @@
 //! `--shot <view> <out.png> [--back picture.png] [--scale 2] [--black 0.5] [--touch x,y[,x,y]] [--after 0.2]`
 //! draws a screen from made-up data.
-use crate::view::{panel, pill};
+use crate::view::{panel, pill, side};
 use armourless_core::event::Notice;
 use armourless_core::state::*;
 use armourless_glass::controls::Pointer;
@@ -14,17 +14,71 @@ pub fn sample() -> State {
         cpu_fan: Some(2300), gpu_fan: Some(2100), mode: Some(BALANCED), mode_supported: true, gpu: Some(Gpu::Standard),
         charge_limit: Some(80), charge_supported: true, overdrive: Some(true), keyboard: Some(2), keyboard_supported: true,
         display: Some(Display { hz: 240, rates: vec![60, 240] }),
-        power: Some(Battery { rate_mw: Some(0), ..Default::default() }),
+        power: Some(Battery {
+            rate_mw: Some(0), full_mwh: Some(76_300), design_mwh: Some(90_000), cycles: Some(212), health: Some(85),
+            ..Default::default()
+        }),
+        mic_muted: Some(false), power_cap_supported: true, bios: Some("GU604VI.313".into()), bios_date: Some("08/13/2024".into()),
+        model_code: Some("GU604VI".into()),
         lighting: Some(Lighting { effect: 0, color: [40, 160, 255], speed: 1 }),
         ..Default::default()
     }
+}
+
+fn curves(mode: &serde_json::Value, own: Option<&(serde_json::Value, serde_json::Value)>) -> serde_json::Value {
+    let came = [[10, 13, 15, 18, 31, 54, 54, 54], [18, 20, 23, 25, 46, 92, 92, 92], [0, 0, 0, 0, 15, 31, 31, 31]];
+    let mode = mode.as_u64().unwrap_or(0) as usize % 3;
+    let fan = |own: Option<&serde_json::Value>| serde_json::json!({"factory": came[mode], "min": came[2], "custom": own});
+    serde_json::json!({
+        "mode": mode, "grid": armourless_core::fans::GRID, "cpu": fan(own.map(|o| &o.0)), "gpu": fan(own.map(|o| &o.1)),
+    })
+}
+
+fn services(stopped: Option<&str>) -> serde_json::Value {
+    let one = |id: &str, title: &str, consequence: &str, manageable: bool, replaces: Option<&str>| {
+        let state = if stopped == Some(id) { "Stopped" } else { "Running" };
+        serde_json::json!({
+            "id": id, "title": title, "state": state, "startMode": "Auto", "consequence": consequence,
+            "manageable": manageable, "replaces": replaces,
+        })
+    };
+    serde_json::json!([
+        one("ASUSOptimization", "Hotkeys and optimization", "Handles the laptop's keys.", false, Some("M3, M4")),
+        one("ASUSSystemAnalysis", "System analysis", "Stops usage reporting until it is started again.", true, None),
+        one("ASUSSystemDiagnosis", "System diagnosis", "Stops ASUS diagnosis tools.", true, None),
+        one("ArmouryCrateService", "ROG service", "Needed by other tools.", false, None),
+    ])
+}
+
+fn hotkeys() -> serde_json::Value {
+    let all = armourless_core::action::SHORTCUTS.iter().enumerate();
+    let all: Vec<_> = all.map(|(i, s)| serde_json::json!({"keys": s.0, "action": s.2, "ok": i != 1})).collect();
+    serde_json::json!({"listener": "working", "detail": "", "shortcuts": all})
+}
+
+/// Fills a desk with everything it asks for.
+fn desk(view: &str) -> crate::desk::Desk {
+    use crate::desk::{Desk, Look, Subject};
+    let mut d = Desk::new(Look { black: 0.5, seen: false });
+    let mut parts = view.split(':').skip(1);
+    d.open(if parts.next() == Some("lighting") { Subject::Lighting } else { Subject::Details });
+    d.tab = parts.next().and_then(|t| t.parse().ok()).unwrap_or(0);
+    d.set(sample());
+    for (name, args) in d.wants() {
+        d.got(name, Ok(match name {
+            "fan_curves" => curves(&args["mode"], None),
+            "list_services" => services(None),
+            _ => hotkeys(),
+        }));
+    }
+    d
 }
 
 /// Reads the real laptop but never changes it.
 #[cfg(windows)]
 pub fn look(name: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
     match name {
-        "get_state" => armourless_hardware::requests::call(name, args),
+        "get_state" | "fan_curves" | "list_services" | "hotkey_status" => armourless_hardware::requests::call(name, args),
         _ => Err("This only looks, so nothing was changed.".into()),
     }
 }
@@ -35,14 +89,15 @@ pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value,
     use serde_json::{from_value, json};
     use std::sync::Mutex;
     use std::time::Duration;
-    static STATE: Mutex<Option<State>> = Mutex::new(None);
+    type Known = (State, Option<(serde_json::Value, serde_json::Value)>, Option<String>);
+    static STATE: Mutex<Option<Known>> = Mutex::new(None);
     std::thread::sleep(Duration::from_millis(match name {
-        "get_state" => 0,
-        "set_gpu" | "restart_pc" => 2500,
+        "get_state" | "set_lighting" => 0,
+        "set_gpu" | "restart_pc" | "change_service" => 2500,
         _ => 350,
     }));
     let mut state = STATE.lock().map_err(|e| e.to_string())?;
-    let s = state.get_or_insert_with(sample);
+    let (s, own, stopped) = state.get_or_insert_with(|| (sample(), None, None));
     let part = |name: &str| args[name].clone();
     match name {
         "set_mode" => s.mode = from_value(part("mode")).ok(),
@@ -56,6 +111,22 @@ pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value,
             (s.gpu, s.gpu_restart_pending) = (to, restart);
             return Ok(json!(restart));
         }
+        "set_autostart" => s.autostart = args["on"] == true,
+        "set_auto_hz" => s.auto_hz = args["on"] == true,
+        "set_auto_gpu" => s.auto_gpu = args["on"] == true,
+        "set_mic_muted" => s.mic_muted = args["on"].as_bool(),
+        "set_power_cap" => s.power_cap = args["watts"].as_u64().map(|w| w as u32),
+        "set_lighting" => s.lighting = from_value(part("lighting")).ok(),
+        "set_fan_curve" => *own = Some((part("cpu"), part("gpu"))),
+        "reset_fan_curve" => *own = None,
+        "fan_curves" => return Ok(curves(&args["mode"], own.as_ref())),
+        "list_services" => return Ok(services(stopped.as_deref())),
+        "change_service" => {
+            let on = [json!("start"), json!("restore")].contains(&args["action"]);
+            *stopped = (!on).then(|| args["id"].as_str().unwrap_or("").to_string());
+        }
+        "hotkey_status" => return Ok(hotkeys()),
+        "open_support" => {}
         "restart_pc" => return Err("This is only a preview, so nothing restarts.".into()),
         "get_state" => return serde_json::to_value(s).map_err(|e| e.to_string()),
         _ => return Err(format!("{name} is not part of the preview.")),
@@ -83,11 +154,15 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), String> {
         }
     }
     let text = Text::new();
-    let mut panel = panel::Panel::new(sample());
-    panel.counts(2, 3);
-    let points: Vec<_> = touch.as_chunks::<2>().0.iter().map(|p| (p[0], p[1])).collect();
-    for (i, at) in points.iter().enumerate() {
-        panel.pointer(if i == 0 { Pointer::Down(*at) } else { Pointer::Move(*at) });
+    if view.starts_with("side") {
+        let text = std::rc::Rc::new(text);
+        let side = side::Side::new(text.clone(), desk(&view).page(), 560.0, true);
+        return picture(side, &text, &out, back, scale, theme, &touch, after);
+    }
+    if view == "panel" {
+        let mut panel = panel::Panel::new(sample());
+        panel.counts(2, 3);
+        return picture(panel, &text, &out, back, scale, theme, &touch, after);
     }
     let mut pill = pill::Pill::new();
     let notices: Vec<_> = view.split('+').filter_map(|v| v.strip_prefix("pill:")).map(|v| {
@@ -100,12 +175,17 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), String> {
         let time = if i + 1 == notices.len() && after > 0.0 { after } else { 3.0 };
         (0..(time * 240.0) as usize).for_each(|_| { pill.step(1.0 / 240.0); });
     }
-    (0..(if after > 0.0 { after } else { 3.0 } * 240.0) as usize).for_each(|_| { panel.step(1.0 / 240.0); });
 
-    let (w, h) = if view == "panel" { panel.size() } else { pill::Pill::size() };
-    let (w, h) = ((w * scale) as u32, (h * scale) as u32);
+    let (w, h) = pill::Pill::size();
+    let mut canvas = background(back, ((w * scale) as u32, (h * scale) as u32))?;
+    let behind = Backdrop::of(&canvas, (0, 0, canvas.width() as i32, canvas.height() as i32), theme::BLUR * scale);
+    pill.draw(&mut Painter::new(&mut canvas, &text, scale, (0.0, 0.0)), &theme, Some(&behind));
+    canvas.save_png(&out).map_err(|e| format!("{out}: {e}"))
+}
+
+fn background(path: Option<String>, (w, h): (u32, u32)) -> Result<Pixmap, String> {
     let mut canvas = Pixmap::new(w, h).ok_or("that is too large")?;
-    match back {
+    match path {
         Some(path) => {
             let whole = Pixmap::load_png(&path).map_err(|e| format!("{path}: {e}"))?;
             let (dx, dy) = ((whole.width().saturating_sub(w) / 2) as i32, (whole.height().saturating_sub(h) / 2) as i32);
@@ -113,23 +193,46 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), String> {
         }
         None => canvas.fill(tiny_skia::Color::from_rgba8(60, 62, 70, 255)),
     }
-    let start = Instant::now();
-    let behind = Backdrop::of(&canvas, (0, 0, w as i32, h as i32), theme::BLUR * scale);
-    let blurred = start.elapsed();
-    if view == "panel" {
-        let air = panel::AIR * scale;
-        let mut p = Painter::new(&mut canvas, &text, scale, (-air, -air));
-        panel.draw_pane(&mut p, &theme, behind.light, Some(&behind));
-        let pane = start.elapsed();
-        let mut again = p.canvas.clone();
-        panel.draw(&mut Painter::new(&mut again, &text, scale, (-air, -air)), &theme);
-        let glass = start.elapsed();
-        panel.draw(&mut p, &theme);
-        println!("{w}x{h}: blur {blurred:.1?}, glass {:.1?}, controls {:.1?}", pane - blurred, start.elapsed() - glass);
-    } else {
-        let mut p = Painter::new(&mut canvas, &text, scale, (0.0, 0.0));
-        pill.draw(&mut p, &theme, Some(&behind));
-        println!("{w}x{h}: blur {blurred:.1?}, all {:.1?}", start.elapsed() - blurred);
+    Ok(canvas)
+}
+
+/// A pane that has been touched.
+trait Touch: crate::scene::View {
+    fn pointer(&mut self, e: Pointer);
+}
+impl Touch for panel::Panel {
+    fn pointer(&mut self, e: Pointer) {
+        self.pointer(e);
     }
-    canvas.save_png(&out).map_err(|e| format!("{out}: {e}"))
+}
+impl Touch for side::Side {
+    fn pointer(&mut self, e: Pointer) {
+        self.pointer(e);
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn picture(
+    mut view: impl Touch, text: &Text, out: &str, back: Option<String>, scale: f32, theme: Theme, touch: &[f32], after: f32,
+) -> Result<(), String> {
+    for (i, p) in touch.as_chunks::<2>().0.iter().enumerate() {
+        let at = (p[0], p[1]);
+        view.pointer(if i == 0 { Pointer::Down(at) } else { Pointer::Move(at) });
+    }
+    (0..(if after > 0.0 { after } else { 3.0 } * 240.0) as usize).for_each(|_| { view.step(1.0 / 240.0); });
+    let (w, h) = view.size();
+    let mut canvas = background(back, ((w * scale) as u32, (h * scale) as u32))?;
+    let start = Instant::now();
+    let behind = Backdrop::of(&canvas, (0, 0, canvas.width() as i32, canvas.height() as i32), theme::BLUR * scale);
+    let blurred = start.elapsed();
+    let air = panel::AIR * scale;
+    let mut p = Painter::new(&mut canvas, text, scale, (-air, -air));
+    view.draw_pane(&mut p, &theme, behind.light, Some(&behind));
+    let pane = start.elapsed();
+    let mut again = p.canvas.clone();
+    view.draw(&mut Painter::new(&mut again, text, scale, (-air, -air)), &theme);
+    let glass = start.elapsed();
+    view.draw(&mut p, &theme);
+    println!("{w}x{h}: blur {blurred:.1?}, glass {:.1?}, controls {:.1?}", pane - blurred, start.elapsed() - glass);
+    canvas.save_png(out).map_err(|e| format!("{out}: {e}"))
 }

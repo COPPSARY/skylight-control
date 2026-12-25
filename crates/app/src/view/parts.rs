@@ -114,12 +114,12 @@ impl Sheet {
     /// `room` is where it may lie.
     pub fn new(text: &Text, q: Question, from: Rect, room: Rect) -> Self {
         let wide = room.w - 2.0 * PAD;
-        let title = text.height(q.title, TITLE, wide);
-        let body = text.height(q.body, BODY, wide);
+        let title = text.height(&q.title, TITLE, wide);
+        let body = text.height(&q.body, BODY, wide);
         let tall = PAD + title + 8.0 + body + 18.0 + 40.0 + PAD;
         let top = (from.center().1 - tall / 2.0).min(room.y + room.h - tall).max(room.y);
         let area = rect(room.x, top, room.w, tall);
-        let (mut yes, mut no) = (Button::new(None, q.action), Button::new(None, q.cancel));
+        let (mut yes, mut no) = (Button::new(None, &q.action), Button::new(None, &q.cancel));
         yes.on = true;
         let half = (wide - 8.0) / 2.0;
         let y = top + tall - PAD - 40.0;
@@ -180,9 +180,9 @@ impl Sheet {
         p.layer_in(self.area, r, round, &self.words, |p| {
             let wide = self.area.w - 2.0 * PAD;
             let x = self.area.x + PAD;
-            let title = p.text.height(self.q.title, TITLE, wide);
-            p.paragraph(self.q.title, TITLE, rect(x, self.area.y + PAD, wide, title), WHITE, 1.0);
-            p.paragraph(self.q.body, BODY, rect(x, self.area.y + PAD + title + 8.0, wide, 0.0), WHITE, 0.74);
+            let title = p.text.height(&self.q.title, TITLE, wide);
+            p.paragraph(&self.q.title, TITLE, rect(x, self.area.y + PAD, wide, title), WHITE, 1.0);
+            p.paragraph(&self.q.body, BODY, rect(x, self.area.y + PAD + title + 8.0, wide, 0.0), WHITE, 0.74);
             self.no.draw(p, theme);
             self.yes.draw(p, theme);
         });

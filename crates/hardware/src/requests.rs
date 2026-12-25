@@ -1,6 +1,6 @@
 //! Every request the panel can make. Values are checked here or in what is called,
 //! never trusted: the panel runs in a process of its own.
-use crate::{accessories, audio, automation, device, display, downloads, fans, keyboard, keys, mic, services, support};
+use crate::{accessories, audio, automation, device, display, downloads, fans, keyboard, keys, mic, services, startup, support};
 use armourless_core::settings;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
@@ -25,6 +25,7 @@ pub fn call(name: &str, args: Value) -> Result<Value, String> {
         "set_mode" => reply(device::set_mode(a.get("mode")?)?),
         "set_charge_limit" => reply(device::set_charge_limit(a.get("limit")?)?),
         "set_overdrive" => reply(device::set_overdrive(a.get("on")?)?),
+        "set_autostart" => reply(startup::set(a.get("on")?)?),
         "set_mic_muted" => reply(mic::set_muted(a.get("on")?)?),
         "set_gpu" => {
             let restart = device::set_gpu(a.get("mode")?, a.get("confirmed")?)?;

@@ -1,4 +1,5 @@
 //! What a touch leads to: do it, ask first, or say why not.
+use crate::desk::Edit;
 use crate::view::panel::{Act, What};
 use armourless_core::state::{mode_name, Gpu, State};
 use serde_json::{json, Value};
@@ -10,14 +11,16 @@ pub struct Task {
     pub name: &'static str,
     pub args: Value,
     pub text: String,
+    /// What to say when it worked.
+    pub done: String,
 }
 
 #[derive(Clone, Debug, PartialEq)]
 pub struct Question {
-    pub title: &'static str,
-    pub body: &'static str,
-    pub action: &'static str,
-    pub cancel: &'static str,
+    pub title: String,
+    pub body: String,
+    pub action: String,
+    pub cancel: String,
     pub task: Task,
 }
 
@@ -25,12 +28,19 @@ pub struct Question {
 pub enum Plan {
     Run(Task),
     Ask(Question),
-    Refuse(&'static str),
+    Refuse(String),
+    /// Nothing for the laptop, only for what is shown.
+    Edit(Edit),
     Nothing,
 }
 
 fn task(what: impl Into<Option<What>>, name: &'static str, args: Value, text: impl Into<String>) -> Task {
-    Task { what: what.into(), name, args, text: text.into() }
+    Task { what: what.into(), name, args, text: text.into(), done: String::new() }
+}
+
+/// Asks before it does something.
+pub fn ask(title: impl Into<String>, body: impl Into<String>, action: &str, task: Task) -> Plan {
+    Plan::Ask(Question { title: title.into(), body: body.into(), action: action.into(), cancel: "Cancel".into(), task })
 }
 
 pub fn plan(act: &Act, s: &State) -> Plan {
@@ -42,13 +52,8 @@ pub fn plan(act: &Act, s: &State) -> Plan {
         Act::Keys(l) => task(What::Keys, "set_keyboard", json!({"level": l}), ""),
         Act::Graphics(to) => return graphics(*to, s),
         Act::Restart => {
-            return Plan::Ask(Question {
-                title: "Restart now?",
-                body: "Save your work first. The computer restarts immediately.",
-                action: "Restart",
-                cancel: "Cancel",
-                task: task(None, "restart_pc", json!({"confirmed": true}), "Restarting\u{2026}"),
-            })
+            let task = task(None, "restart_pc", json!({"confirmed": true}), "Restarting\u{2026}");
+            return ask("Restart now?", "Save your work first. The computer restarts immediately.", "Restart", task);
         }
         Act::Lighting | Act::Details | Act::Devices | Act::Updates | Act::Close | Act::Answer(_) => return Plan::Nothing,
     })
@@ -58,7 +63,7 @@ pub fn plan(act: &Act, s: &State) -> Plan {
 fn graphics(to: Gpu, s: &State) -> Plan {
     let from = s.gpu;
     if to == Gpu::Eco && from == Some(Gpu::Ultimate) {
-        return Plan::Refuse("Switch to Standard and restart first, then choose Eco.");
+        return Plan::Refuse("Switch to Standard and restart first, then choose Eco.".into());
     }
     let text = match (from, to) {
         (_, Gpu::Eco) => "Turning off the graphics card\u{2026} up to 20 s",
@@ -88,7 +93,7 @@ fn graphics(to: Gpu, s: &State) -> Plan {
             "Switch",
         ),
     };
-    Plan::Ask(Question { title, body, action, cancel: "Cancel", task })
+    ask(title, body, action, task)
 }
 
 /// Something that happened outside the panel but needs an answer there.
@@ -99,11 +104,11 @@ pub fn asked(name: &str, data: &Value, s: &State) -> Plan {
             _ => Plan::Nothing,
         },
         "gpu-auto-eco" => Plan::Ask(Question {
-            title: "On battery: turn off the graphics card?",
+            title: "On battery: turn off the graphics card?".into(),
             body: "Automatic graphics switches to Eco to save battery. Apps using the graphics card may close or stop \
-                   responding, so save your work first.",
-            action: "Switch to Eco",
-            cancel: "Keep it on",
+                   responding, so save your work first.".into(),
+            action: "Switch to Eco".into(),
+            cancel: "Keep it on".into(),
             task: task(
                 What::Graphics, "set_auto_gpu", json!({"on": true, "confirmed": true}),
                 "Turning off the graphics card\u{2026} up to 20 s",
@@ -121,6 +126,7 @@ pub fn outcome(task: &Task, result: &Result<Value, String>) -> Option<(String, b
             let text = if restart == &json!(true) { "Restart to finish switching." } else { "Graphics changed." };
             Some((text.into(), false))
         }
+        Ok(_) if !task.done.is_empty() => Some((task.done.clone(), false)),
         Ok(_) => None,
     }
 }
@@ -140,7 +146,7 @@ mod tests {
             Plan::Run(t) => ("run", t.args),
             Plan::Ask(q) => ("ask", q.task.args),
             Plan::Refuse(_) => ("no", Value::Null),
-            Plan::Nothing => ("", Value::Null),
+            Plan::Nothing | Plan::Edit(_) => ("", Value::Null),
         };
         assert_eq!(kind(Eco, Standard).0, "run");
         assert_eq!(kind(Ultimate, Eco).0, "no");

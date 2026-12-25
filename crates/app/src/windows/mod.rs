@@ -4,9 +4,11 @@ mod surface;
 mod tray;
 
 use crate::control::{self, Plan, Task};
-use crate::scene::{pixels, Area, Behind, PanelScene, PillScene};
-use crate::view::panel::{Act, Key, Panel, AIR, WIDTH};
+use crate::desk::{Desk, Look, Subject};
+use crate::scene::{pixels, Area, Behind, PillScene, Scene, View};
+use crate::view::panel::{Act, Key, Panel, AIR};
 use crate::view::pill::Pill;
+use crate::view::side::{self, Side};
 use armourless_core::event::{Event, Notice};
 use armourless_core::state::State;
 use armourless_glass::controls::{Point, Pointer};
@@ -16,11 +18,12 @@ use behind::Watch;
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::VecDeque;
+use std::rc::Rc;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Instant;
 use surface::{instance, register, Surface};
 use tray::{Choice, Tray, WM_TRAY};
-use windows::core::{w, Result};
+use windows::core::{w, Result, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::DwmFlush;
 use windows::Win32::Graphics::Gdi::*;
@@ -41,11 +44,15 @@ const REFRESH: u32 = 2000;
 const STAY: u32 = 1600;
 /// Air around the panel on the screen, in DIPs.
 const GAP: f32 = 12.0;
+/// Between the panel and the side pane.
+const BETWEEN: f32 = 10.0;
 
 /// What windows were told, kept until nobody is in the middle of something.
 #[derive(Clone, Copy)]
 enum Input {
     Pointer(Pointer),
+    /// Turns of the wheel, away from the user.
+    Wheel(f32),
     Key(VIRTUAL_KEY, bool),
     /// The user turned to another window.
     Away,
@@ -66,16 +73,24 @@ type Ask = fn(&str, Value) -> std::result::Result<Value, String>;
 static TASKBAR: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
 thread_local! {
-    static INBOX: RefCell<Vec<Input>> = const { RefCell::new(vec![]) };
+    static INBOX: RefCell<Vec<(HWND, Input)>> = const { RefCell::new(vec![]) };
 }
 
 /// From other threads.
 enum Post {
     Event(Event),
-    PanelBehind(RECT, Behind, Option<Area>),
-    PillBehind(Behind),
+    Behind(Slot, RECT, Behind, Option<Area>),
+    Got(&'static str, std::result::Result<Value, String>),
     State(std::result::Result<Box<State>, String>),
     Done(Task, std::result::Result<Value, String>),
+}
+
+/// Which of the windows.
+#[derive(Clone, Copy, PartialEq)]
+enum Slot {
+    Panel,
+    Side,
+    Pill,
 }
 
 /// Wakes the drawing thread with something for it.
@@ -90,16 +105,19 @@ impl Mail {
 }
 
 unsafe extern "system" fn input(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
-    let tell = |i| INBOX.with_borrow_mut(|all| all.push(i));
+    let tell = |i| INBOX.with_borrow_mut(|all| all.push((h, i)));
     // Pixels of the window. The panel turns them into its own.
     let at = || ((l.0 & 0xffff) as i16 as f32, (l.0 >> 16 & 0xffff) as i16 as f32);
+    // Tells once when the pointer is not here any more.
+    let track = || {
+        let size = size_of::<TRACKMOUSEEVENT>() as u32;
+        let mut t = TRACKMOUSEEVENT { cbSize: size, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0 };
+        let _ = unsafe { TrackMouseEvent(&mut t) };
+    };
     unsafe {
         match m {
             WM_MOUSEMOVE => {
-                let mut track = TRACKMOUSEEVENT {
-                    cbSize: size_of::<TRACKMOUSEEVENT>() as u32, dwFlags: TME_LEAVE, hwndTrack: h, dwHoverTime: 0,
-                };
-                let _ = TrackMouseEvent(&mut track);
+                track();
                 tell(Input::Pointer(Pointer::Move(at())));
             }
             WM_LBUTTONDOWN => {
@@ -109,7 +127,12 @@ unsafe extern "system" fn input(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
             WM_LBUTTONUP => {
                 tell(Input::Pointer(Pointer::Up(at())));
                 let _ = ReleaseCapture();
+                // It may have been let go somewhere else.
+                track();
             }
+            WM_MOUSEWHEEL => tell(Input::Wheel((w.0 >> 16) as i16 as f32 / WHEEL_DELTA as f32)),
+            // What is held stays held outside.
+            WM_MOUSELEAVE if GetCapture() == h => {}
             WM_MOUSELEAVE => tell(Input::Pointer(Pointer::Leave)),
             WM_KEYDOWN => tell(Input::Key(VIRTUAL_KEY(w.0 as u16), GetKeyState(VK_SHIFT.0 as i32) < 0)),
             WM_ACTIVATE if w.0 & 0xffff == 0 => tell(Input::Away),
@@ -144,18 +167,19 @@ fn island() -> bool {
     unsafe { FindWindowW(w!("SkylightInput"), None) }.is_ok_and(|h| unsafe { IsWindowVisible(h) }.as_bool())
 }
 
-struct PanelWindow {
-    scene: PanelScene,
+struct Pane<V> {
+    scene: Scene<V>,
     surface: Surface,
     input: HWND,
-    /// Where the pointer took hold of the title, on the screen.
-    drag: Option<(POINT, (i32, i32))>,
     open: bool,
 }
 
-impl PanelWindow {
+impl<V: View> Pane<V> {
+    fn new(view: V, theme: Theme, scale: f32, title: PCWSTR, input: HWND) -> Result<Self> {
+        Ok(Self { scene: Scene::new(view, theme, scale), surface: Surface::new(title)?, input, open: true })
+    }
     fn size(&self) -> (i32, i32) {
-        let (w, h) = pixels(self.scene.panel.size(), self.scene.scale);
+        let (w, h) = pixels(self.scene.view.size(), self.scene.scale);
         (w as i32, h as i32)
     }
     fn area(&self) -> RECT {
@@ -163,27 +187,92 @@ impl PanelWindow {
         let (w, h) = self.size();
         RECT { left: x, top: y, right: x + w, bottom: y + h }
     }
-    /// The window for the mouse covers just the panel, so nothing around it blocks the desktop.
+    /// The window for the mouse covers just the pane, so nothing around it blocks the desktop.
     fn fit(&self) {
         let px = |v: f32| (v * self.scene.scale).round() as i32;
         let (x, y) = (self.surface.at.0 + px(AIR), self.surface.at.1 + px(AIR));
-        let (w, h) = (px(WIDTH), px(self.scene.panel.height));
+        let body = self.scene.view.body();
+        let (w, h) = (px(body.w), px(body.h));
         unsafe {
             let _ = SetWindowPos(self.input, Some(HWND_TOPMOST), x, y, w, h, SWP_NOACTIVATE);
             let round = CreateRoundRectRgn(0, 0, w + 1, h + 1, px(76.0), px(76.0));
             SetWindowRgn(self.input, Some(round), false);
         }
     }
+
+    /// Looks at what is behind it now, and from now on whenever that changes.
+    fn look(&mut self, text: &Text, theme: Theme, seen: bool, watch: &mut Option<Watch>, mail: &Mail, slot: Slot) {
+        let follow = !theme.solid() && !seen;
+        if theme.solid() {
+            self.scene.look(text, None, None);
+        } else if self.surface.exclude(true) {
+            if self.open && unsafe { IsWindowVisible(self.surface.window) }.as_bool() {
+                // It is left out of the picture as soon as the screen was drawn once more.
+                let _ = unsafe { DwmFlush() };
+            }
+            self.scene.look(text, behind::grab(self.area()), None);
+        }
+        if !follow {
+            self.surface.exclude(false);
+            watch.iter().for_each(|w| w.set(None));
+            return;
+        }
+        let mail = mail.clone();
+        let watch = watch.get_or_insert_with(|| Watch::start(move |r, b, c| mail.send(Post::Behind(slot, r, b, c))));
+        watch.set(Some(self.area()));
+    }
+
+    fn raise(&mut self, text: &Text) -> Result<()> {
+        self.scene.show(true);
+        self.fit();
+        let first = self.scene.frame(text);
+        self.surface.paint(&first, self.size())?;
+        self.surface.show();
+        Ok(())
+    }
+
+    fn sink(&mut self) {
+        self.open = false;
+        self.scene.show(false);
+        let _ = unsafe { ShowWindow(self.input, SW_HIDE) };
+    }
+
+    fn carry(&mut self, at: (i32, i32), watch: &Option<Watch>) {
+        self.surface.place(at);
+        self.fit();
+        watch.iter().for_each(|w| w.set(Some(self.area())));
+    }
+}
+
+/// Moves a pane on and draws it. It is dropped once nobody can see it any more.
+fn advance<V: View>(pane: &mut Option<Pane<V>>, watch: &Option<Watch>, text: &Text, t: f32) -> Result<bool> {
+    let Some(p) = pane else { return Ok(false) };
+    let moving = p.scene.step(t);
+    if p.scene.gone() {
+        p.surface.hide();
+        *pane = None;
+        watch.iter().for_each(|w| w.set(None));
+        return Ok(moving);
+    }
+    let (patches, size) = (p.scene.frame(text), p.size());
+    p.surface.paint(&patches, size)?;
+    Ok(moving)
 }
 
 struct App {
-    text: Text,
+    text: Rc<Text>,
     theme: Theme,
     mail: Mail,
     post: Receiver<Post>,
     input: HWND,
-    panel: Option<PanelWindow>,
+    panel: Option<Pane<Panel>>,
     panel_watch: Option<Watch>,
+    side_input: HWND,
+    side: Option<Pane<Side>>,
+    side_watch: Option<Watch>,
+    desk: Desk,
+    /// Where the pointer took hold of a title, and where the panel was then.
+    drag: Option<(POINT, (i32, i32))>,
     pill: Option<(PillScene, Surface)>,
     pill_watch: Option<Watch>,
     /// Where the user left the panel.
@@ -204,8 +293,8 @@ struct App {
     quit: bool,
     /// The panel opens as soon as there is something to show.
     wanted: bool,
-    /// Shows up in screenshots. Then the glass cannot follow what is behind it.
-    seen: bool,
+    /// Nothing is remembered.
+    play: bool,
 }
 
 impl App {
@@ -220,30 +309,117 @@ impl App {
         // The answer opens it when there was none before.
         let Some(state) = self.state.clone() else { return Ok(()) };
         let panel = Panel::new(state);
-        let mut scene = PanelScene::new(panel, self.theme, scale);
-        let size = pixels(scene.panel.size(), scale);
+        let mut p = Pane::new(panel, self.theme, scale, w!("Armourless"), self.input)?;
+        let (w, h) = p.size();
         let air = ((AIR - GAP) * scale) as i32;
-        let corner = (work.right - size.0 as i32 + air, work.bottom - size.1 as i32 + air);
-        let mut surface = Surface::new(w!("Armourless"))?;
-        surface.at = self.place.unwrap_or(corner);
-        scene.show(true);
-        let mut p = PanelWindow { scene, surface, input: self.input, drag: None, open: true };
-        if !self.theme.solid() {
-            // The first look is taken before there is anything to leave out.
-            p.scene.look(&self.text, behind::grab(p.area()), None);
-            if !self.seen && p.surface.exclude(true) {
-                let mail = self.mail.clone();
-                let watch = self.panel_watch.get_or_insert_with(|| Watch::start(move |r, b, c| mail.send(Post::PanelBehind(r, b, c))));
-                watch.set(Some(p.area()));
-            }
-        }
-        p.fit();
-        let first = p.scene.frame(&self.text);
-        p.surface.paint(&first, p.size())?;
-        p.surface.show();
+        p.surface.at = self.place.unwrap_or((work.right - w + air, work.bottom - h + air));
+        p.look(&self.text, self.theme, self.desk.look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
+        p.raise(&self.text)?;
         self.panel = Some(p);
         self.front();
         Ok(())
+    }
+
+    /// Next to the panel, on the side with room for it.
+    fn beside(&self) -> Option<((i32, i32), bool)> {
+        let p = self.panel.as_ref()?;
+        let px = |v: f32| (v * p.scene.scale).round() as i32;
+        let (work, (x, y)) = (screen().1, p.surface.at);
+        let left = x - px(side::WIDTH + BETWEEN);
+        let fits = left + px(AIR) >= work.left;
+        let right = x + px(p.scene.view.body().w + BETWEEN);
+        Some(((if fits { left } else { right }, y), fits))
+    }
+
+    /// Shows a page in the side pane, or puts it away if it is there already.
+    fn turn(&mut self, subject: Subject) -> Result<()> {
+        let open = self.side.as_ref().is_some_and(|s| s.open);
+        if open && self.desk.subject == Some(subject) {
+            self.fold();
+            return Ok(());
+        }
+        self.desk.open(subject);
+        if open {
+            self.lay(true);
+        } else {
+            let (Some(panel), Some((at, left))) = (&self.panel, self.beside()) else { return Ok(()) };
+            let (height, scale) = (panel.scene.view.height, panel.scene.scale);
+            let view = Side::new(self.text.clone(), self.desk.page(), height, left);
+            let mut p = Pane::new(view, self.theme, scale, w!("Armourless details"), self.side_input)?;
+            p.surface.at = at;
+            p.look(&self.text, self.theme, self.desk.look.seen, &mut self.side_watch, &self.mail, Slot::Side);
+            p.raise(&self.text)?;
+            let _ = unsafe { ShowWindow(self.side_input, SW_SHOWNA) };
+            self.side = Some(p);
+        }
+        let act = match subject {
+            Subject::Details => Act::Details,
+            Subject::Lighting => Act::Lighting,
+        };
+        self.panel.iter_mut().for_each(|p| p.scene.view.mark(Some(&act)));
+        self.fetch();
+        Ok(())
+    }
+
+    /// Puts the side pane away.
+    fn fold(&mut self) {
+        if let Some(s) = self.side.as_mut().filter(|s| s.open) {
+            let front = unsafe { GetForegroundWindow() } == s.input;
+            s.sink();
+            if front && self.panel.as_ref().is_some_and(|p| p.open) {
+                let _ = unsafe { SetForegroundWindow(self.input) };
+            }
+        }
+        self.desk.subject = None;
+        self.panel.iter_mut().for_each(|p| p.scene.view.mark(None));
+    }
+
+    /// Shows in the side pane what the desk knows now.
+    fn lay(&mut self, fresh: bool) {
+        if let Some(s) = self.side.as_mut().filter(|s| s.open) {
+            s.scene.view.set(self.desk.page(), fresh);
+        }
+    }
+
+    /// Finds out what the desk is missing.
+    fn fetch(&mut self) {
+        for (name, args) in self.desk.wants() {
+            let (ask, mail) = (self.ask, self.mail.clone());
+            std::thread::spawn(move || mail.send(Post::Got(name, ask(name, args))));
+        }
+    }
+
+    /// Takes over how the user wants it to look.
+    fn dress(&mut self, before: Look, end: bool) {
+        let look = self.desk.look;
+        if look.black != before.black {
+            let solid = self.theme.solid();
+            self.theme = Theme { black: look.black };
+            self.panel.iter_mut().for_each(|p| p.scene.set_theme(self.theme));
+            self.side.iter_mut().for_each(|p| p.scene.set_theme(self.theme));
+            self.pill = None;
+            if solid == self.theme.solid() {
+                return self.keep(end);
+            }
+        } else if look.seen == before.seen {
+            return self.keep(end);
+        }
+        if let Some(p) = &mut self.panel {
+            p.look(&self.text, self.theme, look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
+        }
+        if let Some(p) = &mut self.side {
+            p.look(&self.text, self.theme, look.seen, &mut self.side_watch, &self.mail, Slot::Side);
+        }
+        self.keep(true);
+    }
+
+    fn keep(&self, end: bool) {
+        if end && !self.play {
+            let look = self.desk.look;
+            std::thread::spawn(move || {
+                armourless_core::settings::update(|s| (s.black, s.seen) = (Some(look.black), look.seen));
+            });
+        }
     }
 
     fn front(&mut self) {
@@ -269,7 +445,7 @@ impl App {
             return Ok(());
         }
         self.toggled = Some(Instant::now());
-        let front = unsafe { GetForegroundWindow() } == self.input;
+        let front = [self.input, self.side_input].contains(&unsafe { GetForegroundWindow() });
         // A click on the tray icon takes the focus away first.
         if self.panel.as_ref().is_some_and(|p| p.open) && (front || recent(self.away, 500)) {
             self.close();
@@ -307,19 +483,27 @@ impl App {
             self.open()?;
         }
         let Some(state) = self.state.clone() else { return Ok(()) };
+        self.desk.set(state.clone());
         if let Some(p) = &mut self.panel {
             let before = p.size();
-            p.scene.panel.set(state);
+            p.scene.view.set(state);
             let after = p.size();
             if before != after {
                 // It stands on its lower edge.
                 p.surface.at.1 += before.1 - after.1;
                 p.fit();
-                let area = p.area();
-                p.scene.look(&self.text, behind::grab(area), None);
-                self.panel_watch.iter().for_each(|w| w.set(Some(area)));
+                p.look(&self.text, self.theme, self.desk.look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
+                let (at, height) = (p.surface.at, p.scene.view.height);
+                if let Some(s) = &mut self.side {
+                    s.scene.view.resize(height);
+                    s.surface.at.1 = at.1;
+                    s.fit();
+                    s.look(&self.text, self.theme, self.desk.look.seen, &mut self.side_watch, &self.mail, Slot::Side);
+                }
             }
         }
+        self.lay(false);
+        self.fetch();
         for (name, data) in std::mem::take(&mut self.asked) {
             let Some(state) = &self.state else { continue };
             let plan = control::asked(name, &data, state);
@@ -333,17 +517,52 @@ impl App {
             Plan::Run(task) => self.start(task),
             Plan::Refuse(why) => {
                 if let Some(p) = &mut self.panel {
-                    p.scene.panel.settle();
+                    p.scene.view.settle();
                 }
-                self.say(Some((why.into(), true)));
+                self.lay(false);
+                self.say(Some((why, true)));
             }
             Plan::Ask(q) => {
                 if let Some(p) = &mut self.panel {
-                    let from = act.and_then(|a| p.scene.panel.place(a));
-                    p.scene.panel.ask(&self.text, q, from);
+                    let from = act.and_then(|a| p.scene.view.place(a));
+                    p.scene.view.ask(&self.text, q, from);
                 }
             }
+            Plan::Edit(e) => {
+                use crate::desk::Edit;
+                let before = self.desk.look;
+                let end = !matches!(e, Edit::Black(_, false));
+                let plan = self.desk.edit(e);
+                self.dress(before, end);
+                self.lay(false);
+                self.follow(plan, None);
+            }
             Plan::Nothing => {}
+        }
+    }
+
+    fn side_act(&mut self, act: side::Act) {
+        match act {
+            side::Act::Close => self.fold(),
+            side::Act::Tab(i) => {
+                self.desk.tab = i;
+                self.fetch();
+                self.lay(true);
+            }
+            side::Act::Answer(yes) => {
+                let task = self.side.as_mut().and_then(|s| s.scene.view.answer(yes));
+                match task {
+                    Some(task) => self.start(task),
+                    // Switches go back to what is true.
+                    None => self.lay(false),
+                }
+            }
+            side::Act::Do(Plan::Ask(q)) => {
+                if let Some(s) = &mut self.side {
+                    s.scene.view.ask(q);
+                }
+            }
+            side::Act::Do(plan) => self.follow(plan, None),
         }
     }
 
@@ -360,8 +579,10 @@ impl App {
         }
         let task = self.tasks.pop_front();
         if let Some(p) = &mut self.panel {
-            p.scene.panel.wait(task.clone());
+            p.scene.view.wait(task.clone());
         }
+        self.desk.busy = task.clone();
+        self.lay(false);
         let Some(task) = task else { return };
         self.running = true;
         let (ask, mail) = (self.ask, self.mail.clone());
@@ -375,8 +596,11 @@ impl App {
         self.running = false;
         self.next();
         if let (Err(_), Some(p)) = (&result, &mut self.panel) {
-            p.scene.panel.settle();
+            p.scene.view.settle();
         }
+        self.desk.after(task.name);
+        self.lay(false);
+        self.fetch();
         if let Some(outcome) = control::outcome(&task, &result) {
             self.say(Some(outcome));
         }
@@ -391,7 +615,7 @@ impl App {
                 if what.is_some() {
                     unsafe { SetTimer(Some(self.input), NOTE_TIMER, time, None) };
                 }
-                p.scene.panel.say(what);
+                p.scene.view.say(what);
             }
             (_, Some((why, true))) => armourless_core::event::failed(why),
             _ => {}
@@ -402,17 +626,19 @@ impl App {
         match act {
             Act::Close => self.close(),
             Act::Answer(yes) => {
-                let task = self.panel.as_mut().and_then(|p| p.scene.panel.answer(yes));
+                let task = self.panel.as_mut().and_then(|p| p.scene.view.answer(yes));
                 if let Some(task) = task {
                     self.start(task);
                 }
             }
-            Act::Details | Act::Devices | Act::Updates | Act::Lighting => {
+            Act::Details => self.turn(Subject::Details)?,
+            Act::Lighting => self.turn(Subject::Lighting)?,
+            Act::Devices | Act::Updates => {
                 self.say(Some(("This part of the new app is not ready yet.".into(), false)));
             }
             act => {
                 let Some(p) = &self.panel else { return Ok(()) };
-                let plan = control::plan(&act, p.scene.panel.state());
+                let plan = control::plan(&act, p.scene.view.state());
                 self.follow(plan, Some(&act));
             }
         }
@@ -420,15 +646,11 @@ impl App {
     }
 
     fn close(&mut self) {
+        self.fold();
         if let Some(p) = &mut self.panel {
-            p.open = false;
-            p.scene.show(false);
-            self.place = (self.place.is_some()).then_some(p.surface.at);
+            p.sink();
             self.wanted = false;
-            unsafe {
-                let _ = ShowWindow(self.input, SW_HIDE);
-                let _ = KillTimer(Some(self.input), REFRESH_TIMER);
-            }
+            let _ = unsafe { KillTimer(Some(self.input), REFRESH_TIMER) };
         }
     }
 
@@ -447,9 +669,9 @@ impl App {
         let area = RECT { left: x, top: y, right: x + w as i32, bottom: y + h as i32 };
         if scene.pill.gone() && !self.theme.solid() {
             scene.look(behind::grab(area));
-            if !self.seen && surface.exclude(true) {
+            if !self.desk.look.seen && surface.exclude(true) {
                 let mail = self.mail.clone();
-                let watch = self.pill_watch.get_or_insert_with(|| Watch::start(move |_, b, _| mail.send(Post::PillBehind(b))));
+                let watch = self.pill_watch.get_or_insert_with(|| Watch::start(move |r, b, c| mail.send(Post::Behind(Slot::Pill, r, b, c))));
                 watch.set(Some(area));
             }
         }
@@ -477,23 +699,37 @@ impl App {
         Ok(())
     }
 
-    fn input(&mut self, i: Input) -> Result<()> {
+    fn input(&mut self, from: HWND, i: Input) -> Result<()> {
+        let side = from == self.side_input;
         match i {
-            Input::Pointer(e) => self.pointer(e)?,
+            Input::Pointer(e) => self.pointer(side, e)?,
+            Input::Wheel(by) => {
+                if let Some(s) = self.side.as_mut().filter(|s| s.open && side) {
+                    s.scene.view.wheel(by);
+                }
+            }
             Input::Key(key, shift) => {
                 let key = match key {
                     VK_TAB if shift => Key::Back,
-                    VK_TAB | VK_DOWN => Key::Next,
-                    VK_UP => Key::Back,
+                    VK_TAB => Key::Next,
+                    VK_DOWN => Key::Down,
+                    VK_UP => Key::Up,
                     VK_LEFT => Key::Left,
                     VK_RIGHT => Key::Right,
                     VK_RETURN | VK_SPACE => Key::Press,
                     VK_ESCAPE => Key::Escape,
                     _ => return Ok(()),
                 };
-                let act = self.panel.as_mut().filter(|p| p.open).and_then(|p| p.scene.panel.key(key));
-                if let Some(act) = act {
+                if side {
+                    let act = self.side.as_mut().filter(|p| p.open).and_then(|p| p.scene.view.key(key));
+                    act.into_iter().for_each(|a| self.side_act(a));
+                } else if let Some(act) = self.panel.as_mut().filter(|p| p.open).and_then(|p| p.scene.view.key(key)) {
+                    let opens = matches!(act, Act::Details | Act::Lighting);
                     self.act(act)?;
+                    // The keyboard goes along.
+                    if opens && self.desk.subject.is_some() {
+                        let _ = unsafe { SetForegroundWindow(self.side_input) };
+                    }
                 }
             }
             Input::Away => self.away = Some(Instant::now()),
@@ -522,8 +758,10 @@ impl App {
             Input::Screen => {
                 // Sizes and places are for the old screen.
                 let open = self.panel.take().is_some_and(|p| p.open);
-                (self.pill, self.place) = (None, None);
-                for w in [&self.panel_watch, &self.pill_watch].into_iter().flatten() {
+                (self.pill, self.place, self.side) = (None, None, None);
+                self.desk.subject = None;
+                let _ = unsafe { ShowWindow(self.side_input, SW_HIDE) };
+                for w in [&self.panel_watch, &self.side_watch, &self.pill_watch].into_iter().flatten() {
                     w.set(None);
                 }
                 if open {
@@ -534,9 +772,8 @@ impl App {
         Ok(())
     }
 
-    fn pointer(&mut self, e: Pointer) -> Result<()> {
-        let Some(p) = self.panel.as_mut().filter(|p| p.open) else { return Ok(()) };
-        let scale = p.scene.scale;
+    fn pointer(&mut self, side: bool, e: Pointer) -> Result<()> {
+        let Some(scale) = self.panel.as_ref().filter(|p| p.open).map(|p| p.scene.scale) else { return Ok(()) };
         let dip = |(x, y): Point| (x / scale, y / scale);
         let mut mouse = POINT::default();
         let _ = unsafe { GetCursorPos(&mut mouse) };
@@ -546,23 +783,36 @@ impl App {
             Pointer::Up(at) => Pointer::Up(dip(at)),
             Pointer::Leave => Pointer::Leave,
         };
+        let title = |at| if side {
+            self.side.as_ref().is_some_and(|s| s.scene.view.title().holds(at) && !s.scene.view.asking())
+        } else {
+            self.panel.as_ref().is_some_and(|p| p.scene.view.title().holds(at) && !p.scene.view.asking())
+        };
         match e {
-            Pointer::Down(at) if p.scene.panel.title().holds(at) && !p.scene.panel.asking() => p.drag = Some((mouse, p.surface.at)),
+            Pointer::Down(at) if title(at) => self.drag = self.panel.as_ref().map(|p| (mouse, p.surface.at)),
             Pointer::Move(_) => {
-                if let Some((from, at)) = p.drag {
-                    p.surface.place((at.0 + mouse.x - from.x, at.1 + mouse.y - from.y));
-                    p.fit();
-                    self.place = Some(p.surface.at);
-                    if let Some(w) = &self.panel_watch {
-                        w.set(Some(p.area()));
+                if let Some((from, at)) = self.drag {
+                    let to = (at.0 + mouse.x - from.x, at.1 + mouse.y - from.y);
+                    self.panel.iter_mut().for_each(|p| p.carry(to, &self.panel_watch));
+                    self.place = Some(to);
+                    if let (Some(s), Some(p)) = (&mut self.side, &self.panel) {
+                        // It stays on the side where it was opened.
+                        let body = if s.scene.view.left { -side::WIDTH } else { p.scene.view.body().w };
+                        let by = body + if s.scene.view.left { -BETWEEN } else { BETWEEN };
+                        s.carry((to.0 + (by * scale).round() as i32, to.1), &self.side_watch);
                     }
                     return Ok(());
                 }
             }
-            Pointer::Up(_) if p.drag.take().is_some() => return Ok(()),
+            Pointer::Up(_) if self.drag.take().is_some() => return Ok(()),
             _ => {}
         }
-        match p.scene.panel.pointer(e) {
+        if side {
+            let act = self.side.as_mut().filter(|s| s.open).and_then(|s| s.scene.view.pointer(e));
+            act.into_iter().for_each(|a| self.side_act(a));
+            return Ok(());
+        }
+        match self.panel.as_mut().and_then(|p| p.scene.view.pointer(e)) {
             Some(act) => self.act(act),
             None => Ok(()),
         }
@@ -573,12 +823,22 @@ impl App {
             Post::Event(e) => self.event(e)?,
             Post::State(s) => self.state(s)?,
             Post::Done(task, result) => self.done(task, result),
-            Post::PanelBehind(area, b, changed) => {
+            Post::Got(name, value) => {
+                self.desk.got(name, value);
+                self.lay(false);
+                self.fetch();
+            }
+            Post::Behind(Slot::Panel, area, b, changed) => {
                 if let Some(p) = self.panel.as_mut().filter(|p| p.area() == area) {
                     p.scene.look(&self.text, Some(b), changed);
                 }
             }
-            Post::PillBehind(b) => {
+            Post::Behind(Slot::Side, area, b, changed) => {
+                if let Some(p) = self.side.as_mut().filter(|p| p.area() == area) {
+                    p.scene.look(&self.text, Some(b), changed);
+                }
+            }
+            Post::Behind(Slot::Pill, _, b, _) => {
                 if let Some((scene, surface)) = &mut self.pill {
                     scene.look(Some(b));
                     if let Some(patch) = scene.frame(&self.text) {
@@ -593,18 +853,8 @@ impl App {
 
     /// Moves everything on by `t` seconds and draws it. True while something moves.
     fn frame(&mut self, t: f32) -> Result<bool> {
-        let mut moving = false;
-        if let Some(p) = &mut self.panel {
-            moving |= p.scene.step(t);
-            if p.scene.gone() {
-                p.surface.hide();
-                self.panel = None;
-                self.panel_watch.iter().for_each(|w| w.set(None));
-            } else {
-                let (patches, size) = (p.scene.frame(&self.text), p.size());
-                p.surface.paint(&patches, size)?;
-            }
-        }
+        let mut moving = advance(&mut self.panel, &self.panel_watch, &self.text, t)?;
+        moving |= advance(&mut self.side, &self.side_watch, &self.text, t)?;
         if let Some((scene, surface)) = &mut self.pill {
             if scene.pill.step(t) {
                 moving = true;
@@ -659,14 +909,18 @@ pub fn run(args: &[String]) -> Result<()> {
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     register(w!("ArmourlessInput"), Some(input));
     let style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
-    let window = unsafe {
+    let make = || unsafe {
         let h = CreateWindowExW(
             style, w!("ArmourlessInput"), w!("Armourless"), WS_POPUP, 0, 0, 1, 1, None, None, Some(instance()), None,
         )?;
         // Invisible, but it still receives the mouse.
         SetLayeredWindowAttributes(h, COLORREF(0), 1, LWA_ALPHA)?;
-        h
+        Ok::<_, windows::core::Error>(h)
     };
+    let (window, side_input) = (make()?, make()?);
+    let saved = if play { Default::default() } else { armourless_core::settings::load() };
+    let black = saved.black.unwrap_or(Theme::default().black).clamp(0.0, 1.0);
+    let look = Look { black, seen: saved.seen || has("--seen") };
     let (send, post) = channel();
     let mail = Mail(send, window.0 as isize);
     let events = mail.clone();
@@ -677,10 +931,10 @@ pub fn run(args: &[String]) -> Result<()> {
     let pretend: Ask = |_, _| Err(String::new());
     let real: Ask = armourless_hardware::requests::call;
     let mut app = App {
-        text: Text::new(), theme: Theme::default(), mail, post, input: window, panel: None, panel_watch: None, pill: None,
+        text: Rc::new(Text::new()), theme: Theme { black }, mail, post, input: window, panel: None, panel_watch: None, side_input, side: None, side_watch: None,
+        desk: Desk::new(look), drag: None, pill: None,
         pill_watch: None, place: None, state: None, ask: if play { pretend } else { real }, reading: false, running: false,
-        tasks: VecDeque::new(), asked: vec![], tray: None, away: None, toggled: None, quit: false, wanted: false,
-        seen: has("--seen"),
+        tasks: VecDeque::new(), asked: vec![], tray: None, away: None, toggled: None, quit: false, wanted: false, play,
     };
     if has("--stay") {
         app.tray = Some(Tray::new(window));
@@ -704,8 +958,8 @@ pub fn run(args: &[String]) -> Result<()> {
                 DispatchMessageW(&m);
             }
         }
-        for i in INBOX.take() {
-            app.input(i)?;
+        for (from, i) in INBOX.take() {
+            app.input(from, i)?;
         }
         while let Ok(p) = app.post.try_recv() {
             app.mail(p)?;

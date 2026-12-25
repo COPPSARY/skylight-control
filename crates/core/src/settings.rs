@@ -25,6 +25,10 @@ pub struct Settings {
     pub fn_lock: Option<bool>,
     pub hardware_updates: Checks,
     pub accessories: BTreeMap<String, Rules>,
+    /// From 0, clear glass, to 1, black.
+    pub black: Option<f32>,
+    /// The panel shows up in screenshots.
+    pub seen: bool,
 }
 
 /// Looking for the manufacturer's drivers and firmware.

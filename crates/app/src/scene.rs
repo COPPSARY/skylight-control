@@ -1,10 +1,11 @@
 //! Turns views into pictures for a window, and only the parts that changed.
-use crate::view::panel::{Panel, AIR};
+use crate::view::panel::AIR;
 use crate::view::pill::Pill;
 use armourless_glass::controls::Point;
 use armourless_glass::layer::{self, Layer};
 use armourless_glass::text::Text;
-use armourless_glass::theme::BLUR;
+use armourless_glass::paint::rect;
+use armourless_glass::theme::{BLUR, CORNER};
 use armourless_glass::{Backdrop, Painter, Pixmap, Rect, Theme};
 
 /// A new part of a window, in pixels from its top left.
@@ -28,8 +29,35 @@ fn backdrop(b: Option<Behind>, scale: f32) -> Option<Backdrop> {
     b.map(|(pixels, size)| Backdrop::new(pixels, size, (0.0, 0.0), BLUR * scale))
 }
 
-pub struct PanelScene {
-    pub panel: Panel,
+/// Something that lies on a pane of glass of its own.
+pub trait View {
+    /// The pane, without the air around it.
+    fn body(&self) -> Rect;
+    /// Where it grows out of.
+    fn corner(&self) -> Point;
+    /// Something behind it changed there.
+    fn touch(&mut self, area: Rect);
+    /// Areas that changed since the last time. No control is only partly in one.
+    fn take_dirty(&mut self) -> Vec<Rect>;
+    /// Moves on by `t` seconds. True while something moves.
+    fn step(&mut self, t: f32) -> bool;
+    fn draw(&self, p: &mut Painter, theme: &Theme);
+
+    fn whole(&self) -> Rect {
+        self.body().grow(AIR)
+    }
+    fn size(&self) -> Point {
+        let r = self.whole();
+        (r.w, r.h)
+    }
+    fn draw_pane(&self, p: &mut Painter, theme: &Theme, light: f32, behind: Option<&Backdrop>) {
+        let r = self.body();
+        p.pane(rect(0.0, 0.0, r.w, r.h), CORNER, &theme.pane(light), behind);
+    }
+}
+
+pub struct Scene<V> {
+    pub view: V,
     pub scale: f32,
     theme: Theme,
     shown: Layer,
@@ -43,9 +71,9 @@ pub struct PanelScene {
     all: bool,
 }
 
-impl PanelScene {
-    pub fn new(panel: Panel, theme: Theme, scale: f32) -> Self {
-        Self { panel, scale, theme, shown: Layer::new(false), behind: None, light: 0.0, pane: None, content: None, all: true }
+impl<V: View> Scene<V> {
+    pub fn new(view: V, theme: Theme, scale: f32) -> Self {
+        Self { view, scale, theme, shown: Layer::new(false), behind: None, light: 0.0, pane: None, content: None, all: true }
     }
 
     /// `changed` is the only part that is different from before, in pixels, if that is known.
@@ -72,7 +100,7 @@ impl PanelScene {
         if let Some(b) = &mut self.behind {
             b.place((-left as f32, -top as f32));
         }
-        self.panel.draw_pane(&mut p, &self.theme, self.light, self.behind.as_ref());
+        self.view.draw_pane(&mut p, &self.theme, self.light, self.behind.as_ref());
         if let Some(b) = &mut self.behind {
             b.place((0.0, 0.0));
         }
@@ -82,7 +110,13 @@ impl PanelScene {
             pane.data_mut()[start..start + wide].copy_from_slice(row);
         }
         let dip = |v: i32| v as f32 / self.scale;
-        self.panel.touch(Rect { x: dip(left) - AIR, y: dip(top) - AIR, w: dip(right - left), h: dip(bottom - top) });
+        self.view.touch(Rect { x: dip(left) - AIR, y: dip(top) - AIR, w: dip(right - left), h: dip(bottom - top) });
+    }
+    pub fn set_theme(&mut self, theme: Theme) {
+        self.theme = theme;
+        self.pane = None;
+        self.content = None;
+        self.all = true;
     }
     pub fn show(&mut self, on: bool) {
         self.shown.show(on, None);
@@ -92,38 +126,38 @@ impl PanelScene {
     }
     pub fn step(&mut self, t: f32) -> bool {
         let opening = self.shown.step(t);
-        self.panel.step(t) || opening
+        self.view.step(t) || opening
     }
 
     pub fn frame(&mut self, text: &Text) -> Vec<Patch> {
-        let (w, h) = pixels(self.panel.size(), self.scale);
+        let (w, h) = pixels(self.view.size(), self.scale);
         let origin = (-AIR * self.scale, -AIR * self.scale);
         let still = self.shown.opacity() >= 1.0 && self.shown.zoom() == 1.0;
         if !still {
             self.all = true;
-            if !self.panel.take_dirty().is_empty() {
+            if !self.view.take_dirty().is_empty() {
                 self.content = None;
             }
             return self.opening(text, (w, h), origin).into_iter().collect();
         }
         self.content = None;
-        let mut dirty = self.panel.take_dirty();
+        let mut dirty = self.view.take_dirty();
         if std::mem::take(&mut self.all) {
-            dirty = vec![self.panel.whole()];
+            dirty = vec![self.view.whole()];
         }
         if dirty.is_empty() {
             return vec![];
         }
         let pane = self.pane.take().or_else(|| {
             let mut pane = Pixmap::new(w, h)?;
-            self.panel.draw_pane(&mut Painter::new(&mut pane, text, self.scale, origin), &self.theme, self.light, self.behind.as_ref());
+            self.view.draw_pane(&mut Painter::new(&mut pane, text, self.scale, origin), &self.theme, self.light, self.behind.as_ref());
             Some(pane)
         });
         let Some(pane) = pane else { return vec![] };
         let draw = |area| {
             let (at, mut page) = cut(&pane, area, self.scale, origin)?;
             let origin = (origin.0 + at.0 as f32, origin.1 + at.1 as f32);
-            self.panel.draw(&mut Painter::new(&mut page, text, self.scale, origin), &self.theme);
+            self.view.draw(&mut Painter::new(&mut page, text, self.scale, origin), &self.theme);
             Some(Patch { page, at })
         };
         let all = dirty.into_iter().filter_map(draw).collect();
@@ -137,17 +171,16 @@ impl PanelScene {
             let mut content = Pixmap::new(w, h)?;
             let mut p = Painter::new(&mut content, text, self.scale, origin);
             p.loose = true;
-            self.panel.draw(&mut p, &self.theme);
+            self.view.draw(&mut p, &self.theme);
             self.content = Some(content);
         }
         let (zoom, scale) = (self.shown.zoom(), self.scale);
-        let whole = self.panel.whole();
-        let corner = (whole.x + whole.w - AIR, whole.y + whole.h - AIR);
+        let corner = self.view.corner();
         let mut page = Pixmap::new(w, h)?;
         let mut p = Painter::new(&mut page, text, scale, origin);
         p.zoom = (zoom, corner);
         p.alpha = self.shown.opacity();
-        self.panel.draw_pane(&mut p, &self.theme, self.light, self.behind.as_ref());
+        self.view.draw_pane(&mut p, &self.theme, self.light, self.behind.as_ref());
         let content = self.content.as_ref()?;
         let soft = layer::softened(content, self.shown.blur() * scale * 0.6);
         let (soft, less) = soft.as_ref().map_or((content, 1.0), |s| (&s.0, s.1));
@@ -199,7 +232,7 @@ impl PillScene {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::view::panel::sample;
+    use crate::view::panel::{sample, Panel};
     use armourless_glass::controls::Pointer;
 
     /// Puts patches where a window would have them.
@@ -222,8 +255,8 @@ mod tests {
     #[test]
     fn parts_add_up_to_the_whole() {
         let text = Text::new();
-        let mut s = PanelScene::new(Panel::new(sample()), Theme::default(), 1.25);
-        let size = pixels(s.panel.size(), s.scale);
+        let mut s = Scene::new(Panel::new(sample()), Theme::default(), 1.25);
+        let size = pixels(s.view.size(), s.scale);
         s.look(&text, Some(picture(size)), None);
         s.show(true);
         let mut window = Window(Pixmap::new(size.0, size.1).unwrap());
@@ -234,10 +267,10 @@ mod tests {
         assert!(s.frame(&text).is_empty(), "nothing changed, nothing to draw");
         // Drag the first thumb across, hover others and let go.
         let at = |x: f32| (x, 60.0 + 50.0 + 12.0 + 26.0 + 17.0);
-        s.panel.pointer(Pointer::Down(at(182.0)));
+        s.view.pointer(Pointer::Down(at(182.0)));
         let mut largest = 0;
         for i in 0..40 {
-            s.panel.pointer(Pointer::Move(at(182.0 + 3.0 * i as f32)));
+            s.view.pointer(Pointer::Move(at(182.0 + 3.0 * i as f32)));
             s.step(0.01);
             for p in s.frame(&text) {
                 largest = largest.max(p.page.height());
@@ -245,7 +278,7 @@ mod tests {
             }
         }
         assert!(largest < size.1 / 3, "only a part is drawn: {largest}");
-        let again = |s: &mut PanelScene| {
+        let again = |s: &mut Scene<Panel>| {
             s.all = true;
             let whole = s.frame(&text).pop().unwrap();
             let wide = size.0 as usize * 4;
@@ -263,7 +296,7 @@ mod tests {
                 new.0[y * size.0 as usize + x] = [255, 255, 255, 255];
             }
         }
-        let mut other = PanelScene::new(Panel::new(sample()), Theme::default(), 1.25);
+        let mut other = Scene::new(Panel::new(sample()), Theme::default(), 1.25);
         s.look(&text, Some(new.clone()), Some((200, 300, 230, 320)));
         let part = s.frame(&text).pop().unwrap();
         assert!(part.page.height() < size.1 / 2);
@@ -276,7 +309,7 @@ mod tests {
             let (a, b) = (part.page.pixel(x - part.at.0 as u32, line - y as u32).unwrap(), whole.pixel(x, line).unwrap());
             assert!(a.red().abs_diff(b.red()) <= 2 && a.blue().abs_diff(b.blue()) <= 2, "{x}: {a:?} {b:?}");
         }
-        s.panel.pointer(Pointer::Up(at(300.0)));
+        s.view.pointer(Pointer::Up(at(300.0)));
         s.show(false);
         while s.step(0.02) {}
         assert!(s.gone());
