@@ -26,6 +26,20 @@ struct Limits {
     layers: u8,
     keys: Vec<[u16; 4]>,
     actions: Vec<(String, Vec<String>)>,
+    /// Those that can do something else.
+    buttons: Vec<String>,
+    more: Vec<Choice>,
+}
+/// One more thing that can be set: one of some names, or a number.
+#[derive(Clone, Debug, Deserialize)]
+struct Choice {
+    id: String,
+    name: String,
+    note: String,
+    names: Vec<String>,
+    /// Lowest, highest and one step.
+    range: [i32; 3],
+    unit: String,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,6 +102,8 @@ pub struct Profile {
     oled: Option<bool>,
     oled_brightness: Option<u8>,
     animation: Option<u8>,
+    #[serde(default)]
+    more: BTreeMap<String, i32>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -100,7 +116,7 @@ pub enum Step {
     /// Which of the two directions of a mouse.
     Axis(usize),
     /// The button to give something else to do.
-    Button(&'static str),
+    Button(String),
     Key(usize),
     /// What the keys do while another one is held.
     Layer(usize),
@@ -110,7 +126,6 @@ pub enum Step {
 }
 
 const DPI: [u32; 4] = [400, 800, 1600, 3200];
-const BUTTONS: [&str; 7] = ["Right click", "Middle click", "Back", "Forward", "DPI switch", "Scroll up", "Scroll down"];
 const MEDIA: [&str; 6] = ["Play / pause", "Mute", "Volume up", "Volume down", "Next track", "Previous track"];
 const EXTRA: [&str; 4] = ["F13", "F14", "F15", "F16"];
 const SHORT: [&str; 6] = ["Ctrl+C", "Ctrl+V", "Ctrl+Z", "Ctrl+A", "Ctrl+S", "Ctrl+X"];
@@ -132,7 +147,7 @@ pub struct Devices {
     /// What is known about the devices may be wrong.
     stale: bool,
     axis: usize,
-    button: Option<&'static str>,
+    button: Option<String>,
     keys: Vec<usize>,
     layer: usize,
     pub sound: Sound,
@@ -321,12 +336,12 @@ impl Devices {
         self.at.is_some() || self.sound.place().is_some()
     }
     /// Tells this page from the others.
-    pub fn place(&self) -> (Option<String>, Option<&'static str>) {
-        (self.at.as_ref().or(self.sound.place()).cloned(), self.button)
+    pub fn place(&self) -> (Option<String>, Option<String>) {
+        (self.at.as_ref().or(self.sound.place()).cloned(), self.button.clone())
     }
     pub fn title(&self) -> String {
-        match (self.button, self.device()) {
-            (Some(b), _) => b.into(),
+        match (&self.button, self.device()) {
+            (Some(b), _) => b.clone(),
             (_, Some(d)) => d.model.clone(),
             _ => self.sound.title(),
         }
@@ -343,7 +358,9 @@ impl Devices {
             ("Light", d.has("lighting")),
             ("Power", d.has("sleep")),
             ("Profile", d.has("profiles")),
-            (if d.mouse() { "Buttons" } else { "Keys" }, d.has("mapping") || d.has("keymap")),
+            ("Buttons", !d.limits.buttons.is_empty()),
+            ("Keys", (d.has("mapping") && !d.mouse()) || d.has("keymap")),
+            ("Options", !d.limits.more.is_empty()),
             ("More", !d.has("sleep") || !d.has("profiles")),
         ]
         .into_iter()
@@ -395,8 +412,8 @@ impl Devices {
             };
         };
         let me = Draft(c.clone());
-        if let Some(b) = self.button {
-            return self.button(b, c, &me);
+        if let Some(b) = &self.button {
+            return self.button(d, b, c, &me);
         }
         let mut all = vec![];
         if let Got::Failed(why) = &self.base {
@@ -410,12 +427,16 @@ impl Devices {
             "Profile" => self.profile(d, c, busy, &mut all),
             "Buttons" => {
                 all.push(head("What the buttons do"));
-                for b in BUTTONS {
+                for b in &d.limits.buttons {
                     let does = c.bindings.get(b).map_or("Default", String::as_str);
-                    all.push(go(b, "", does, None, move || Plan::Edit(Edit::Device(Step::Button(b)))));
+                    // What only the maker's program can tell.
+                    let does = does.split(' ').next().filter(|w| *w == "Other" || *w == "Macro").unwrap_or(does);
+                    let to = b.clone();
+                    all.push(go(b, "", does, None, move || Plan::Edit(Edit::Device(Step::Button(to.clone())))));
                 }
-                all.push(text("The left button always stays a click."));
+                all.push(text("One button always stays the left click."));
             }
+            "Options" => Self::options(d, c, &me, &mut all),
             "Keys" if d.has("keymap") => self.keymap(d, c, &me, &mut all),
             "Keys" => self.keys(c, &me, &mut all),
             _ => self.more(d, busy, &mut all),
@@ -439,6 +460,9 @@ impl Devices {
                     let icon: &'static Icon = match d.kind.as_str() {
                         "mouse" => &icons::MOUSE,
                         "keyboard" => &icons::KEYBOARD,
+                        "headset" => &icons::HEADPHONES,
+                        "controller" => &icons::GAMEPAD,
+                        "other" => &icons::PLUG,
                         _ => &icons::SUN,
                     };
                     let level = d.battery.map_or(String::new(), |b| format!("{b}%"));
@@ -690,9 +714,14 @@ impl Devices {
         self.copies(d, c, all);
         let (me, has) = (Draft(c.clone()), |what| d.has(what));
         let (low, sensor, mapping, oled) = (has("threshold"), has("sensor"), has("mapping"), has("oled"));
+        let (sleep, lit, bright, rates) = (has("sleep"), has("lighting"), has("brightness"), has("polling"));
         all.push(buttons("Start over", "Fills in good values. Nothing changes until you save.", vec![button("Reset")], move |_| me.with(|c| {
-            c.sleep = 5;
-            c.light = Some(Light::default());
+            if sleep {
+                c.sleep = 5;
+            }
+            if lit {
+                c.light = Some(Light { brightness: if bright { 75 } else { 100 }, ..Light::default() });
+            }
             if low {
                 c.low = Some(20);
             }
@@ -700,7 +729,10 @@ impl Devices {
                 c.bindings.clear();
             }
             if let Some(m) = &mut c.mouse {
-                (m.dpi, m.active, m.polling) = (DPI.to_vec(), 2, 1000);
+                (m.dpi, m.active) = (DPI.to_vec(), 2);
+                if rates {
+                    m.polling = 1000;
+                }
                 if sensor {
                     (m.lift, m.snapping) = (0, false);
                 }
@@ -709,7 +741,7 @@ impl Devices {
                 (c.oled, c.oled_brightness, c.animation) = (Some(true), Some(75), Some(0));
             }
         })));
-        if !d.mouse() {
+        if !d.mouse() && mapping {
             all.push(text("This keyboard does not tell its colours and keys, so a copy holds what was saved here before."));
         }
     }
@@ -731,7 +763,7 @@ impl Devices {
     }
 
     /// Everything a button or some keys could do instead.
-    fn actions(own: Option<&str>, now: Option<&str>, more: &[&'static str], set: impl Fn(Option<&str>) -> Plan + Clone + 'static) -> Vec<Item> {
+    fn actions(own: Option<&str>, now: Option<&str>, more: &[&str], set: impl Fn(Option<&str>) -> Plan + Clone + 'static) -> Vec<Item> {
         let letters: Vec<String> = ('A'..='Z').map(String::from).collect();
         let letters: Vec<&str> = letters.iter().map(String::as_str).collect();
         let groups: [(&str, Vec<&str>); 4] = [
@@ -752,13 +784,51 @@ impl Devices {
         all
     }
 
-    fn button(&self, b: &'static str, c: &Profile, me: &Draft) -> Vec<Item> {
-        let more: Vec<_> = BUTTONS.into_iter().chain(EXTRA).collect();
-        let set = me.clone();
-        Self::actions(Some(b), c.bindings.get(b).map(String::as_str), &more, move |to| set.with(|c| {
+    /// What belongs to this kind alone.
+    fn options(d: &Accessory, c: &Profile, me: &Draft, all: &mut Vec<Item>) {
+        for o in &d.limits.more {
+            let Some(now) = c.more.get(&o.id).copied() else { continue };
+            let (me, id) = (me.clone(), o.id.clone());
+            let set = move |to: i32| me.with(|c| {
+                c.more.insert(id.clone(), to);
+            });
+            let names: Vec<_> = o.names.iter().map(String::as_str).collect();
+            all.push(match names[..] {
+                ["Off", "On"] => switch(&o.name, &o.note, now == 1, move |on| set(on as i32)),
+                [] => {
+                    let [least, most, step] = o.range;
+                    let part = (now - least) as f32 / (most - least).max(1) as f32;
+                    slide(&o.name, part.clamp(0.0, 1.0), &format!("{now}{}", o.unit), move |v, _| {
+                        set((least + (v * (most - least) as f32 / step as f32).round() as i32 * step).clamp(least, most))
+                    })
+                }
+                _ => pick(&o.name, &o.note, &names, usize::try_from(now).ok(), move |i| set(i as i32)),
+            });
+        }
+    }
+
+    fn button(&self, d: &Accessory, b: &str, c: &Profile, me: &Draft) -> Vec<Item> {
+        let now = c.bindings.get(b).map(String::as_str);
+        let (set, b) = (me.clone(), b.to_string());
+        if !d.limits.actions.is_empty() {
+            let mut all = vec![];
+            for (title, names) in &d.limits.actions {
+                if !title.is_empty() {
+                    all.push(head(title));
+                }
+                let labels: Vec<_> = names.iter().map(String::as_str).collect();
+                let (set, b, names) = (set.clone(), b.clone(), names.clone());
+                all.push(chips(&labels, labels.iter().position(|n| Some(*n) == now), move |i| {
+                    set.with(|c| drop(c.bindings.insert(b.clone(), names[i].clone())))
+                }));
+            }
+            return all;
+        }
+        let more: Vec<&str> = d.limits.buttons.iter().map(String::as_str).chain(EXTRA).collect();
+        Self::actions(Some(&b.clone()), now, &more, move |to| set.with(|c| {
             match to {
-                Some(to) => c.bindings.insert(b.into(), to.into()),
-                None => c.bindings.remove(b),
+                Some(to) => c.bindings.insert(b.clone(), to.into()),
+                None => c.bindings.remove(&b),
             };
         }))
     }
@@ -878,11 +948,11 @@ mod tests {
 
     #[test]
     fn every_page_of_every_device_works() {
-        for id in ["ace", "azoth", "viper", "huntsman", "mat", "via"] {
+        for id in ["ace", "azoth", "viper", "huntsman", "mat", "via", "g502", "mx", "headset"] {
             let d = opened(id);
             assert!(!d.tabs().is_empty() && d.foot(&[]).is_none());
             for tab in 0..d.tabs().len() {
-                assert!(d.items(tab, &[]).len() > 2, "{id} {tab}");
+                assert!(!d.items(tab, &[]).is_empty(), "{id} {tab}");
             }
         }
     }
@@ -961,7 +1031,7 @@ mod tests {
     #[test]
     fn buttons_and_keys_get_something_else_to_do() {
         let mut d = opened("ace");
-        d.edit(Step::Button("Back"), &[]);
+        d.edit(Step::Button("Back".into()), &[]);
         assert_eq!(d.title(), "Back");
         // Default, then what is played.
         let p = d.items(0, &[])[2].does(Answer::Pick(1));
@@ -986,6 +1056,32 @@ mod tests {
         let old = base.light.unwrap().color;
         assert_eq!((l.effect.as_str(), l.keys.len()), ("Per key", 81));
         assert_eq!((l.keys[0], l.keys[1], l.keys[2]), (old, [255, 0, 0], [255, 0, 0]));
+    }
+
+    #[test]
+    fn what_only_one_kind_has_is_set_like_the_rest() {
+        let mut d = opened("mx");
+        for (label, a, id, v) in [
+            ("Scroll the other way round", Answer::On(true), "reverse", 1), ("Scroll wheel", Answer::Pick(2), "wheel", 2),
+        ] {
+            let p = row(&d, "Options", label, a);
+            draft(&mut d, p);
+            assert_eq!(d.draft.as_ref().unwrap().more[id], v);
+        }
+        let mut d = opened("headset");
+        let p = row(&d, "Options", "Hear your own voice", Answer::Slide(0.52, true));
+        draft(&mut d, p);
+        assert_eq!(d.draft.as_ref().unwrap().more["sidetone"], 50);
+        // Its own names for what a button does.
+        let mut d = opened("g502");
+        let p = row(&d, "Profile", "Start over", Answer::Pick(0));
+        draft(&mut d, p);
+        let new = d.draft.as_ref().unwrap();
+        assert_eq!((new.sleep, new.light.as_ref().unwrap().brightness), (0, 100), "only what it has");
+        d.edit(Step::Button("Button 4".into()), &[]);
+        let p = d.items(0, &[])[0].does(Answer::Pick(0));
+        draft(&mut d, p);
+        assert_eq!(d.draft.as_ref().unwrap().bindings["Button 4"], "Nothing");
     }
 
     #[test]

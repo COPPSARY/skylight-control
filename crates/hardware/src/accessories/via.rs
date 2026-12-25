@@ -201,7 +201,7 @@ fn hold(version: u16) -> u16 {
     if version < MOVED { 0x5100 } else { 0x5220 }
 }
 /// Its name, or its number when it is something that has none here.
-fn name(code: u16, version: u16) -> String {
+pub(super) fn name(code: u16, version: u16) -> String {
     let layer = code.wrapping_sub(hold(version));
     match code {
         0 => NOTHING.into(),
@@ -215,7 +215,7 @@ fn name(code: u16, version: u16) -> String {
         _ => NAMED.iter().find(|n| n.0 == code).map_or_else(|| format!("0x{code:04X}"), |n| n.1.into()),
     }
 }
-fn code(name: &str, version: u16) -> Option<u16> {
+pub(super) fn code(name: &str, version: u16) -> Option<u16> {
     let letter = |s: &str| s.bytes().next().filter(|b| s.len() == 1 && b.is_ascii_uppercase()).map(|b| (b - b'A') as u16 + 4);
     match name {
         NOTHING => return Some(0),
@@ -445,7 +445,7 @@ impl Provider for Via {
             })
         }).collect()
     }
-    fn battery(&self, _: &Target) -> Result<(u8, bool)> {
+    fn battery(&self, _: &Target) -> Result<(Option<u8>, bool)> {
         Err(INVALID.into())
     }
     fn read(&self, t: &Target, saved: &BTreeMap<u8, Config>) -> Result<Config> {

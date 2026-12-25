@@ -345,11 +345,11 @@ impl Provider for Razer {
             })
             .collect()
     }
-    fn battery(&self, t: &Target) -> Result<(u8, bool)> {
+    fn battery(&self, t: &Target) -> Result<(Option<u8>, bool)> {
         let link = open(t)?;
         let tid = link.model.battery.ok_or(INVALID)?;
         let [level, charging] = [link.send(&(tid, 7, 0x80, vec![0, 0]))?[1], link.send(&(tid, 7, 0x84, vec![0, 0]))?[1]];
-        Ok((((u16::from(level) * 100 + 127) / 255) as u8, charging == 1))
+        Ok((Some(((u16::from(level) * 100 + 127) / 255) as u8), charging == 1))
     }
     fn read(&self, t: &Target, saved: &BTreeMap<u8, Config>) -> Result<Config> {
         open(t)?.read(saved)

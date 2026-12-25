@@ -1,5 +1,6 @@
 //! The tray owns discovery, HID serialization and rules, even without a webview.
 mod asus;
+mod logitech;
 mod razer;
 mod via;
 use crate::device;
@@ -49,6 +50,9 @@ pub struct Config {
     oled: Option<bool>,
     oled_brightness: Option<u8>,
     animation: Option<u8>,
+    /// What only some have, by the name of the choice.
+    #[serde(default)]
+    more: BTreeMap<String, i32>,
 }
 
 /// What this very model can be set to.
@@ -68,6 +72,20 @@ struct Limits {
     layers: u8,
     keys: Vec<[u16; 4]>,
     actions: Vec<(&'static str, Vec<String>)>,
+    /// Those that can do something else.
+    buttons: Vec<String>,
+    more: Vec<Choice>,
+}
+/// One more thing that can be set: one of some names, or a number.
+#[derive(Clone, Serialize, PartialEq, Eq, Debug)]
+struct Choice {
+    id: &'static str,
+    name: &'static str,
+    note: &'static str,
+    names: Vec<&'static str>,
+    /// Lowest, highest and one step.
+    range: [i32; 3],
+    unit: &'static str,
 }
 /// The same for as long as it stays where it is.
 fn named(maker: &str, d: &hidapi::DeviceInfo) -> String {
@@ -105,13 +123,14 @@ struct Target {
 
 trait Provider: Sync + Send {
     fn discover(&'static self, api: &hidapi::HidApi) -> Vec<Target>;
-    fn battery(&self, t: &Target) -> Result<(u8, bool)>;
+    /// How full, as far as it knows, and whether it charges.
+    fn battery(&self, t: &Target) -> Result<(Option<u8>, bool)>;
     fn read(&self, t: &Target, saved: &BTreeMap<u8, Config>) -> Result<Config>;
     fn apply(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
     fn verify(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
 }
 
-const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &via::Via];
+const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via];
 const OFFLINE: &str = "Device disconnected or asleep. Reconnect it and try again.";
 #[derive(Default)]
 struct Manager {
@@ -314,7 +333,9 @@ fn automate(
     s.low = low;
     let connect = r.profile.filter(|_| connected);
     let restore_keys = connected && d.capabilities.contains(&"perKey");
-    if connect.is_none() && !r.sync && !r.dim && s.wanted.is_none() && !restore_keys {
+    // Some forget it when they are turned off.
+    let remind = connected && d.capabilities.contains(&"kept");
+    if connect.is_none() && !r.sync && !r.dim && s.wanted.is_none() && !restore_keys && !remind {
         return Ok(());
     }
     let p = profiles(t)?;
@@ -322,6 +343,7 @@ fn automate(
         && !r.sync
         && !r.dim
         && s.wanted.is_none()
+        && !(remind && !p.saved.is_empty())
         && !p
             .saved
             .values()
@@ -336,6 +358,10 @@ fn automate(
             ..c.clone()
         };
         change(t, &c, &next)?;
+        c = t.provider.read(t, &p.saved)?;
+    }
+    if let Some(last) = p.saved.get(&c.profile).filter(|last| remind && **last != c) {
+        change(t, &c, last)?;
         c = t.provider.read(t, &p.saved)?;
     }
     s.observe(&c);
@@ -428,7 +454,7 @@ pub fn start() {
                 // Pair changes behind a receiver do not generate USB arrival events.
                 if api
                     .device_list()
-                    .any(|d| d.vendor_id() == 0x0b05 && d.product_id() == 0x1ace)
+                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff)))
                 {
                     interval = 15;
                 }
@@ -442,7 +468,7 @@ pub fn start() {
                         if t.device.capabilities.contains(&"battery") {
                             match t.provider.battery(&t) {
                                 Ok((percent, charging)) => {
-                                    t.device.battery = Some(percent);
+                                    t.device.battery = percent;
                                     t.device.charging = charging
                                 }
                                 Err(_) if t.device.connection != "USB" => continue,

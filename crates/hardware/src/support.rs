@@ -57,6 +57,8 @@ pub fn open(page: &str) -> Result<(), String> {
         "windows-update" => "ms-settings:windowsupdate-optionalupdates".to_string(),
         "razer" => "https://dl.razerzone.com/master-guides/HammerheadHyperSpeedforPS/RazerHammerheadHyperSpeedforPS-en.pdf".to_string(),
         "via" => "https://usevia.app".to_string(),
+        "ghub" => "https://www.logitechg.com/innovation/g-hub.html".to_string(),
+        "options" => "https://www.logitech.com/software/logi-options-plus.html".to_string(),
         "synapse" => "https://www.razer.com/synapse".to_string(),
         _ => {
     let code = code().ok_or("Model code not found.")?;

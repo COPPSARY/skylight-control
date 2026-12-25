@@ -115,7 +115,7 @@ pub fn desk(view: &str) -> crate::desk::Desk {
             for key in parts {
                 d.edit(Edit::Device(match key.parse() {
                     Ok(key) => Step::Key(key),
-                    _ => Step::Button("Back"),
+                    _ => Step::Button(key.replace('_', " ")),
                 }));
             }
         }

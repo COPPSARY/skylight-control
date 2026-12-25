@@ -371,6 +371,7 @@ impl Provider for Asus {
                         } else {
                             ["Static", "Breathing", "Cycle", "Reactive", "Wave"].map(String::from).into()
                         },
+                        buttons: if mouse { BUTTONS[1..].iter().map(|b| b.0.into()).collect() } else { vec![] },
                         ..Default::default()
                     },
                     rules: Rules::default(),
@@ -395,9 +396,9 @@ impl Provider for Asus {
         }
         list
     }
-    fn battery(&self, t: &Target) -> Result<(u8, bool)> {
+    fn battery(&self, t: &Target) -> Result<(Option<u8>, bool)> {
         let (percent, charging, _, _) = power(&Link::open(t)?, t.device.kind == "mouse")?;
-        Ok((percent, charging))
+        Ok((Some(percent), charging))
     }
     fn read(&self, t: &Target, saved: &BTreeMap<u8, Config>) -> Result<Config> {
         read(t, saved)

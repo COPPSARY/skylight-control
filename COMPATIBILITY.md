@@ -19,6 +19,7 @@ This is about version 0.2.1 on Windows. On any computer, the panel shows what Wi
 
 | Device | Connection | Level | What |
 | --- | --- | --- | --- |
+| Logitech mice, keyboards and headsets that speak HID++, G and MX included | USB, Bluetooth and receivers (Bolt, Unifying, Lightspeed, Nano) | Built | Each tells what it can do: DPI, polling, light, battery, scroll wheels, Fn row, key light, sidetone. With onboard memory also profiles, DPI stages and buttons, with readback. Older ones show their battery |
 | Keyboards with VIA firmware, as most made with QMK have: 2,064 known models, among them Keychron, Akko and MonsGeek | USB | Built | Every key on every layer, effects, colour, speed and brightness, with readback. One that is not in the library gets its light |
 | Other ASUS accessories | Bluetooth | Partial | Recognised when Windows tells the exact name and maker. Use USB to set them up |
 | Other sound devices | Any | Partial | Volume and mute through Windows |
@@ -49,7 +50,7 @@ Preferences and opt-in device rules live in `%APPDATA%\SkylightControl\settings.
 
 ## Protocol references and fixtures
 
-The device library in `crates/hardware/data` is made by `tools/firmware/library.py` from public sources. Each file names its source in the first line. `via.z` is packed and holds names, key positions and effects from the [VIA definitions](https://github.com/the-via/keyboards), under GPL-3.0. The Razer table holds facts from [OpenRazer](https://github.com/openrazer/openrazer): product IDs, names, limits and message numbers.
+The device library in `crates/hardware/data` is made by `tools/firmware/library.py` from public sources. Each file names its source in the first line. Logitech needs no list. Its messages are described by [libratbag](https://github.com/libratbag/libratbag) (MIT) and [Solaar](https://github.com/pwr-Solaar/Solaar), of which only facts are used. `via.z` is packed and holds names, key positions and effects from the [VIA definitions](https://github.com/the-via/keyboards), under GPL-3.0. The Razer table holds facts from [OpenRazer](https://github.com/openrazer/openrazer): product IDs, names, limits and message numbers.
 
 The ASUS report formats, product IDs and Azoth layout are based on the GPL-3.0 [G-Helper peripheral implementation](https://github.com/seerge/g-helper/tree/main/app/Peripherals) by seerge and contributors, including the [Harpe Ace Mini](https://github.com/seerge/g-helper/blob/main/app/Peripherals/Mouse/Models/HarpeAceMini.cs), [Azoth](https://github.com/seerge/g-helper/blob/main/app/Peripherals/Keyboard/Models/Azoth.cs) and [internal Aura controller IDs](https://github.com/seerge/g-helper/blob/main/app/USB/AsusHid.cs).
 

@@ -8,8 +8,27 @@ pub fn devices() -> Value {
         "charging": id == "azoth", "profiles": profiles, "limits": limits, "capabilities": capabilities, "rules": rules, "error": null,
     });
     let limits = |dpi: u32, stages: &[u8], rates: &[u16], effects: &[&str], tool: Option<[&str; 2]>| json!({
-        "dpi": [100, dpi, 50], "stages": stages, "rates": rates, "effects": effects, "tool": tool, "layers": 0, "keys": [], "actions": [],
+        "dpi": [100, dpi, 50], "stages": stages, "rates": rates, "effects": effects, "tool": tool, "layers": 0, "keys": [], "actions": [], "buttons": [], "more": [],
     });
+    let mut ace = limits(42_000, &[2, 3, 4], &[125, 250, 500, 1000], &["Static", "Breathing", "Cycle", "Reactive", "Battery", "Off"], None);
+    ace["buttons"] = json!(["Right click", "Middle click", "Back", "Forward", "DPI switch", "Scroll up", "Scroll down"]);
+    let mut memory = limits(25_600, &[1, 2, 3, 4, 5], &[125, 250, 500, 1000], &["Off", "Static", "Cycle", "Breathing"], Some(["ghub", "Logitech G HUB"]));
+    memory["buttons"] = json!((1..=8).map(|n| format!("Button {n}")).collect::<Vec<_>>());
+    memory["actions"] = json!([
+        ["", ["Nothing"]], ["Mouse", ["Left click", "Right click", "Middle click", "Back", "Forward", "DPI up", "DPI down", "DPI switch"]],
+        ["Media", ["Play / pause", "Mute", "Volume up", "Volume down"]], ["Shortcuts", ["Ctrl+C", "Ctrl+V"]], ["Letters", ('A'..='Z').collect::<Vec<_>>()],
+    ]);
+    let choice = |id: &str, name: &str, note: &str, names: &[&str]| json!({
+        "id": id, "name": name, "note": note, "names": names, "range": if names.is_empty() { [0, 100, 5] } else { [0; 3] }, "unit": "%",
+    });
+    let mut office = limits(8000, &[], &[], &[], Some(["options", "Logi Options+"]));
+    office["more"] = json!([
+        choice("wheel", "Scroll wheel", "Both: in steps, and free as soon as it is turned fast.", &["Free", "In steps", "Both"]),
+        choice("reverse", "Scroll the other way round", "", &["Off", "On"]),
+        choice("thumb", "Turn the thumb wheel the other way round", "", &["Off", "On"]),
+    ]);
+    let mut headset = limits(0, &[], &[], &[], Some(["ghub", "Logitech G HUB"]));
+    headset["more"] = json!([choice("sidetone", "Hear your own voice", "", &[])]);
     let mut keymap = limits(0, &[], &[], &VIA, Some(["via", "VIA"]));
     keymap["layers"] = json!(4);
     keymap["keys"] = json!(full().iter().map(|k| k.0).collect::<Vec<_>>());
@@ -21,7 +40,7 @@ pub fn devices() -> Value {
     let light = ["Static", "Cycle", "Off", "Wave", "Breathing"];
     json!([
         one("ace", "ROG Harpe Ace Mini", "mouse", "Omni 2.4 GHz", Some(82), 5,
-            limits(42_000, &[2, 3, 4], &[125, 250, 500, 1000], &["Static", "Breathing", "Cycle", "Reactive", "Battery", "Off"], None),
+            ace,
             &["sleep", "lighting", "brightness", "sync", "profiles", "battery", "threshold", "mapping", "dpi", "sensor", "polling"]),
         one("azoth", "ROG Azoth", "keyboard", "USB", Some(65), 6,
             limits(0, &[], &[], &["Static", "Breathing", "Cycle", "Reactive", "Wave"], None),
@@ -33,6 +52,10 @@ pub fn devices() -> Value {
             limits(0, &[], &[], &light, synapse), &["lighting", "brightness", "sync", "recalled"]),
         one("via", "Full-size keyboard", "keyboard", "USB", None, 1, keymap,
             &["lighting", "sync", "brightness", "speed", "keymap"]),
+        one("g502", "Logitech G502 X PLUS", "mouse", "2.4 GHz", Some(77), 3, memory,
+            &["dpi", "polling", "lighting", "sync", "speed", "profiles", "buttons", "battery"]),
+        one("mx", "Logitech MX Master 3S", "mouse", "Bluetooth", Some(50), 1, office, &["dpi", "more", "battery"]),
+        one("headset", "Logitech PRO X Wireless", "headset", "2.4 GHz", Some(64), 1, headset, &["more", "battery"]),
         one("mat", "Razer Goliathus", "light", "USB", None, 1, limits(0, &[], &[], &light[..3], synapse), &["lighting", "sync", "recalled"]),
     ])
 }
@@ -74,6 +97,29 @@ pub fn profile(id: &str) -> Value {
             "profile": 0, "sleep": 0, "low": null, "mouse": null, "oled": null, "oledBrightness": null, "animation": null, "bindings": bindings,
             "light": {"effect": "Static", "color": [0, 113, 227], "speed": 1, "brightness": 80, "keys": []},
         });
+    }
+    let none = json!({
+        "profile": 0, "sleep": 0, "low": null, "light": null, "mouse": null, "oled": null, "oledBrightness": null, "animation": null, "bindings": {},
+    });
+    let with = |more: Value| {
+        let mut all = none.clone();
+        all.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+        all
+    };
+    match id {
+        "g502" => return with(json!({
+            "mouse": {"dpi": [800, 1200, 1600, 2400, 3200], "active": 2, "polling": 1000, "lift": 0, "snapping": false},
+            "light": {"effect": "Breathing", "color": [0, 113, 227], "speed": 1, "brightness": 100, "keys": []},
+            "bindings": {
+                "Button 1": "Left click", "Button 2": "Right click", "Button 3": "Middle click", "Button 4": "Back", "Button 5": "Forward",
+                "Button 6": "DPI switch", "Button 7": "Macro 0308", "Button 8": "Mute",
+            },
+        })),
+        "mx" => return with(json!({
+            "mouse": {"dpi": [1000], "active": 0, "polling": 0, "lift": 0, "snapping": false}, "more": {"wheel": 1, "reverse": 0, "thumb": 0},
+        })),
+        "headset" => return with(json!({"more": {"sidetone": 30}})),
+        _ => {}
     }
     let light = json!({"effect": "Static", "color": [74, 164, 255], "speed": 1, "brightness": 75, "keys": []});
     let mouse = |dpi: Value, active: u8| json!({"dpi": dpi, "active": active, "polling": 1000, "lift": 0, "snapping": false});
