@@ -1,0 +1,30 @@
+# Publishes the website again when a release is published or its notes are changed,
+# so its download, checksum and changelog fit. Without the secret the website still
+# does it by itself: it looks every 15 minutes.
+#
+# The secret WEBSITE_TOKEN is a fine-grained token of someone in COPPSARY, for the
+# repository skylight-control.website only, with "Actions: Read and write".
+name: Update the website
+
+on:
+  release:
+    types: [published, edited, unpublished, deleted]
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  start:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Start "Publish the site" there
+        env:
+          GH_TOKEN: ${{ secrets.WEBSITE_TOKEN }}
+        run: |
+          if [ -z "$GH_TOKEN" ]; then
+            echo "::notice::There is no secret WEBSITE_TOKEN, so the website follows within about 15 minutes by itself."
+          elif ! gh workflow run deploy.yml --repo COPPSARY/skylight-control.website --ref main; then
+            echo "::error::WEBSITE_TOKEN is expired or not allowed. The website still follows by itself. For a new one, see the top of website.yml, then run: gh secret set WEBSITE_TOKEN -R COPPSARY/skylight-control"
+            exit 1
+          fi
