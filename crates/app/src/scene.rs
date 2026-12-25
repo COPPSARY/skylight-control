@@ -153,7 +153,7 @@ impl PanelScene {
         let (soft, less) = soft.as_ref().map_or((content, 1.0), |s| (&s.0, s.1));
         let middle = |size: u32, corner: f32, from: f32| (corner * scale - from) * (1.0 - zoom) + size as f32 / 2.0 * zoom;
         let at = (middle(w, corner.0, origin.0), middle(h, corner.1, origin.1));
-        layer::put(&mut page, soft, at, zoom * less, self.shown.opacity());
+        layer::put(&mut page, soft, at, zoom * less, self.shown.opacity(), None);
         Some(Patch { page, at: (0, 0) })
     }
 }

@@ -187,7 +187,7 @@ impl Content {
             // On whole pixels, or it would be blurred once more.
             at = ((at.0 - hw).round() + hw, (at.1 - hh).round() + hh);
         }
-        layer::put(p.canvas, &page, at, zoom, self.layer.opacity() * shown.opacity() * p.alpha);
+        layer::put(p.canvas, &page, at, zoom, self.layer.opacity() * shown.opacity() * p.alpha, None);
     }
 }
 

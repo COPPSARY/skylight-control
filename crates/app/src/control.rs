@@ -1,0 +1,169 @@
+//! What a touch leads to: do it, ask first, or say why not.
+use crate::view::panel::{Act, What};
+use armourless_core::state::{mode_name, Gpu, State};
+use serde_json::{json, Value};
+
+/// A request for the hardware, and what to show meanwhile.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Task {
+    pub what: Option<What>,
+    pub name: &'static str,
+    pub args: Value,
+    pub text: String,
+}
+
+#[derive(Clone, Debug, PartialEq)]
+pub struct Question {
+    pub title: &'static str,
+    pub body: &'static str,
+    pub action: &'static str,
+    pub cancel: &'static str,
+    pub task: Task,
+}
+
+#[derive(Debug, PartialEq)]
+pub enum Plan {
+    Run(Task),
+    Ask(Question),
+    Refuse(&'static str),
+    Nothing,
+}
+
+fn task(what: impl Into<Option<What>>, name: &'static str, args: Value, text: impl Into<String>) -> Task {
+    Task { what: what.into(), name, args, text: text.into() }
+}
+
+pub fn plan(act: &Act, s: &State) -> Plan {
+    Plan::Run(match act {
+        Act::Mode(m) => task(What::Mode, "set_mode", json!({"mode": m}), format!("Applying {}\u{2026}", mode_name(*m))),
+        Act::Refresh(hz) => task(What::Screen, "set_refresh", json!({"hz": hz}), "Changing refresh rate\u{2026} screen may blink"),
+        Act::Overdrive(on) => task(None, "set_overdrive", json!({"on": on}), ""),
+        Act::Charge(l) => task(What::Charge, "set_charge_limit", json!({"limit": l}), ""),
+        Act::Keys(l) => task(What::Keys, "set_keyboard", json!({"level": l}), ""),
+        Act::Graphics(to) => return graphics(*to, s),
+        Act::Restart => {
+            return Plan::Ask(Question {
+                title: "Restart now?",
+                body: "Save your work first. The computer restarts immediately.",
+                action: "Restart",
+                cancel: "Cancel",
+                task: task(None, "restart_pc", json!({"confirmed": true}), "Restarting\u{2026}"),
+            })
+        }
+        Act::Lighting | Act::Details | Act::Devices | Act::Updates | Act::Close | Act::Answer(_) => return Plan::Nothing,
+    })
+}
+
+/// Can close apps or needs a restart, so it mostly asks.
+fn graphics(to: Gpu, s: &State) -> Plan {
+    let from = s.gpu;
+    if to == Gpu::Eco && from == Some(Gpu::Ultimate) {
+        return Plan::Refuse("Switch to Standard and restart first, then choose Eco.");
+    }
+    let text = match (from, to) {
+        (_, Gpu::Eco) => "Turning off the graphics card\u{2026} up to 20 s",
+        (Some(Gpu::Eco), _) => "Turning on the graphics card\u{2026} up to 20 s",
+        _ => "Preparing the switch\u{2026}",
+    };
+    let task = task(What::Graphics, "set_gpu", json!({"mode": to, "confirmed": true}), text);
+    let (title, body, action) = match (from, to) {
+        (Some(Gpu::Eco), Gpu::Standard) => return Plan::Run(task),
+        (_, Gpu::Eco) => (
+            "Turn off the graphics card?",
+            "Apps using it (games, editors, some browsers) may close or stop responding, so save your work first. \
+             Displays connected through its ports will go blank.",
+            "Switch to Eco",
+        ),
+        (_, Gpu::Ultimate) => (
+            "Switch to Ultimate?",
+            "The built-in screen will run directly on the graphics card after a restart. Battery life will be shorter, \
+             and Eco is unavailable until you switch back. If BitLocker is on, Windows may ask for your recovery key \
+             after the restart. Have it ready.",
+            "Switch",
+        ),
+        (_, Gpu::Standard) => (
+            "Leave Ultimate mode?",
+            "The graphics card returns to Standard after a restart. If BitLocker is on, Windows may ask for your \
+             recovery key. Have it ready.",
+            "Switch",
+        ),
+    };
+    Plan::Ask(Question { title, body, action, cancel: "Cancel", task })
+}
+
+/// Something that happened outside the panel but needs an answer there.
+pub fn asked(name: &str, data: &Value, s: &State) -> Plan {
+    match name {
+        "gpu-request" => match serde_json::from_value(data.clone()) {
+            Ok(to) if Some(to) != s.gpu => graphics(to, s),
+            _ => Plan::Nothing,
+        },
+        "gpu-auto-eco" => Plan::Ask(Question {
+            title: "On battery: turn off the graphics card?",
+            body: "Automatic graphics switches to Eco to save battery. Apps using the graphics card may close or stop \
+                   responding, so save your work first.",
+            action: "Switch to Eco",
+            cancel: "Keep it on",
+            task: task(
+                What::Graphics, "set_auto_gpu", json!({"on": true, "confirmed": true}),
+                "Turning off the graphics card\u{2026} up to 20 s",
+            ),
+        }),
+        _ => Plan::Nothing,
+    }
+}
+
+/// What to say once it is done, and whether that is an error.
+pub fn outcome(task: &Task, result: &Result<Value, String>) -> Option<(String, bool)> {
+    match result {
+        Err(why) => Some((why.clone(), true)),
+        Ok(restart) if task.name == "set_gpu" => {
+            let text = if restart == &json!(true) { "Restart to finish switching." } else { "Graphics changed." };
+            Some((text.into(), false))
+        }
+        Ok(_) => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn at(gpu: Gpu) -> State {
+        State { gpu: Some(gpu), ..Default::default() }
+    }
+
+    #[test]
+    fn switching_graphics_asks_whenever_something_can_be_lost() {
+        use Gpu::*;
+        let kind = |from, to| match plan(&Act::Graphics(to), &at(from)) {
+            Plan::Run(t) => ("run", t.args),
+            Plan::Ask(q) => ("ask", q.task.args),
+            Plan::Refuse(_) => ("no", Value::Null),
+            Plan::Nothing => ("", Value::Null),
+        };
+        assert_eq!(kind(Eco, Standard).0, "run");
+        assert_eq!(kind(Ultimate, Eco).0, "no");
+        for (from, to) in [(Standard, Eco), (Standard, Ultimate), (Eco, Ultimate), (Ultimate, Standard)] {
+            assert_eq!(kind(from, to), ("ask", json!({"mode": to, "confirmed": true})), "{from:?} {to:?}");
+        }
+    }
+
+    #[test]
+    fn requests_from_keys_go_the_same_way() {
+        let s = at(Gpu::Standard);
+        assert_eq!(asked("gpu-request", &json!("eco"), &s), plan(&Act::Graphics(Gpu::Eco), &s));
+        assert_eq!(asked("gpu-request", &json!("standard"), &s), Plan::Nothing, "already there");
+        assert!(matches!(asked("gpu-auto-eco", &Value::Null, &s), Plan::Ask(q) if q.task.name == "set_auto_gpu"));
+        assert_eq!(asked("something else", &Value::Null, &s), Plan::Nothing);
+    }
+
+    #[test]
+    fn results_are_told() {
+        let Plan::Ask(q) = plan(&Act::Graphics(Gpu::Eco), &at(Gpu::Standard)) else { panic!() };
+        assert_eq!(outcome(&q.task, &Ok(json!(true))).unwrap().0, "Restart to finish switching.");
+        assert_eq!(outcome(&q.task, &Err("busy".into())), Some(("busy".into(), true)));
+        let Plan::Run(t) = plan(&Act::Mode(1), &State::default()) else { panic!() };
+        assert_eq!((t.name, outcome(&t, &Ok(Value::Null))), ("set_mode", None));
+    }
+}

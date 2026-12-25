@@ -1,9 +1,11 @@
 //! Armourless on Windows: one thread draws, and only while something moves.
 mod behind;
 mod surface;
+mod tray;
 
+use crate::control::{self, Plan, Task};
 use crate::scene::{pixels, Area, Behind, PanelScene, PillScene};
-use crate::view::panel::{Act, Panel, AIR, WIDTH};
+use crate::view::panel::{Act, Key, Panel, AIR, WIDTH};
 use crate::view::pill::Pill;
 use armourless_core::event::{Event, Notice};
 use armourless_core::state::State;
@@ -11,10 +13,13 @@ use armourless_glass::controls::{Point, Pointer};
 use armourless_glass::text::Text;
 use armourless_glass::Theme;
 use behind::Watch;
+use serde_json::Value;
 use std::cell::RefCell;
+use std::collections::VecDeque;
 use std::sync::mpsc::{channel, Receiver, Sender};
 use std::time::Instant;
 use surface::{instance, register, Surface};
+use tray::{Choice, Tray, WM_TRAY};
 use windows::core::{w, Result};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Dwm::DwmFlush;
@@ -25,7 +30,13 @@ use windows::Win32::UI::WindowsAndMessaging::*;
 
 const WM_WAKE: u32 = WM_APP + 1;
 const WM_MOUSELEAVE: u32 = 0x02A3;
+/// Someone started the program a second time.
+const WM_AGAIN: u32 = WM_APP + 3;
 const PILL_TIMER: usize = 1;
+const REFRESH_TIMER: usize = 2;
+const NOTE_TIMER: usize = 3;
+/// How often readings are taken while the panel is open, in milliseconds.
+const REFRESH: u32 = 2000;
 /// How long the pill stays, in milliseconds.
 const STAY: u32 = 1600;
 /// Air around the panel on the screen, in DIPs.
@@ -35,12 +46,24 @@ const GAP: f32 = 12.0;
 #[derive(Clone, Copy)]
 enum Input {
     Pointer(Pointer),
-    Key(VIRTUAL_KEY),
+    Key(VIRTUAL_KEY, bool),
     /// The user turned to another window.
     Away,
-    Timer,
+    Timer(usize),
     Screen,
+    /// Colours or settings of Windows.
+    Settings,
+    Tray(u32),
+    /// The taskbar is new and knows no icons.
+    Taskbar,
+    Again,
+    Shortcut(usize),
 }
+
+/// Asks for something from the hardware, or from something that pretends to be it.
+type Ask = fn(&str, Value) -> std::result::Result<Value, String>;
+
+static TASKBAR: std::sync::OnceLock<u32> = std::sync::OnceLock::new();
 
 thread_local! {
     static INBOX: RefCell<Vec<Input>> = const { RefCell::new(vec![]) };
@@ -51,6 +74,8 @@ enum Post {
     Event(Event),
     PanelBehind(RECT, Behind, Option<Area>),
     PillBehind(Behind),
+    State(std::result::Result<Box<State>, String>),
+    Done(Task, std::result::Result<Value, String>),
 }
 
 /// Wakes the drawing thread with something for it.
@@ -86,9 +111,14 @@ unsafe extern "system" fn input(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
                 let _ = ReleaseCapture();
             }
             WM_MOUSELEAVE => tell(Input::Pointer(Pointer::Leave)),
-            WM_KEYDOWN => tell(Input::Key(VIRTUAL_KEY(w.0 as u16))),
+            WM_KEYDOWN => tell(Input::Key(VIRTUAL_KEY(w.0 as u16), GetKeyState(VK_SHIFT.0 as i32) < 0)),
             WM_ACTIVATE if w.0 & 0xffff == 0 => tell(Input::Away),
-            WM_TIMER => tell(Input::Timer),
+            WM_TIMER => tell(Input::Timer(w.0)),
+            WM_SETTINGCHANGE => tell(Input::Settings),
+            WM_TRAY => tell(Input::Tray(l.0 as u32)),
+            WM_AGAIN => tell(Input::Again),
+            WM_HOTKEY => tell(Input::Shortcut(w.0)),
+            _ if Some(&m) == TASKBAR.get() => tell(Input::Taskbar),
             WM_DISPLAYCHANGE | WM_DPICHANGED => tell(Input::Screen),
             WM_MOUSEACTIVATE => return LRESULT(MA_ACTIVATE as isize),
             _ => return DefWindowProcW(h, m, w, l),
@@ -158,9 +188,22 @@ struct App {
     pill_watch: Option<Watch>,
     /// Where the user left the panel.
     place: Option<(i32, i32)>,
-    state: State,
-    /// Changes nothing on the computer.
-    play: bool,
+    /// What was last read. None before the first time.
+    state: Option<State>,
+    ask: Ask,
+    /// A reading is on its way.
+    reading: bool,
+    running: bool,
+    tasks: VecDeque<Task>,
+    /// Questions from elsewhere, until there is something to show them on.
+    asked: Vec<(&'static str, Value)>,
+    tray: Option<Tray>,
+    /// When the user last turned away from the panel.
+    away: Option<Instant>,
+    toggled: Option<Instant>,
+    quit: bool,
+    /// The panel opens as soon as there is something to show.
+    wanted: bool,
     /// Shows up in screenshots. Then the glass cannot follow what is behind it.
     seen: bool,
 }
@@ -171,16 +214,12 @@ impl App {
         if let Some(p) = &mut self.panel {
             p.open = true;
             p.scene.show(true);
-            unsafe {
-                let _ = ShowWindow(self.input, SW_SHOW);
-                let _ = SetForegroundWindow(self.input);
-            }
+            self.front();
             return Ok(());
         }
-        let mut panel = Panel::new(self.state.clone());
-        if self.play {
-            panel.counts(2, 3);
-        }
+        // The answer opens it when there was none before.
+        let Some(state) = self.state.clone() else { return Ok(()) };
+        let panel = Panel::new(state);
         let mut scene = PanelScene::new(panel, self.theme, scale);
         let size = pixels(scene.panel.size(), scale);
         let air = ((AIR - GAP) * scale) as i32;
@@ -202,11 +241,181 @@ impl App {
         let first = p.scene.frame(&self.text);
         p.surface.paint(&first, p.size())?;
         p.surface.show();
+        self.panel = Some(p);
+        self.front();
+        Ok(())
+    }
+
+    fn front(&mut self) {
+        self.away = None;
         unsafe {
             let _ = ShowWindow(self.input, SW_SHOW);
             let _ = SetForegroundWindow(self.input);
+            SetTimer(Some(self.input), REFRESH_TIMER, REFRESH, None);
         }
-        self.panel = Some(p);
+    }
+
+    /// Opens the panel with fresh readings.
+    fn show(&mut self) -> Result<()> {
+        self.wanted = true;
+        self.read();
+        self.open()
+    }
+
+    fn toggle(&mut self) -> Result<()> {
+        let recent = |t: Option<Instant>, ms| t.is_some_and(|t| t.elapsed().as_millis() < ms);
+        // Some keys report twice.
+        if recent(self.toggled, 300) {
+            return Ok(());
+        }
+        self.toggled = Some(Instant::now());
+        let front = unsafe { GetForegroundWindow() } == self.input;
+        // A click on the tray icon takes the focus away first.
+        if self.panel.as_ref().is_some_and(|p| p.open) && (front || recent(self.away, 500)) {
+            self.close();
+            return Ok(());
+        }
+        self.show()
+    }
+
+    fn read(&mut self) {
+        // A reading from before a change would undo what the panel shows.
+        if self.reading || self.running {
+            return;
+        }
+        self.reading = true;
+        let (ask, mail) = (self.ask, self.mail.clone());
+        std::thread::spawn(move || {
+            let state = ask("get_state", Value::Null).and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string()));
+            mail.send(Post::State(state));
+        });
+    }
+
+    fn state(&mut self, new: std::result::Result<Box<State>, String>) -> Result<()> {
+        self.reading = false;
+        if self.running {
+            return Ok(());
+        }
+        match new {
+            Ok(new) => self.state = Some(*new),
+            Err(why) => {
+                self.say(Some((why, true)));
+                return Ok(());
+            }
+        }
+        if std::mem::take(&mut self.wanted) && self.panel.is_none() {
+            self.open()?;
+        }
+        let Some(state) = self.state.clone() else { return Ok(()) };
+        if let Some(p) = &mut self.panel {
+            let before = p.size();
+            p.scene.panel.set(state);
+            let after = p.size();
+            if before != after {
+                // It stands on its lower edge.
+                p.surface.at.1 += before.1 - after.1;
+                p.fit();
+                let area = p.area();
+                p.scene.look(&self.text, behind::grab(area), None);
+                self.panel_watch.iter().for_each(|w| w.set(Some(area)));
+            }
+        }
+        for (name, data) in std::mem::take(&mut self.asked) {
+            let Some(state) = &self.state else { continue };
+            let plan = control::asked(name, &data, state);
+            self.follow(plan, None);
+        }
+        Ok(())
+    }
+
+    fn follow(&mut self, plan: Plan, act: Option<&Act>) {
+        match plan {
+            Plan::Run(task) => self.start(task),
+            Plan::Refuse(why) => {
+                if let Some(p) = &mut self.panel {
+                    p.scene.panel.settle();
+                }
+                self.say(Some((why.into(), true)));
+            }
+            Plan::Ask(q) => {
+                if let Some(p) = &mut self.panel {
+                    let from = act.and_then(|a| p.scene.panel.place(a));
+                    p.scene.panel.ask(&self.text, q, from);
+                }
+            }
+            Plan::Nothing => {}
+        }
+    }
+
+    /// One after another. Of the same kind only the last one matters.
+    fn start(&mut self, task: Task) {
+        self.tasks.retain(|t| t.name != task.name);
+        self.tasks.push_back(task);
+        self.next();
+    }
+
+    fn next(&mut self) {
+        if self.running {
+            return;
+        }
+        let task = self.tasks.pop_front();
+        if let Some(p) = &mut self.panel {
+            p.scene.panel.wait(task.clone());
+        }
+        let Some(task) = task else { return };
+        self.running = true;
+        let (ask, mail) = (self.ask, self.mail.clone());
+        std::thread::spawn(move || {
+            let result = ask(task.name, task.args.clone());
+            mail.send(Post::Done(task, result));
+        });
+    }
+
+    fn done(&mut self, task: Task, result: std::result::Result<Value, String>) {
+        self.running = false;
+        self.next();
+        if let (Err(_), Some(p)) = (&result, &mut self.panel) {
+            p.scene.panel.settle();
+        }
+        if let Some(outcome) = control::outcome(&task, &result) {
+            self.say(Some(outcome));
+        }
+        self.read();
+    }
+
+    /// In the panel, or in the pill if nobody would see it there.
+    fn say(&mut self, what: Option<(String, bool)>) {
+        match (&mut self.panel, what) {
+            (Some(p), what) if p.open => {
+                let time = if what.as_ref().is_some_and(|w| w.1) { 6000 } else { 2500 };
+                if what.is_some() {
+                    unsafe { SetTimer(Some(self.input), NOTE_TIMER, time, None) };
+                }
+                p.scene.panel.say(what);
+            }
+            (_, Some((why, true))) => armourless_core::event::failed(why),
+            _ => {}
+        }
+    }
+
+    fn act(&mut self, act: Act) -> Result<()> {
+        match act {
+            Act::Close => self.close(),
+            Act::Answer(yes) => {
+                let task = self.panel.as_mut().and_then(|p| p.scene.panel.answer(yes));
+                if let Some(task) = task {
+                    self.start(task);
+                }
+            }
+            Act::Details | Act::Devices | Act::Updates | Act::Lighting => {
+                self.say(Some(("This part of the new app is not ready yet.".into(), false)));
+            }
+            act => {
+                let Some(p) = &self.panel else { return Ok(()) };
+                let plan = control::plan(&act, p.scene.panel.state());
+                self.follow(plan, Some(&act));
+            }
+        }
         Ok(())
     }
 
@@ -215,7 +424,11 @@ impl App {
             p.open = false;
             p.scene.show(false);
             self.place = (self.place.is_some()).then_some(p.surface.at);
-            let _ = unsafe { ShowWindow(self.input, SW_HIDE) };
+            self.wanted = false;
+            unsafe {
+                let _ = ShowWindow(self.input, SW_HIDE);
+                let _ = KillTimer(Some(self.input), REFRESH_TIMER);
+            }
         }
     }
 
@@ -252,10 +465,14 @@ impl App {
     fn event(&mut self, e: Event) -> Result<()> {
         match e {
             Event::Notice(n) => self.notice(&n)?,
-            Event::Show => self.open()?,
-            Event::Toggle if self.panel.as_ref().is_some_and(|p| p.open) => self.close(),
-            Event::Toggle => self.open()?,
-            Event::Changed | Event::Ask(..) | Event::News(..) => {}
+            Event::Show => self.show()?,
+            Event::Toggle => self.toggle()?,
+            Event::Changed if self.panel.is_some() => self.read(),
+            Event::Ask(name, data) => {
+                self.asked.push((name, data));
+                self.show()?;
+            }
+            Event::Changed | Event::News(..) => {}
         }
         Ok(())
     }
@@ -263,9 +480,40 @@ impl App {
     fn input(&mut self, i: Input) -> Result<()> {
         match i {
             Input::Pointer(e) => self.pointer(e)?,
-            Input::Key(VK_ESCAPE) => self.close(),
-            Input::Key(_) | Input::Away => {}
-            Input::Timer => {
+            Input::Key(key, shift) => {
+                let key = match key {
+                    VK_TAB if shift => Key::Back,
+                    VK_TAB | VK_DOWN => Key::Next,
+                    VK_UP => Key::Back,
+                    VK_LEFT => Key::Left,
+                    VK_RIGHT => Key::Right,
+                    VK_RETURN | VK_SPACE => Key::Press,
+                    VK_ESCAPE => Key::Escape,
+                    _ => return Ok(()),
+                };
+                let act = self.panel.as_mut().filter(|p| p.open).and_then(|p| p.scene.panel.key(key));
+                if let Some(act) = act {
+                    self.act(act)?;
+                }
+            }
+            Input::Away => self.away = Some(Instant::now()),
+            Input::Settings => self.tray.iter().for_each(Tray::update),
+            Input::Taskbar => self.tray.iter().for_each(Tray::again),
+            Input::Again => self.show()?,
+            Input::Shortcut(id) => tray::pressed(id),
+            Input::Tray(WM_LBUTTONUP) => self.toggle()?,
+            Input::Tray(WM_RBUTTONUP) => match self.tray.as_ref().and_then(Tray::menu) {
+                Some(Choice::Show) => self.show()?,
+                Some(Choice::Quit) => self.quit = true,
+                None => {}
+            },
+            Input::Tray(_) => {}
+            Input::Timer(REFRESH_TIMER) => self.read(),
+            Input::Timer(NOTE_TIMER) => {
+                let _ = unsafe { KillTimer(Some(self.input), NOTE_TIMER) };
+                self.say(None);
+            }
+            Input::Timer(_) => {
                 let _ = unsafe { KillTimer(Some(self.input), PILL_TIMER) };
                 if let Some((scene, _)) = &mut self.pill {
                     scene.pill.hide();
@@ -299,7 +547,7 @@ impl App {
             Pointer::Leave => Pointer::Leave,
         };
         match e {
-            Pointer::Down(at) if p.scene.panel.title().holds(at) => p.drag = Some((mouse, p.surface.at)),
+            Pointer::Down(at) if p.scene.panel.title().holds(at) && !p.scene.panel.asking() => p.drag = Some((mouse, p.surface.at)),
             Pointer::Move(_) => {
                 if let Some((from, at)) = p.drag {
                     p.surface.place((at.0 + mouse.x - from.x, at.1 + mouse.y - from.y));
@@ -315,51 +563,16 @@ impl App {
             _ => {}
         }
         match p.scene.panel.pointer(e) {
-            Some(Act::Close) => self.close(),
-            Some(act) if self.play => self.pretend(act)?,
-            _ => {}
+            Some(act) => self.act(act),
+            None => Ok(()),
         }
-        Ok(())
-    }
-
-    /// Answers like a laptop would, for looking at the panel without one.
-    fn pretend(&mut self, act: Act) -> Result<()> {
-        use armourless_core::state::{mode_name, BACKLIGHT};
-        let s = &mut self.state;
-        let say = |kind: &str, label: String, value| Notice { kind: kind.into(), label, value };
-        let notice = match act {
-            Act::Mode(m) => {
-                s.mode = Some(m);
-                say("mode", mode_name(m).into(), m)
-            }
-            Act::Graphics(g) => {
-                s.gpu = Some(g);
-                return Ok(());
-            }
-            Act::Refresh(hz) => {
-                s.display.iter_mut().for_each(|d| d.hz = hz);
-                say("display", format!("{hz} Hz"), hz)
-            }
-            Act::Overdrive(on) => {
-                s.overdrive = Some(on);
-                return Ok(());
-            }
-            Act::Charge(l) => {
-                s.charge_limit = Some(l);
-                return Ok(());
-            }
-            Act::Keys(k) => {
-                s.keyboard = Some(k);
-                say("keyboard", BACKLIGHT[k as usize & 3].into(), k)
-            }
-            _ => return Ok(()),
-        };
-        self.notice(&notice)
     }
 
     fn mail(&mut self, p: Post) -> Result<()> {
         match p {
             Post::Event(e) => self.event(e)?,
+            Post::State(s) => self.state(s)?,
+            Post::Done(task, result) => self.done(task, result),
             Post::PanelBehind(area, b, changed) => {
                 if let Some(p) = self.panel.as_mut().filter(|p| p.area() == area) {
                     p.scene.look(&self.text, Some(b), changed);
@@ -409,7 +622,40 @@ impl App {
     }
 }
 
+/// Things the program is started for that need no window. The code it ends with.
+fn errand(args: &[String]) -> Option<i32> {
+    use armourless_hardware::{device, downloads, services};
+    let is = |name: &str| args.first().is_some_and(|a| a == name);
+    if is("--missing-driver") {
+        // The rest counts from the name of the program.
+        let all: Vec<String> = std::env::args().collect();
+        return Some(downloads::drivers::helper(&all));
+    }
+    // Started with more rights by the services section.
+    if is("--service-action") {
+        let ok = args.len() == 4 && args[3] == "--confirmed" && services::change(&args[2], &args[1], true).is_ok();
+        return Some(!ok as i32);
+    }
+    if is("--probe") {
+        device::probe();
+        return Some(0);
+    }
+    if is("--diagnostics") {
+        println!("{}", serde_json::to_string_pretty(&device::state()).unwrap_or_default());
+        return Some(0);
+    }
+    None
+}
+
 pub fn run(args: &[String]) -> Result<()> {
+    if let Some(code) = errand(args) {
+        std::process::exit(code);
+    }
+    let play = cfg!(feature = "preview") && args.first().is_some_and(|a| a == "--try");
+    let has = |name: &str| play && args.iter().any(|a| a == name);
+    if !play && !tray::alone()? {
+        return Ok(());
+    }
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
     register(w!("ArmourlessInput"), Some(input));
     let style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
@@ -425,18 +671,27 @@ pub fn run(args: &[String]) -> Result<()> {
     let mail = Mail(send, window.0 as isize);
     let events = mail.clone();
     armourless_core::event::listen(move |e| events.send(Post::Event(e)));
+    #[cfg(feature = "preview")]
+    let pretend: Ask = if has("--real") { crate::shot::look } else { crate::shot::pretend };
+    #[cfg(not(feature = "preview"))]
+    let pretend: Ask = |_, _| Err(String::new());
+    let real: Ask = armourless_hardware::requests::call;
     let mut app = App {
         text: Text::new(), theme: Theme::default(), mail, post, input: window, panel: None, panel_watch: None, pill: None,
-        pill_watch: None, place: None, state: State::default(), play: false, seen: false,
+        pill_watch: None, place: None, state: None, ask: if play { pretend } else { real }, reading: false, running: false,
+        tasks: VecDeque::new(), asked: vec![], tray: None, away: None, toggled: None, quit: false, wanted: false,
+        seen: has("--seen"),
     };
-    #[cfg(feature = "preview")]
-    if args.first().is_some_and(|a| a == "--try") {
-        app.play = true;
-        app.seen = args.iter().any(|a| a == "--seen");
-        app.state = crate::shot::sample();
-        app.open()?;
+    if has("--stay") {
+        app.tray = Some(Tray::new(window));
     }
-    let _ = args;
+    if !play {
+        let _ = TASKBAR.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
+        app.tray = Some(Tray::new(window));
+        tray::shortcuts(window);
+        armourless_hardware::start();
+    }
+    app.show()?;
     let mut last: Option<Instant> = None;
     loop {
         let mut m = MSG::default();
@@ -455,6 +710,9 @@ pub fn run(args: &[String]) -> Result<()> {
         while let Ok(p) = app.post.try_recv() {
             app.mail(p)?;
         }
+        if app.quit {
+            return Ok(());
+        }
         let now = Instant::now();
         // After a rest, or a very long frame, motion goes on where it was.
         let t = last.map_or(1.0 / 120.0, |l| (now - l).as_secs_f32().min(0.04));
@@ -464,7 +722,7 @@ pub fn run(args: &[String]) -> Result<()> {
             let _ = unsafe { DwmFlush() };
         } else {
             last = None;
-            if app.play && app.panel.is_none() && app.pill.is_none() {
+            if play && app.tray.is_none() && !app.wanted && app.panel.is_none() && app.pill.is_none() {
                 return Ok(());
             }
             unsafe { WaitMessage()? };

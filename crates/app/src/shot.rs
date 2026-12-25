@@ -20,6 +20,49 @@ pub fn sample() -> State {
     }
 }
 
+/// Reads the real laptop but never changes it.
+#[cfg(windows)]
+pub fn look(name: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
+    match name {
+        "get_state" => armourless_hardware::requests::call(name, args),
+        _ => Err("This only looks, so nothing was changed.".into()),
+    }
+}
+
+/// Answers like a laptop would, for looking at the panel without changing anything.
+#[cfg(windows)]
+pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
+    use serde_json::{from_value, json};
+    use std::sync::Mutex;
+    use std::time::Duration;
+    static STATE: Mutex<Option<State>> = Mutex::new(None);
+    std::thread::sleep(Duration::from_millis(match name {
+        "get_state" => 0,
+        "set_gpu" | "restart_pc" => 2500,
+        _ => 350,
+    }));
+    let mut state = STATE.lock().map_err(|e| e.to_string())?;
+    let s = state.get_or_insert_with(sample);
+    let part = |name: &str| args[name].clone();
+    match name {
+        "set_mode" => s.mode = from_value(part("mode")).ok(),
+        "set_refresh" => s.display.iter_mut().for_each(|d| d.hz = args["hz"].as_u64().unwrap_or(60) as u32),
+        "set_overdrive" => s.overdrive = args["on"].as_bool(),
+        "set_charge_limit" => s.charge_limit = from_value(part("limit")).ok(),
+        "set_keyboard" => s.keyboard = from_value(part("level")).ok(),
+        "set_gpu" => {
+            let to = from_value(part("mode")).ok();
+            let restart = to == Some(Gpu::Ultimate) || s.gpu == Some(Gpu::Ultimate);
+            (s.gpu, s.gpu_restart_pending) = (to, restart);
+            return Ok(json!(restart));
+        }
+        "restart_pc" => return Err("This is only a preview, so nothing restarts.".into()),
+        "get_state" => return serde_json::to_value(s).map_err(|e| e.to_string()),
+        _ => return Err(format!("{name} is not part of the preview.")),
+    }
+    Ok(json!(null))
+}
+
 fn number(s: &str) -> Result<f32, String> {
     s.parse().map_err(|_| format!("{s} is not a number"))
 }

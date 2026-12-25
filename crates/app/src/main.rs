@@ -1,4 +1,7 @@
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 // Linux has no window for these yet.
+#[cfg_attr(not(windows), allow(dead_code))]
+mod control;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod scene;
 #[cfg(feature = "preview")]

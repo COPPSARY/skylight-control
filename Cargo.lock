@@ -23,6 +23,8 @@ version = "0.1.2"
 dependencies = [
  "armourless-core",
  "armourless-glass",
+ "armourless-hardware",
+ "serde_json",
  "tiny-skia",
  "windows 0.101.0",
 ]

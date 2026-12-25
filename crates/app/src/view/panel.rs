@@ -1,9 +1,11 @@
 //! The panel: everything one reaches for, one row each.
+use super::parts::{Line, Sheet, Tone, Words};
+use crate::control::{Question, Task};
 use armourless_core::state::{Gpu, State, BACKLIGHT, BALANCED, EFFECTS, SILENT, TURBO};
 use armourless_glass::controls::{Button, Choice, Feel, Point, Pointer, Segments, Switch, SWITCH};
 use armourless_glass::icons::{self, Icon};
 use armourless_glass::paint::{rect, WHITE};
-use armourless_glass::text::{style, Align, Style};
+use armourless_glass::text::{style, Align, Style, Text};
 use armourless_glass::theme::{CORNER, GREEN, ORANGE, RED};
 use armourless_glass::{Backdrop, Colour, Painter, Rect, Theme};
 
@@ -20,6 +22,9 @@ const FOOT: f32 = 36.0;
 
 const TITLE: Style = style(16.0, 680.0, Align::Left);
 const NAME: Style = style(13.5, 580.0, Align::Left);
+/// Room for what is wrong with the driver.
+const TROUBLE: f32 = 72.0;
+const NOTE_BELOW: Style = style(12.5, 460.0, Align::Left);
 const NOTE: Style = style(12.0, 460.0, Align::Right);
 const VALUE: Style = style(20.0, 640.0, Align::Center);
 const SMALL: Style = style(11.5, 480.0, Align::Center);
@@ -46,7 +51,33 @@ pub enum Act {
     Details,
     Devices,
     Updates,
+    Restart,
     Close,
+    /// To the question that is open.
+    Answer(bool),
+}
+
+/// From the keyboard.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Key {
+    Next,
+    Back,
+    Left,
+    Right,
+    Press,
+    Escape,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Spot {
+    Row(usize),
+    Overdrive,
+    Lighting,
+    Details,
+    Close,
+    Devices,
+    Updates,
+    Restart,
 }
 
 struct Row {
@@ -64,9 +95,20 @@ pub struct Panel {
     devices: Button,
     updates: Button,
     swatch: (Rect, Feel),
+    restart: Button,
     hint: &'static str,
+    /// What just happened, until it is taken back.
+    notice: Option<(String, bool)>,
+    pending: Option<Task>,
+    line: Line,
+    sheet: Option<Sheet>,
+    /// Where the keyboard is, once it is used.
+    focus: Option<Spot>,
+    /// Runs while something is on its way.
+    time: f32,
     /// What has to be drawn again.
     dirty: Vec<Rect>,
+    all: bool,
     pub height: f32,
 }
 
@@ -112,18 +154,28 @@ impl Panel {
             state: State::default(), rows: vec![], overdrive: None, details: Button::new(Some(&icons::MIXER), ""),
             close: Button::new(Some(&icons::CROSS), ""), devices: Button::new(Some(&icons::MOUSE), "My devices"),
             updates: Button::new(Some(&icons::DOWNLOAD), "Updates"), swatch: (Rect::default(), Feel::default()),
-            hint: "", dirty: vec![], height: 0.0,
+            restart: Button::new(None, "Restart"), hint: "", notice: None, pending: None, line: Line::default(), sheet: None,
+            focus: None, time: 0.0, dirty: vec![], all: false, height: 0.0,
         };
         me.set(state);
         me
     }
 
+    #[cfg(feature = "preview")]
     pub fn counts(&mut self, devices: usize, updates: usize) {
         (self.devices.count, self.updates.count) = (devices, updates);
         self.dirty = vec![self.whole()];
     }
 
+    pub fn state(&self) -> &State {
+        &self.state
+    }
+
     pub fn set(&mut self, state: State) {
+        if state == self.state && !self.rows.is_empty() {
+            // The thumb may have gone ahead of an answer that never came.
+            return self.settle();
+        }
         let new = offers(&state);
         let same = new.len() == self.rows.len()
             && new.iter().zip(&self.rows).all(|(n, r)| n.0 == r.what && n.1.iter().map(|c| &c.label).eq(r.set.choices.iter().map(|c| &c.label)));
@@ -139,8 +191,118 @@ impl Panel {
             (s, on) => *s = on.map(Switch::new),
         }
         self.state = state;
+        self.aim();
         self.arrange();
         self.dirty = vec![self.whole()];
+        self.talk();
+    }
+
+    /// Every control back to what is true.
+    pub fn settle(&mut self) {
+        for (n, r) in offers(&self.state).into_iter().zip(&mut self.rows) {
+            r.set.choose(n.2);
+        }
+        if let (Some(s), Some(on)) = (&mut self.overdrive, self.state.overdrive) {
+            s.set(on);
+        }
+        self.aim();
+    }
+
+    /// While something is asked or on its way, its thumb stays where it is going.
+    fn aim(&mut self) {
+        let asked = self.sheet.as_ref().filter(|s| s.open()).map(|s| s.task());
+        let Some(task) = self.pending.as_ref().or(asked) else { return };
+        let number = |name: &str| task.args[name].as_u64();
+        let to = match task.what {
+            Some(What::Mode) => MODES.iter().position(|m| Some(m.0 as u64) == number("mode")),
+            Some(What::Graphics) => {
+                // Without a mode it is the automatic switch, which only ever goes to Eco.
+                let to = serde_json::from_value(task.args["mode"].clone()).unwrap_or(Gpu::Eco);
+                GRAPHICS.iter().position(|g| g.0 == to)
+            }
+            Some(What::Screen) => {
+                self.state.display.as_ref().and_then(|d| d.rates.iter().position(|r| Some(*r as u64) == number("hz")))
+            }
+            Some(What::Charge) => LIMITS.iter().position(|l| Some(*l as u64) == number("limit")),
+            Some(What::Keys) => number("level").map(|l| l as usize),
+            None => None,
+        };
+        if let (Some(to), Some(r)) = (to, self.rows.iter_mut().find(|r| Some(r.what) == task.what)) {
+            r.set.choose(Some(to));
+        }
+    }
+
+    /// Something is on its way, or no longer.
+    pub fn wait(&mut self, task: Option<Task>) {
+        for r in &mut self.rows {
+            let busy = task.as_ref().is_some_and(|t| t.what == Some(r.what));
+            r.set.busy = busy.then_some(self.time);
+        }
+        self.notice = None;
+        self.pending = task;
+        self.aim();
+        self.dirty = vec![self.whole()];
+        self.talk();
+    }
+    #[cfg(test)]
+    fn waiting(&self) -> bool {
+        self.pending.is_some()
+    }
+
+    pub fn say(&mut self, notice: Option<(String, bool)>) {
+        self.notice = notice;
+        self.talk();
+    }
+
+    /// Puts the most important thing into the line at the bottom.
+    fn talk(&mut self) {
+        let say = |text: &str, tone| Words { text: text.into(), tone };
+        let words = match (&self.pending, &self.notice) {
+            (Some(t), _) if !t.text.is_empty() => say(&t.text, Tone::Working),
+            (_, Some((text, true))) => say(text, Tone::Trouble),
+            (_, Some((text, false))) => say(text, Tone::Plain),
+            _ if !self.hint.is_empty() => say(self.hint, Tone::Quiet),
+            _ if self.state.gpu_restart_pending => say("Restart to finish switching.", Tone::Plain),
+            _ => say(&self.state.model, Tone::Quiet),
+        };
+        if self.line.say(words) {
+            self.dirty.push(self.foot());
+        }
+    }
+
+    pub fn ask(&mut self, text: &Text, q: Question, from: Option<Rect>) {
+        let room = rect(0.0, 0.0, WIDTH, self.height).grow(-12.0);
+        let from = from.unwrap_or(rect(WIDTH / 2.0 - 40.0, self.height / 2.0 - 15.0, 80.0, 30.0));
+        self.focus = None;
+        self.sheet = Some(Sheet::new(text, q, from, room));
+        self.aim();
+    }
+    /// What was asked about, once it is answered with yes.
+    pub fn answer(&mut self, yes: bool) -> Option<Task> {
+        let sheet = self.sheet.as_mut().filter(|s| s.open())?;
+        sheet.close();
+        self.focus = None;
+        if !yes {
+            self.settle();
+        }
+        yes.then(|| self.sheet.as_ref().map(|s| s.q.task.clone()))?
+    }
+    pub fn asking(&self) -> bool {
+        self.sheet.as_ref().is_some_and(Sheet::open)
+    }
+
+    /// Where something was asked for.
+    pub fn place(&self, act: &Act) -> Option<Rect> {
+        let part = |what, i: usize| {
+            let set = &self.rows.iter().find(|r| r.what == what)?.set;
+            let w = set.area.w / set.choices.len() as f32;
+            Some(rect(set.area.x + w * i as f32, set.area.y, w, set.area.h).grow(-2.5))
+        };
+        match act {
+            Act::Graphics(g) => part(What::Graphics, GRAPHICS.iter().position(|x| x.0 == *g)?),
+            Act::Restart => Some(self.restart.area),
+            _ => None,
+        }
     }
 
     fn arrange(&mut self) {
@@ -148,6 +310,9 @@ impl Panel {
         self.close.area = rect(right - 30.0, 15.0, 30.0, 30.0);
         self.details.area = rect(right - 68.0, 15.0, 30.0, 30.0);
         let mut y = HEAD + STATS + 12.0;
+        if self.state.driver.is_some() {
+            y += TROUBLE;
+        }
         for r in &mut self.rows {
             r.top = y;
             r.set.area = rect(PAD, y + LINE, WIDTH - 2.0 * PAD, TALL);
@@ -166,6 +331,7 @@ impl Panel {
         self.devices.area = rect(PAD, y + 2.0, half, 38.0);
         self.updates.area = rect(PAD + half + 8.0, y + 2.0, half, 38.0);
         self.height = y + 40.0 + FOOT;
+        self.restart.area = rect(right - 70.0, self.height - FOOT + 4.0, 70.0, 24.0);
     }
 
     pub fn whole(&self) -> Rect {
@@ -185,6 +351,11 @@ impl Panel {
         let mut all: Vec<Rect> = self.rows.iter().map(|r| r.set.area).collect();
         all.extend(self.overdrive.iter().map(|s| s.area));
         all.extend([self.details.area, self.close.area, self.devices.area, self.updates.area, self.swatch.0]);
+        if self.sheet.is_some() {
+            // It lies over everything.
+            self.dirty.clear();
+            return vec![self.whole()];
+        }
         let mut done: Vec<Rect> = vec![];
         for mut dirty in std::mem::take(&mut self.dirty) {
             // One that is touched has to be drawn as a whole, for what it bends.
@@ -206,23 +377,24 @@ impl Panel {
 
     /// `e` is in the space of the panel, not of the window.
     pub fn pointer(&mut self, e: Pointer) -> Option<Act> {
+        if let Some(s) = &mut self.sheet {
+            return s.pointer(e).map(Act::Answer);
+        }
+        if let (Pointer::Down(_), Some(_)) = (e, self.focus) {
+            self.focus = None;
+            self.dirty.push(self.whole());
+        }
         if let Pointer::Move(at) = e {
             let hint = self.hint_at(at);
             if hint != self.hint {
                 self.hint = hint;
-                self.dirty.push(self.foot());
+                self.talk();
             }
         }
         let mut act = None;
-        for r in &mut self.rows {
-            if let Some(i) = r.set.pointer(e) {
-                act = Some(match r.what {
-                    What::Mode => Act::Mode(MODES[i].0),
-                    What::Graphics => Act::Graphics(GRAPHICS[i].0),
-                    What::Screen => Act::Refresh(self.state.display.as_ref()?.rates[i]),
-                    What::Charge => Act::Charge(LIMITS[i]),
-                    What::Keys => Act::Keys(i as u32),
-                });
+        for row in 0..self.rows.len() {
+            if let Some(i) = self.rows[row].set.pointer(e) {
+                act = self.chosen(row, i);
             }
         }
         if let Some(on) = self.overdrive.as_mut().and_then(|s| s.pointer(e)) {
@@ -230,9 +402,9 @@ impl Panel {
         }
         for (b, does) in [
             (&mut self.details, Act::Details), (&mut self.close, Act::Close),
-            (&mut self.devices, Act::Devices), (&mut self.updates, Act::Updates),
+            (&mut self.devices, Act::Devices), (&mut self.updates, Act::Updates), (&mut self.restart, Act::Restart),
         ] {
-            if b.pointer(e) {
+            if (does != Act::Restart || self.state.gpu_restart_pending && self.pending.is_none()) && b.pointer(e) {
                 act = Some(does);
             }
         }
@@ -242,13 +414,124 @@ impl Panel {
         act
     }
 
+    /// Everything the keyboard can reach, in the order it is read.
+    fn spots(&self) -> Vec<Spot> {
+        let mut all = vec![];
+        for (i, r) in self.rows.iter().enumerate() {
+            match r.what {
+                What::Screen if self.overdrive.is_some() => all.push(Spot::Overdrive),
+                What::Keys if self.state.lighting.is_some() => all.push(Spot::Lighting),
+                _ => {}
+            }
+            all.push(Spot::Row(i));
+        }
+        all.extend([Spot::Devices, Spot::Updates]);
+        if self.state.gpu_restart_pending {
+            all.push(Spot::Restart);
+        }
+        all.extend([Spot::Details, Spot::Close]);
+        all
+    }
+
+    pub fn key(&mut self, key: Key) -> Option<Act> {
+        if let Some(s) = &mut self.sheet {
+            // The careful answer comes first.
+            let on = self.focus == Some(Spot::Close);
+            match key {
+                Key::Escape => return Some(Act::Answer(false)),
+                Key::Press if self.focus.is_some() => {
+                    let button = if on { &mut s.yes } else { &mut s.no };
+                    button.feel.tap(button.area);
+                    return Some(Act::Answer(on));
+                }
+                Key::Press => return None,
+                _ => self.focus = Some(if self.focus == Some(Spot::Details) { Spot::Close } else { Spot::Details }),
+            }
+            self.dirty.push(self.whole());
+            return None;
+        }
+        let all = self.spots();
+        let now = self.focus.and_then(|f| all.iter().position(|s| *s == f));
+        let to = |i: usize| Some(all[i % all.len()]);
+        self.dirty.push(self.whole());
+        match key {
+            Key::Escape => return Some(Act::Close),
+            Key::Next => self.focus = to(now.map_or(0, |n| n + 1)),
+            Key::Back => self.focus = to(now.map_or(all.len() - 1, |n| n + all.len() - 1)),
+            Key::Left | Key::Right => {
+                let Some(Spot::Row(i)) = self.focus else { return None };
+                let i = (i, self.rows[i].set.next(if key == Key::Left { -1 } else { 1 })?);
+                return self.chosen(i.0, i.1);
+            }
+            Key::Press => {
+                let button = match self.focus? {
+                    Spot::Row(_) => return None,
+                    Spot::Overdrive => {
+                        let s = self.overdrive.as_mut()?;
+                        s.set(!s.on);
+                        return Some(Act::Overdrive(s.on));
+                    }
+                    Spot::Lighting => {
+                        self.swatch.1.tap(self.swatch.0);
+                        return Some(Act::Lighting);
+                    }
+                    Spot::Details => (&mut self.details, Act::Details),
+                    Spot::Close => (&mut self.close, Act::Close),
+                    Spot::Devices => (&mut self.devices, Act::Devices),
+                    Spot::Updates => (&mut self.updates, Act::Updates),
+                    Spot::Restart => (&mut self.restart, Act::Restart),
+                };
+                button.0.feel.tap(button.0.area);
+                return Some(button.1);
+            }
+        }
+        None
+    }
+
+    /// Something else was chosen in a row.
+    fn chosen(&self, row: usize, i: usize) -> Option<Act> {
+        Some(match self.rows[row].what {
+            What::Mode => Act::Mode(MODES[i].0),
+            What::Graphics => Act::Graphics(GRAPHICS[i].0),
+            What::Screen => Act::Refresh(*self.state.display.as_ref()?.rates.get(i)?),
+            What::Charge => Act::Charge(LIMITS[i]),
+            What::Keys => Act::Keys(i as u32),
+        })
+    }
+
+    fn draw_focus(&self, p: &mut Painter) {
+        let ring = |p: &mut Painter, r: Rect| p.ring(r, r.h / 2.0, WHITE, 0.85);
+        if let Some(s) = &self.sheet {
+            match self.focus {
+                Some(Spot::Close) if s.open() => ring(p, s.yes.area),
+                Some(_) if s.open() => ring(p, s.no.area),
+                _ => {}
+            }
+            return;
+        }
+        let r = match self.focus {
+            Some(Spot::Row(i)) if i < self.rows.len() => self.rows[i].set.area,
+            Some(Spot::Overdrive) => self.overdrive.as_ref().map_or(Rect::default(), |s| s.area),
+            Some(Spot::Lighting) => self.swatch.0,
+            Some(Spot::Details) => self.details.area,
+            Some(Spot::Close) => self.close.area,
+            Some(Spot::Devices) => self.devices.area,
+            Some(Spot::Updates) => self.updates.area,
+            Some(Spot::Restart) => self.restart.area,
+            _ => return,
+        };
+        ring(p, r);
+    }
+
     /// What the panel can be moved by.
     pub fn title(&self) -> Rect {
         rect(0.0, 0.0, self.details.area.x - 8.0, HEAD - 8.0)
     }
 
     fn foot(&self) -> Rect {
-        rect(PAD, self.height - FOOT + 2.0, WIDTH - 2.0 * PAD, FOOT - 6.0)
+        // The button takes some of it away.
+        let less = if self.state.gpu_restart_pending { 78.0 } else { 0.0 };
+        rect(PAD, self.height - FOOT + 1.0, WIDTH - 2.0 * PAD - less, FOOT - 6.0)
     }
 
     fn hint_at(&self, at: Point) -> &'static str {
@@ -275,6 +558,7 @@ impl Panel {
     pub fn step(&mut self, t: f32) -> bool {
         // Even the last step moves something, so ask before.
         const REACH: f32 = 28.0;
+        let foot = self.foot();
         let (mut on, mut dirty) = (false, std::mem::take(&mut self.dirty));
         let mut see = |moved: (bool, bool), area: Rect| {
             on |= moved.1;
@@ -282,16 +566,34 @@ impl Panel {
                 dirty.push(area.grow(REACH));
             }
         };
+        if self.pending.is_some() {
+            self.time += t;
+        }
         for r in &mut self.rows {
+            if let Some(time) = &mut r.set.busy {
+                *time = self.time;
+                see((true, true), r.set.area.grow(-24.0));
+            }
             see((r.set.moving(), r.set.step(t)), r.set.area);
+        }
+        see(self.line.step(t), foot.grow(-20.0));
+        if let Some(s) = &mut self.sheet {
+            see(s.step(t), foot);
+            if s.gone() {
+                self.sheet = None;
+                self.all = true;
+            }
         }
         if let Some(s) = &mut self.overdrive {
             see((s.moving(), s.step(t)), s.area);
         }
-        for b in [&mut self.details, &mut self.close, &mut self.devices, &mut self.updates] {
+        for b in [&mut self.details, &mut self.close, &mut self.devices, &mut self.updates, &mut self.restart] {
             see((b.feel.moving(), b.step(t)), b.area);
         }
         see((self.swatch.1.moving(), self.swatch.1.step(t)), self.swatch.0);
+        if std::mem::take(&mut self.all) {
+            dirty.push(self.whole());
+        }
         self.dirty = dirty;
         on
     }
@@ -308,13 +610,24 @@ impl Panel {
         self.details.draw(p, theme);
         self.close.draw(p, theme);
         self.draw_stats(p);
+        if let Some(why) = &self.state.driver {
+            let r = rect(PAD, HEAD + STATS + 8.0, WIDTH - 2.0 * PAD, 20.0);
+            p.write("Can't reach the laptop's firmware", NAME, r, ORANGE, 1.0);
+            p.paragraph(why, NOTE_BELOW, Rect { y: r.y + 21.0, ..r }, WHITE, 0.6);
+        }
         for r in &self.rows {
             self.draw_row(p, theme, r);
         }
         self.devices.draw(p, theme);
         self.updates.draw(p, theme);
-        let line = if !self.hint.is_empty() { self.hint } else { &self.state.model };
-        p.write(line, Style { size: 12.0, ..SMALL }, self.foot(), WHITE, 0.5);
+        self.line.draw(p, self.foot(), self.time);
+        if self.state.gpu_restart_pending && self.pending.is_none() {
+            self.restart.draw(p, theme);
+        }
+        if let Some(s) = &self.sheet {
+            s.draw(p, theme, rect(0.0, 0.0, WIDTH, self.height));
+        }
+        self.draw_focus(p);
     }
 
     fn draw_stats(&self, p: &mut Painter) {
@@ -450,7 +763,6 @@ pub fn sample() -> State {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use armourless_glass::text::Text;
 
     fn tap(p: &mut Panel, at: Point) -> Option<Act> {
         p.pointer(Pointer::Move(at));
@@ -479,6 +791,89 @@ mod tests {
             assert_eq!(tap(&mut p, area.center()), Some(act));
         }
         assert_eq!(tap(&mut p, (150.0, 20.0)), None);
+    }
+
+    #[test]
+    fn questions_come_first_and_can_be_declined() {
+        use crate::control::{plan, Plan};
+        let text = Text::new();
+        let mut p = Panel::new(sample());
+        let eco = p.place(&Act::Graphics(Gpu::Eco)).unwrap();
+        assert_eq!(tap(&mut p, eco.center()), Some(Act::Graphics(Gpu::Eco)));
+        let ask = |p: &mut Panel| {
+            let Plan::Ask(q) = plan(&Act::Graphics(Gpu::Eco), p.state()) else { panic!() };
+            p.ask(&text, q, Some(eco));
+            while p.step(0.02) {}
+        };
+        ask(&mut p);
+        assert!(p.asking());
+        p.set(State { cpu_temp: Some(71), ..sample() });
+        p.set(State { cpu_temp: Some(71), ..sample() });
+        assert_eq!(p.rows[1].set.chosen, Some(0), "a reading must not move it back");
+        let close = p.close.area.center();
+        assert_eq!(tap(&mut p, close), None, "everything below waits");
+        let (yes, no) = p.sheet.as_ref().map(|s| (s.yes.area.center(), s.no.area.center())).unwrap();
+        assert_eq!(tap(&mut p, no), Some(Act::Answer(false)));
+        assert_eq!(p.answer(false), None);
+        assert_eq!(p.rows[1].set.chosen, Some(1), "back to Standard");
+        while p.step(0.02) {}
+        assert!(p.sheet.is_none());
+        ask(&mut p);
+        assert_eq!(tap(&mut p, yes), Some(Act::Answer(true)));
+        assert_eq!(p.answer(true).unwrap().name, "set_gpu");
+        assert_eq!(p.answer(true), None, "only once");
+        // The keyboard starts on the careful answer.
+        while p.step(0.02) {}
+        ask(&mut p);
+        assert_eq!(p.key(Key::Press), None);
+        p.key(Key::Next);
+        assert_eq!(p.key(Key::Press), Some(Act::Answer(false)));
+    }
+
+    #[test]
+    fn the_keyboard_reaches_everything() {
+        let mut p = Panel::new(State { gpu_restart_pending: true, ..sample() });
+        let mut seen = vec![];
+        p.key(Key::Next);
+        assert_eq!(p.key(Key::Right), Some(Act::Mode(TURBO)));
+        assert_eq!(p.key(Key::Right), None, "that was the last one");
+        for _ in 0..p.spots().len() {
+            seen.extend(p.key(Key::Press));
+            p.key(Key::Next);
+        }
+        for act in [Act::Overdrive(false), Act::Lighting, Act::Devices, Act::Updates, Act::Restart, Act::Details, Act::Close] {
+            assert!(seen.contains(&act), "{act:?}");
+        }
+        p.key(Key::Back);
+        assert_eq!(p.key(Key::Press), Some(Act::Close));
+        assert_eq!(p.key(Key::Escape), Some(Act::Close));
+    }
+
+    #[test]
+    fn waiting_shows_and_ends() {
+        use crate::control::{plan, Plan};
+        let mut p = Panel::new(sample());
+        while p.step(0.02) {}
+        let Plan::Run(t) = plan(&Act::Mode(TURBO), p.state()) else { panic!() };
+        p.wait(Some(t));
+        assert_eq!(p.rows[0].set.chosen, Some(2));
+        assert!(p.waiting() && p.rows[0].set.busy.is_some() && p.rows[1].set.busy.is_none());
+        assert!((0..100).all(|_| p.step(0.02)), "it keeps turning");
+        let at = p.rows[0].set.area.center();
+        assert_eq!(tap(&mut p, at), None);
+        p.wait(None);
+        while p.step(0.02) {}
+        assert!(p.rows[0].set.busy.is_none());
+    }
+
+    #[test]
+    fn a_missing_driver_is_explained_above_the_rest() {
+        let why = "ASUS System Control Interface driver not found. Install it from the ASUS support page for your model.";
+        let s = State { driver: Some(why.into()), display: sample().display, ..Default::default() };
+        let p = Panel::new(s);
+        let tall = Text::new().height(why, NOTE_BELOW, WIDTH - 2.0 * PAD);
+        assert!(21.0 + tall + 8.0 <= TROUBLE, "{tall}");
+        assert!(p.rows[0].top >= HEAD + STATS + TROUBLE);
     }
 
     #[test]

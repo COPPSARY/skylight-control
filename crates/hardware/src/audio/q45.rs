@@ -175,7 +175,7 @@ impl Config {
             || !matches!(self.cycle, 3 | 5 | 6 | 7)
             || self.sleep > 4
             || !(75..=100).contains(&self.db)
-            || self.db % 5 != 0
+            || !self.db.is_multiple_of(5)
             || self.refresh > 2
             || self.eq.iter().any(|v| !(-60..=60).contains(v))
             || self.dual && self.ldac
