@@ -32,7 +32,7 @@ pub fn is_asus() -> bool {
 pub fn bios_date() -> Option<String> {
     bios_value(w!("BIOSReleaseDate"))
 }
-/// Model code such as "GU604VI"; letters and digits only, so it is safe in a URL.
+/// Model code such as "G713PV"; letters and digits only, so it is safe in a URL.
 pub fn code() -> Option<String> {
     bios_value(w!("BaseBoardProduct"))
         .filter(|c| !c.is_empty() && c.chars().all(|ch| ch.is_ascii_alphanumeric()))

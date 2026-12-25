@@ -113,7 +113,7 @@ mod tests {
     #[test]
     fn decodes_status() {
         assert_eq!(value(0x0001_0021), Some(0x21));
-        assert_eq!(value(0x0089_0000), Some(0)); // charge limit on GU604VI: present, write-only
+        assert_eq!(value(0x0089_0000), Some(0)); // a charge limit that is there, but write-only
         assert_eq!(value(0), None);
         assert_eq!(value(u32::MAX), None);
         assert_eq!(value(0xFFFF_FFFE), None);

@@ -1,24 +1,31 @@
-# What works on which laptop
+# What works on which device
 
-This is about version 0.2.1 on Windows. Fans, graphics mode, charge limit, keyboard light and the laptop keys go through the driver of ASUS laptops (ATKACPI), so for now they work on ROG and TUF models. Lenovo Legion, HP Omen, Dell and Alienware, Acer Predator, MSI, Razer Blade and Gigabyte are being built, and so is Linux.
+This is about version 0.2.1 on Windows. On any computer, the panel shows what Windows offers by itself: refresh rate, battery level and health, microphone and sound. Everything else depends on the device.
 
-On any laptop, the panel shows what Windows offers by itself: refresh rate, battery level and health, microphone, sound, and the accessories below.
+| Level | Meaning |
+| --- | --- |
+| **Confirmed** | Tried on the real device |
+| **Partial** | Some of it was tried on the real device |
+| **Built** | Made from the known protocol and tested without the real device |
 
-**Verified** means the listed behavior passed on physical hardware. **Partial** means only some operations have passed. **Experimental** means protocol or interface work exists and physical acceptance is pending. **Unsupported** means Skylight Control offers no configuration commands for that device or connection.
+## Laptops
 
-| Hardware | Status | Scope |
+| Maker | Level | What |
 | --- | --- | --- |
-| ROG Zephyrus M16 GU604VI, BIOS 313, Windows build 26300 | Verified for detection | Read the board, BIOS, Windows build, installed hardware IDs and driver versions. The live ASUS catalog returned 52 files. Version 314 appeared once in Available across two BIOS formats. Wi-Fi 24.50.0.4 and Bluetooth 24.40.10.3 matched. |
-| GU604VI updates | Partial | Local comparison, manual checks, daily schedule and offline cache. Download integrity and schedule logic have automated coverage. A complete live download and a full sleep and wake cycle still need testing. |
-| GU604VI built-in keyboard, USB 0B05:19B6 | Partial | Recorded both internal FF31 descriptors. Brightness uses report 5A and Aura uses 5D. Confirm lighting writes again with external devices attached. The controls of 0.1.2 were confirmed by hand. The program was rewritten for 0.2.0, and its writes to the hardware still need the same round. |
-| ROG Harpe Ace Mini, USB 1B63 or Omni 1ACE with paired ID 1B65 | Experimental | DPI stages, polling up to 1000 Hz, lighting, power, profiles and local backups. Validation builds add remapping, media keys, F13–F16 for shortcut assignment, lift-off distance and angle snapping. Left click is protected. |
-| ROG Azoth, USB 1A83, receiver 1A85 or Omni 1ACE with paired ID 1A85 | Experimental | Battery, sleep, lighting presets and profiles. Validation builds add OLED, low-battery settings and ANSI key mapping with per-key colors. Fn and alternate layers have no verified mapping protocol. |
-| Razer DeathAdder Elite, DeathAdder V2, Viper and Viper Ultimate, USB or 2.4 GHz receiver | Experimental | DPI, polling rate, logo lighting and buttons with readback. Close Synapse first, because it holds the HID interface. |
-| Razer Hammerhead HyperSpeed for PlayStation RZ12-038203, Bluetooth | Experimental | Windows playback and microphone level, mute, stereo balance and battery when Windows reports it. Equalizer, noise cancellation, lighting and gestures are set in Razer Audio. Windows exposes no Bluetooth command path for them. |
-| soundcore Space Q45 A3040, Bluetooth | Experimental | Noise control, equalizer, buttons, prompts, auto power off, dual connection and LDAC through the headset protocol, plus Windows audio levels. Not yet tested on a physical headset. |
-| Other Bluetooth accessories | Partial | ASUS accessories are identified when Windows exposes the exact product name and vendor ID. Use a supported USB connection for configuration. |
-| Other Windows audio devices | Partial | Volume and mute through Windows. |
-| Other ASUS, AULA and Razer accessories | Unsupported | No configuration commands. |
+| ASUS ROG and TUF | Partial | Fan modes and curves, graphics mode, charge limit, power limit, panel overdrive, keyboard light and laptop keys, through the driver of ASUS (ATKACPI). Which of them appear depends on the firmware. Updates from the ASUS catalog |
+| Other makers | Being built | Acer, Dell and Alienware, Gigabyte, HP, Lenovo, MSI, Razer and more |
+
+## Accessories
+
+| Device | Connection | Level | What |
+| --- | --- | --- | --- |
+| Other ASUS accessories | Bluetooth | Partial | Recognised when Windows tells the exact name and maker. Use USB to set them up |
+| Other sound devices | Any | Partial | Volume and mute through Windows |
+| Razer DeathAdder Elite, DeathAdder V2, Viper, Viper Ultimate | USB, 2.4 GHz | Built | DPI, polling rate, logo light and buttons, with readback. Close Synapse first, because it holds the device |
+| Razer Hammerhead HyperSpeed for PlayStation | Bluetooth | Built | Level, mute, balance, and battery when Windows reports it. The rest is set in the phone app, as Windows has no way to reach it |
+| ROG Azoth | USB, 2.4 GHz | Built | Battery, sleep, light and profiles. Validation builds add the screen, the low-battery warning, key mapping and a colour per key. The Fn layers have no known protocol |
+| ROG Harpe Ace Mini | USB, 2.4 GHz | Built | DPI stages, polling up to 1000 Hz, light, power, profiles and backups. Validation builds add button mapping, lift-off distance and angle snapping. The left button always stays a click |
+| soundcore Space Q45 | Bluetooth | Built | Noise control, equalizer, buttons, prompts, auto power off, two devices at once, LDAC and levels |
 
 The HID revision shown in the UI is the USB device release number. A receiver can expose its own revision. No accessory firmware version is inferred from that number. Local profile identity follows the current Windows device interface, so changing ports or connection types can produce separate settings. Backups cover readable values and settings previously saved by the app. Changes to write-only fields made in other software cannot be backed up. Restore defaults stages the presets of the app for review. It does not factory-reset a device.
 
@@ -43,4 +50,4 @@ Preferences and opt-in device rules live in `%APPDATA%\SkylightControl\settings.
 
 The ASUS report formats, product IDs and Azoth layout are based on the GPL-3.0 [G-Helper peripheral implementation](https://github.com/seerge/g-helper/tree/main/app/Peripherals) by seerge and contributors, including the [Harpe Ace Mini](https://github.com/seerge/g-helper/blob/main/app/Peripherals/Mouse/Models/HarpeAceMini.cs), [Azoth](https://github.com/seerge/g-helper/blob/main/app/Peripherals/Keyboard/Models/Azoth.cs) and [internal Aura controller IDs](https://github.com/seerge/g-helper/blob/main/app/USB/AsusHid.cs).
 
-`crates/hardware/fixtures` contains reduced official [GU604VI driver](https://rog.asus.com/support/webapi/product/GetPDDrivers?website=global&model=GU604VI&cpu=GU604VI&osid=52&systemCode=rog) and [BIOS](https://rog.asus.com/support/webapi/product/GetPDBIOS?website=global&model=GU604VI&cpu=GU604VI&osid=52&systemCode=rog) responses and two recorded internal HID report descriptors. Accessory packet tests currently use synthetic inputs.
+`crates/hardware/fixtures` contains reduced official [driver](https://rog.asus.com/support/webapi/product/GetPDDrivers?website=global&model=GU604VI&cpu=GU604VI&osid=52&systemCode=rog) and [BIOS](https://rog.asus.com/support/webapi/product/GetPDBIOS?website=global&model=GU604VI&cpu=GU604VI&osid=52&systemCode=rog) responses and two recorded internal HID report descriptors. Accessory packet tests currently use synthetic inputs.

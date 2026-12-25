@@ -18,7 +18,7 @@ pub fn model() -> String {
         if ok.is_ok() {
             let end = buf.iter().position(|c| *c == 0).unwrap_or(buf.len());
             let name = String::from_utf16_lossy(&buf[..end]);
-            // "ROG Zephyrus M16 GU604VI_GU604VI" -> "ROG Zephyrus M16 GU604VI"
+            // Some makers repeat the code: "ROG Strix G713PV_G713PV" -> "ROG Strix G713PV"
             return name.split('_').next().unwrap_or(&name).trim().to_string();
         }
     }

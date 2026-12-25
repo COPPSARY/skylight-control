@@ -24,7 +24,7 @@ body:
     attributes:
       label: Laptop
       description: The exact code is in Details, under Info, or next to System Model in Windows System Information.
-      placeholder: ROG Zephyrus M16 GU604VI
+      placeholder: Maker, name and model code
     validations:
       required: true
   - type: input

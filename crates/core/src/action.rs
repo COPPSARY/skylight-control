@@ -65,11 +65,11 @@ mod tests {
     use super::*;
     #[test]
     fn keys_are_scoped_to_models() {
-        assert_eq!(asus_key("ROG Zephyrus M16 GU604VI", 197), Some(Action::KeyboardDown));
-        assert_eq!(asus_key("ROG Zephyrus M16 GU604VI", 196), Some(Action::KeyboardUp));
-        assert_eq!(asus_key("ROG Zephyrus M16 GU604VI", 56), Some(Action::TogglePanel));
-        assert_eq!(asus_key("ROG Zephyrus M16 GU604VI", 174), Some(Action::NextMode));
-        assert_eq!(asus_key("ROG Zephyrus M16 GU604VI", 95), None);
+        assert_eq!(asus_key("ROG Strix G16", 197), Some(Action::KeyboardDown));
+        assert_eq!(asus_key("ROG Strix G16", 196), Some(Action::KeyboardUp));
+        assert_eq!(asus_key("ROG Strix G16", 56), Some(Action::TogglePanel));
+        assert_eq!(asus_key("ROG Strix G16", 174), Some(Action::NextMode));
+        assert_eq!(asus_key("ROG Strix G16", 95), None);
         assert_eq!(asus_key("ROG Flow Z13", 95), Some(Action::TogglePanel));
     }
     #[test]

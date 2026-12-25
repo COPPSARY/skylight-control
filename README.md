@@ -44,8 +44,7 @@ while it is open, and about 9 MB while it waits in the tray.
 
 | Laptop | Fans, graphics, charge limit, keyboard light | Screen, battery health, microphone, sound |
 |---|---|---|
-| ROG Zephyrus M16 GU604VI | Yes, this is the laptop it is tested on | Yes |
-| Other ASUS ROG and TUF laptops | Whatever the firmware offers | Yes |
+| ASUS ROG and TUF | Whatever the firmware offers | Yes |
 | Other makers | Not yet, being built | Yes, where Windows offers it |
 
 A control only appears if the laptop has it. [COMPATIBILITY.md](COMPATIBILITY.md) has the details.

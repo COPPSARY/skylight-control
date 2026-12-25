@@ -102,7 +102,7 @@ mod tests {
     use super::*;
     #[test]
     fn the_panel_reads_what_was_sent() {
-        let s = State { model: "GU604VI".into(), gpu: Some(Gpu::Eco), charge_limit: Some(80), ..Default::default() };
+        let s = State { model: "GL16".into(), gpu: Some(Gpu::Eco), charge_limit: Some(80), ..Default::default() };
         let json = serde_json::to_value(&s).unwrap();
         assert_eq!((&json["gpu"], &json["chargeLimit"]), (&"eco".into(), &80.into()));
         assert_eq!(serde_json::from_value::<State>(json).unwrap(), s);
