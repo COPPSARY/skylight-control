@@ -1,0 +1,48 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security problems go to the "Security" tab instead, not here.
+        Please leave serial numbers, user names and other private things out of text and screenshots.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How can we make it happen?
+    validations:
+      required: true
+  - type: input
+    id: laptop
+    attributes:
+      label: Laptop
+      description: The exact code is in Details, under Info, or next to System Model in Windows System Information.
+      placeholder: ROG Zephyrus M16 GU604VI
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Skylight Control version
+      placeholder: 0.2.0
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: System
+      placeholder: Windows 11 25H2
+    validations:
+      required: true
+  - type: input
+    id: others
+    attributes:
+      label: Other apps that control the laptop
+      description: Such as the one from its maker, or Skylight.

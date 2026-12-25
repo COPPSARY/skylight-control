@@ -1,0 +1,39 @@
+name: Laptop report
+description: Tell what works on your laptop, and what does not
+title: "Compatibility report: "
+labels: [compatibility]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Reports are public. Please leave out serial numbers and other private things.
+        Save your work before you try the graphics modes.
+  - type: input
+    id: laptop
+    attributes:
+      label: Laptop and model code
+      description: The exact code is in Details, under Info, or next to System Model in Windows System Information.
+      placeholder: ROG Zephyrus M16 GU604VI
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versions of Skylight Control and Windows
+      placeholder: 0.2.0 on Windows 11 25H2
+    validations:
+      required: true
+  - type: textarea
+    id: works
+    attributes:
+      label: What works?
+    validations:
+      required: true
+  - type: textarea
+    id: fails
+    attributes:
+      label: What fails, or is missing?
+  - type: textarea
+    id: untried
+    attributes:
+      label: What did you not try?

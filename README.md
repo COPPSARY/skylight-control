@@ -1,85 +1,148 @@
-<img src="crates/app/assets/logo.svg" width="96" alt="">
+<div align="center">
+
+<img src="crates/app/assets/logo.svg" alt="" width="96">
 
 # Skylight Control
 
-Fan modes, graphics, screen, battery and lights of your laptop, in one small panel. It works on its own, and as a plugin of [Skylight](https://github.com/COPPSARY/skylight).
+**One small, native panel for the fans, graphics, screen, battery and lights of your laptop.**
 
-[Download for Windows](https://github.com/COPPSARY/skylight-control/releases/latest) · [What works on which laptop](COMPATIBILITY.md) · [Report a problem](https://github.com/COPPSARY/skylight-control/issues)
+[![Latest release](https://img.shields.io/github/v/release/COPPSARY/skylight-control?label=release&color=1fc7b0)](https://github.com/COPPSARY/skylight-control/releases/latest)
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-1fc7b0)](LICENSE)
+![Runs on Windows](https://img.shields.io/badge/runs%20on-Windows-informational)
 
-![The panel](site/public/shots/panel.png)
+[Download](#download) · [Laptops](#laptops) · [Install](#install) · [Documentation](#documentation) · [Privacy](#privacy) · [Build](#build) · [Contributing](#contributing) · [Sponsor](https://github.com/sponsors/COPPSARY)
 
-- **Native and small.** Written in Rust, with no browser inside. The setup is 2 MB. The panel takes about 23 MB of memory while it is open, and about 9 MB while it waits in the tray.
-- **Made for keys.** M4 opens the panel, Fn+F5 changes the mode, M3 mutes the microphone. A short message at the top of the screen says what happened.
-- **It asks first.** Anything that can close apps, needs a restart or stops a service tells you what will happen, and waits for your yes.
-- **No account and no tracking.** Your settings stay on your laptop.
+<img src="docs/images/panel.webp" alt="The panel, with readings, fan mode, graphics, screen, charge limit and keyboard light" width="400">
 
+</div>
+
+It waits in the tray, opens with a key, and closes again. It works on its own, and together with
+[Skylight](https://github.com/COPPSARY/skylight), the island for the top of your screen.
 It was called Armourless until version 0.1.2.
 
-## Which laptops
+## Features
 
-Version 0.2.0 is for Windows 11, and Windows 10 from version 2004, on 64-bit Intel and AMD processors.
+- **Fan modes:** Silent, Balanced and Turbo, remembered apart for battery and charger.
+- **Fan curves:** eight points for each fan and mode, never below what the firmware wants.
+- **Graphics:** Eco, Standard and Ultimate. It tells what will happen before it switches.
+- **Screen:** refresh rate and overdrive.
+- **Battery:** stop charging at 60 or 80%, and see how much of the first capacity is left.
+- **Keyboard light:** effects, any colour, speed and brightness.
+- **Power:** a cap for a cooler laptop, and what should happen when you plug in or unplug.
+- **Laptop keys:** M4 opens the panel, Fn+F5 changes the mode, M3 mutes the microphone. A short message confirms it.
+- **Drivers:** finds updates for ASUS laptops. You decide what to download.
+- **Accessories:** some mice, keyboards and headsets, [still experimental](COMPATIBILITY.md).
+
+| Fan curves | It asks first | Lights |
+|:---:|:---:|:---:|
+| <img src="docs/images/details.webp" alt="Details with the power limit and the fan curve" width="260"> | <img src="docs/images/confirm-gpu.webp" alt="The question before the graphics card is turned off" width="260"> | <img src="docs/images/lighting.webp" alt="Keyboard light with effects and colours" width="260"> |
+
+It is written in Rust, with no browser inside. The setup is 2 MB. The panel takes about 23 MB of memory
+while it is open, and about 9 MB while it waits in the tray.
+
+## Laptops
 
 | Laptop | Fans, graphics, charge limit, keyboard light | Screen, battery health, microphone, sound |
-| --- | --- | --- |
+|---|---|---|
 | ROG Zephyrus M16 GU604VI | Yes, this is the laptop it is tested on | Yes |
 | Other ASUS ROG and TUF laptops | Whatever the firmware offers | Yes |
 | Other makers | Not yet, being built | Yes, where Windows offers it |
 
-A control only appears if the laptop has it. [COMPATIBILITY.md](COMPATIBILITY.md) has the details, also for mice, keyboards and headsets. Linux is being built. The program starts there, but has no window yet.
+A control only appears if the laptop has it. [COMPATIBILITY.md](COMPATIBILITY.md) has the details.
+[Tell what works on yours](https://github.com/COPPSARY/skylight-control/issues/new?template=laptop.yml).
+
+## Download
+
+| | Windows | Linux |
+|---|---|---|
+| **File** | [SkylightControlSetup.exe][exe] | Being built. It starts there, but has no window yet |
+| **Needs** | Windows 11, or Windows 10 from version 2004 | |
+| **Processor** | Intel or AMD, 64-bit | |
+
+[All releases](https://github.com/COPPSARY/skylight-control/releases). Each one lists the SHA-256 of its file.
 
 ## Install
 
-1. Download `SkylightControlSetup.exe` from the [latest release](https://github.com/COPPSARY/skylight-control/releases/latest) and open it.
-2. The setup is not signed for Windows, so it may warn you. Compare the SHA-256 with the one in the release, then choose **More info** and **Run anyway**.
-3. Click **Install**. It needs no administrator rights and nothing else, not even Skylight.
+Open [SkylightControlSetup.exe][exe] and choose **Install**. It needs no administrator rights and nothing
+else, not even Skylight. Windows may warn you, because the setup is not signed: compare the SHA-256 with
+the one in the release, then choose **More info** and **Run anyway**.
 
-If you have Armourless, the setup replaces it and keeps your settings. Armourless 0.1.1 and 0.1.2 also offer the update in their panel.
+If you have Armourless, the setup replaces it and keeps your settings.
 
-New versions show up in the panel under **Updates**. Nothing is installed before you click. To remove the app, use Windows Settings, Apps, Installed apps. What you set on the laptop itself, such as the charge limit, stays.
+[Full Windows guide](docs/windows.md): updating, removing, files, problems
 
-## With Skylight
+## First steps
 
-Open the panel, then **Details**, **Settings**, and turn on **Show in Skylight**. Then turn the plugin on in Skylight's own settings. Its island gets a card with the mode, temperatures, fans and battery, and buttons to change the mode. This needs a version of Skylight with plugins.
+| Do this | To |
+|---|---|
+| Press M4, click the tray icon, or Ctrl+Shift+F12 | Open or close the panel |
+| Fn+F5, or Ctrl+Shift+F5 | Next fan mode |
+| M3 | Mute the microphone |
+| Click the sliders at the top of the panel | Details: curves, services, readings, settings |
+| Right-click the tray icon | Run on startup, and quit |
 
-## From the command line
+The [user guide](docs/guide.md) has the rest.
 
+## Documentation
+
+| Using it | |
+|---|---|
+| [User guide](docs/guide.md) | Panel, modes, curves, battery, lights, keys, commands |
+| [Windows](docs/windows.md) | Install, update, remove, files, problems |
+| [With Skylight](docs/skylight.md) | What the two do together, and how to connect them |
+| [Compatibility](COMPATIBILITY.md) | What was tried on which hardware |
+
+| Working on it | |
+|---|---|
+| [Building](docs/building.md) | Tools, folders, tests, publishing a version |
+| [Contributing](CONTRIBUTING.md) | How to help, and what matters here |
+| [Security](SECURITY.md) | Reporting a problem privately |
+
+## Privacy
+
+There is no account, no telemetry and no automatic crash report. Your settings are one file on your laptop.
+
+**Microphone.** The app reads whether it is muted. It never records sound.
+
+**Updates.** Opening the panel can ask GitHub for the newest version, at most every six hours. An update is
+downloaded after your click, and only installed if it is signed with the key of this project.
+
+**Drivers.** On ASUS laptops the app asks ASUS support for new drivers once a day. That request holds the code
+of your model and a number for your version of Windows. You can turn it off under Updates.
+
+**Skylight.** If you connect the two, they talk on this computer only.
+
+## Build
+
+You need [Rust](https://rustup.rs) with the MSVC toolchain and the Windows 11 SDK.
+
+```sh
+git clone https://github.com/COPPSARY/skylight-control.git
+cd skylight-control
+cargo build --release -p control-app
+cargo run -p control-app --features preview -- --try
 ```
-skylight-control show                 opens the panel
-skylight-control set mode silent      silent, balanced or turbo
-skylight-control set gpu eco          eco, standard or ultimate, asks in the panel first
-skylight-control status               everything it knows, as JSON
-```
 
-## Build it
-
-You need Rust and, for the setup, Node 22 and [NSIS 3](https://nsis.sourceforge.io).
-
-```
-cargo test --workspace
-cargo run -p control-app --features preview -- --try     the panel with made-up data
-node scripts/setup.mjs                                   target/setup/SkylightControlSetup.exe
-node scripts/linux.mjs                                   the tests on Linux, in Docker
-```
-
-| Folder | What |
-| --- | --- |
-| `crates/glass` | Draws the glass, text and icons |
-| `crates/core` | Settings, limits, commands and the Skylight plugin |
-| `crates/hardware` | Talks to the laptop and its accessories |
-| `crates/app` | Tray, panel and messages |
-| `packaging/windows` | The setup, and its test on a clean Windows |
-
-### Publish a version
-
-1. Set the version in `Cargo.toml` and push. GitHub builds the setup, updates the last Armourless with it and removes it again.
-2. Fetch that setup: `gh run download <run> -n SkylightControlSetup -D target/setup`
-3. `npm ci`, then `node scripts/release.mjs`. It signs the setup and writes `latest.json`. The key is in `%USERPROFILE%\.tauri\armourless.key`. Keep a copy somewhere safe: without it, no installed copy takes another update.
-4. Attach both files to a release with the tag `v<version>` and mark it as the latest.
+The last line opens the panel with made-up data and changes nothing on your laptop.
+[Building](docs/building.md) has the setup, the tests and how a version is published.
 
 ## Contributing
 
-Bug reports help most with the model, the Windows version and the steps. Leave out serial numbers. For changes to hardware controls, say which models you tried them on.
+Bug reports, laptop reports, ideas and pull requests are welcome. [CONTRIBUTING.md](CONTRIBUTING.md) tells how.
+[Open an issue](https://github.com/COPPSARY/skylight-control/issues/new/choose), but report security problems
+privately, as [SECURITY.md](SECURITY.md) describes.
+
+## Support
+
+If Skylight Control is useful to you, you can [sponsor COPPSARY on GitHub](https://github.com/sponsors/COPPSARY),
+which helps us keep working on it. It is optional, and a star or a report about your laptop helps too.
 
 ## License
 
-[GPL-3.0-only](LICENSE), as parts of the hardware code are based on [G-Helper](https://github.com/seerge/g-helper). `crates/glass` is MIT. Skylight Control is not affiliated with the makers of the laptops and accessories it works with.
+[GPL-3.0-only](LICENSE), as parts of the hardware code are based on [G-Helper](https://github.com/seerge/g-helper).
+`crates/glass` is under the MIT License. The font is Inter, under the SIL Open Font License.
+
+Names and marks of other products belong to their owners. Skylight Control is not made or endorsed by the makers
+of the laptops and accessories it works with.
+
+[exe]: https://github.com/COPPSARY/skylight-control/releases/latest/download/SkylightControlSetup.exe
