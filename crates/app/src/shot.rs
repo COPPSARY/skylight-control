@@ -11,7 +11,7 @@ use std::time::Instant;
 
 pub fn sample() -> State {
     State {
-        model: "ROG Zephyrus M16".into(), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: Some(47),
+        model: "Gaming Laptop 16".into(), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: Some(47),
         cpu_fan: Some(2300), gpu_fan: Some(2100), mode: Some(BALANCED), mode_supported: true, gpu: Some(Gpu::Standard),
         charge_limit: Some(80), charge_supported: true, overdrive: Some(true), keyboard: Some(2), keyboard_supported: true,
         display: Some(Display { hz: 240, rates: vec![60, 240] }),
@@ -19,8 +19,8 @@ pub fn sample() -> State {
             rate_mw: Some(0), full_mwh: Some(76_300), design_mwh: Some(90_000), cycles: Some(212), health: Some(85),
             ..Default::default()
         }),
-        skylight: Some(false), mic_muted: Some(false), power_cap_supported: true, bios: Some("GU604VI.313".into()), bios_date: Some("08/13/2024".into()),
-        model_code: Some("GU604VI".into()),
+        skylight: Some(true), mic_muted: Some(false), power_cap_supported: true, bios: Some("GL16.313".into()), bios_date: Some("08/13/2024".into()),
+        model_code: Some("GL16".into()),
         lighting: Some(Lighting { effect: 0, color: [40, 160, 255], speed: 1 }),
         ..Default::default()
     }
@@ -66,9 +66,9 @@ fn updates(automatic: bool, notify: bool) -> serde_json::Value {
     });
     let checked = std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH).map_or(0, |t| t.as_secs()) - 400;
     serde_json::json!({
-        "system": {"model": "GU604VI", "bios": "GU604VI.313", "build": 26300}, "checked": checked, "checking": false, "error": null,
+        "system": {"model": "GL16", "bios": "GL16.313", "build": 26300}, "checked": checked, "checking": false, "error": null,
         "preferences": {"automatic": automatic, "notify": notify}, "packages": [
-            one("bios", "BIOS for GU604VI", "314", Some("313"), Some("BIOS"), "available"),
+            one("bios", "BIOS for GL16", "314", Some("313"), Some("BIOS"), "available"),
             one("sound", "Realtek audio driver", "6.0.9716.1", Some("6.0.9640.1"), Some("Realtek High Definition Audio"), "available"),
             one("wifi", "Intel Wi-Fi driver", "23.60.1", Some("23.60.1"), Some("Intel Wi-Fi 6E AX211 160 MHz"), "current"),
             one("card", "NVIDIA graphics driver", "32.0.15.6094", None, None, "unknown"),
@@ -83,7 +83,7 @@ fn missing(any: bool) -> serde_json::Value {
 /// Fills a desk with everything it asks for.
 pub fn desk(view: &str) -> crate::desk::Desk {
     use crate::desk::{Desk, Look, Subject};
-    let mut d = Desk::new(Look { black: 0.5, seen: false });
+    let mut d = Desk::new(Look { black: Theme::default().black, seen: false });
     let mut parts = view.split(':').skip(1);
     d.open(match parts.next() {
         Some("lighting") => Subject::Lighting,

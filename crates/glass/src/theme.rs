@@ -23,7 +23,7 @@ pub struct Theme {
 
 impl Default for Theme {
     fn default() -> Self {
-        Self { black: 0.5 }
+        Self { black: 1.0 }
     }
 }
 

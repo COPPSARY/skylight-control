@@ -757,7 +757,7 @@ fn draw_battery(p: &mut Painter, (x, y): Point, level: u8, ink: Colour) {
 pub fn sample() -> State {
     use control_core::state::{Battery, Display, Lighting};
     State {
-        model: "ROG Zephyrus M16".into(), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: None,
+        model: "Gaming Laptop 16".into(), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: None,
         cpu_fan: Some(2300), gpu_fan: Some(2100), mode: Some(BALANCED), mode_supported: true, gpu: Some(Gpu::Standard),
         charge_limit: Some(80), charge_supported: true, overdrive: Some(true), keyboard: Some(2), keyboard_supported: true,
         display: Some(Display { hz: 240, rates: vec![60, 240] }),
