@@ -1,0 +1,201 @@
+//! How `armourless set mode silent` or a card in Skylight reaches the Armourless that
+//! runs. It waits on a pipe that only this user can write to, which costs nothing.
+use super::Ask;
+use armourless_core::action::Action;
+use armourless_core::command::{card, Command, USAGE};
+use armourless_core::event::{failed, post, Event};
+use armourless_core::state::State;
+use armourless_hardware::keys;
+use serde_json::{json, Value};
+use std::fs::File;
+use std::io::{Read, Write};
+use std::os::windows::fs::OpenOptionsExt;
+use std::os::windows::io::{AsRawHandle, FromRawHandle};
+use std::time::Duration;
+use windows::core::HSTRING;
+use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HANDLE};
+use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION};
+use windows::Win32::System::Console::{AttachConsole, ATTACH_PARENT_PROCESS};
+use windows::Win32::System::Pipes::*;
+use windows::Win32::System::RemoteDesktop::ProcessIdToSessionId;
+use windows::Win32::UI::WindowsAndMessaging::AllowSetForegroundWindow;
+
+/// More than any command has.
+const LONGEST: usize = 200;
+
+/// Every signed-in user has one of their own.
+fn name() -> String {
+    let mut session = 0;
+    let _ = unsafe { ProcessIdToSessionId(std::process::id(), &mut session) };
+    format!(r"\\.\pipe\armourless-{session}")
+}
+
+fn open(name: &str, first: bool) -> windows::core::Result<File> {
+    let mode = if first { PIPE_ACCESS_DUPLEX | FILE_FLAG_FIRST_PIPE_INSTANCE } else { PIPE_ACCESS_DUPLEX };
+    let kind = PIPE_TYPE_MESSAGE | PIPE_READMODE_MESSAGE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
+    // Without other wishes only this user, administrators and Windows itself can write to it.
+    let pipe = unsafe { CreateNamedPipeW(&HSTRING::from(name), mode, kind, PIPE_UNLIMITED_INSTANCES, 8192, 512, 0, None) };
+    if pipe.is_invalid() {
+        return Err(windows::core::Error::from_thread());
+    }
+    // SAFETY: a new handle that nobody else has.
+    Ok(unsafe { File::from_raw_handle(pipe.0) })
+}
+
+/// Answers on a thread of its own for as long as the program runs.
+pub fn listen(ask: Ask) {
+    serve(name(), move |text| answer(ask, text));
+}
+
+fn serve(name: String, answer: impl Fn(&str) -> Value + Clone + Send + 'static) {
+    std::thread::spawn(move || {
+        let mut next = open(&name, true);
+        while let Ok(pipe) = next {
+            let come = unsafe { ConnectNamedPipe(HANDLE(pipe.as_raw_handle()), None) };
+            if come.is_err_and(|e| e.code() != ERROR_PIPE_CONNECTED.to_hresult()) {
+                std::thread::sleep(Duration::from_millis(200));
+            }
+            next = open(&name, false);
+            let answer = answer.clone();
+            // One that says nothing keeps nobody else waiting.
+            std::thread::spawn(move || {
+                let (mut pipe, mut text) = (pipe, [0; LONGEST]);
+                let Ok(n) = pipe.read(&mut text) else { return };
+                let reply = answer(&String::from_utf8_lossy(&text[..n]));
+                let _ = pipe.write_all(reply.to_string().as_bytes());
+                // Until it was read.
+                let _ = pipe.sync_all();
+            });
+        }
+    });
+}
+
+fn state(ask: Ask) -> Result<State, String> {
+    let state = ask("get_state", Value::Null)?;
+    serde_json::from_value(state).map_err(|e| e.to_string())
+}
+
+fn answer(ask: Ask, text: &str) -> Value {
+    let words: Vec<&str> = text.split_whitespace().collect();
+    match Command::read(&words) {
+        Some(Command::Card) => state(ask).map_or_else(|why| json!({"title": "Armourless", "text": why, "icon": "alert"}), |s| card(&s)),
+        Some(Command::Status) => state(ask).map_or_else(|why| json!({"error": why}), |s| json!(s)),
+        Some(Command::Show) => {
+            post(Event::Show);
+            Value::Null
+        }
+        Some(Command::Do(Action::Mode(mode))) => {
+            // Whoever asked shows it, so the indicator does not have to.
+            match ask("set_mode", json!({"mode": mode})) {
+                Ok(_) => post(Event::Changed),
+                Err(why) => {
+                    failed(why.clone());
+                    return json!({"error": why});
+                }
+            }
+            Value::Null
+        }
+        // Anything that could close programs asks in the panel first.
+        Some(Command::Do(action)) => {
+            keys::perform(action);
+            Value::Null
+        }
+        None => json!({"error": "Unknown command."}),
+    }
+}
+
+/// None if Armourless does not run.
+fn ask(name: &str, text: &str) -> Option<String> {
+    let mut pipe = None;
+    for _ in 0..20 {
+        // It may know who asks, but not act as them.
+        match File::options().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION.0).open(name) {
+            Ok(p) => pipe = Some(p),
+            // Between two that ask at the same time.
+            Err(e) if e.raw_os_error() == Some(231) => {
+                std::thread::sleep(Duration::from_millis(20));
+                continue;
+            }
+            Err(_) => {}
+        }
+        break;
+    }
+    let mut pipe = pipe?;
+    // Only the program the user is in may bring a window forward, or let another one do it.
+    let mut other = 0;
+    unsafe {
+        if GetNamedPipeServerProcessId(HANDLE(pipe.as_raw_handle()), &mut other).is_ok() {
+            let _ = AllowSetForegroundWindow(other);
+        }
+    }
+    pipe.write_all(text.as_bytes()).ok()?;
+    let mut reply = String::new();
+    let _ = pipe.read_to_string(&mut reply);
+    Some(reply)
+}
+
+/// For whoever starts the program with a command. The code it ends with, None if it has none.
+pub fn command(args: &[String]) -> Option<i32> {
+    let first = args.first()?;
+    if first.starts_with("--") && first != "--help" {
+        return None;
+    }
+    // A program with windows has no console of its own, not even the one it was started from.
+    let _ = unsafe { AttachConsole(ATTACH_PARENT_PROCESS) };
+    let words: Vec<&str> = args.iter().map(String::as_str).collect();
+    let Some(command) = Command::read(&words) else {
+        println!("{USAGE}");
+        return Some(if first == "--help" || first == "help" { 0 } else { 2 });
+    };
+    // Skylight starts the same command again for a button.
+    let button = std::env::var("SKYLIGHT_ACTION").ok().filter(|b| command == Command::Card && !b.is_empty());
+    let reply = ask(&name(), &button.clone().unwrap_or_else(|| words.join(" ")));
+    let Some(reply) = reply else {
+        if command == Command::Card {
+            println!("{}", json!({"hidden": true}));
+            return Some(0);
+        }
+        eprintln!("Armourless is not running.");
+        return Some(1);
+    };
+    let read = serde_json::from_str::<Value>(&reply).unwrap_or_default();
+    if let Some(why) = read["error"].as_str() {
+        eprintln!("{why}");
+        return Some(1);
+    }
+    // After a button Skylight asks for a new card by itself.
+    if button.is_none() && !read.is_null() {
+        println!("{reply}");
+    }
+    Some(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn questions_get_answers_one_and_many() {
+        let name = format!(r"\\.\pipe\armourless-test-{}", std::process::id());
+        assert_eq!(ask(&name, "card"), None, "nobody is there yet");
+        serve(name.clone(), |text| json!({"heard": text, "long": "x".repeat(20_000)}));
+        std::thread::sleep(Duration::from_millis(100));
+        // One that connects and says nothing.
+        let _mute = File::options().read(true).write(true).open(&name).unwrap();
+        let all: Vec<_> = (0..12).map(|i| {
+            let name = name.clone();
+            std::thread::spawn(move || (i, ask(&name, &format!("set {i}")).unwrap()))
+        }).collect();
+        for (i, reply) in all.into_iter().map(|t| t.join().unwrap()) {
+            let v: Value = serde_json::from_str(&reply).unwrap();
+            assert_eq!((v["heard"].as_str().unwrap(), v["long"].as_str().unwrap().len()), (format!("set {i}").as_str(), 20_000));
+        }
+    }
+
+    #[test]
+    fn nonsense_does_nothing() {
+        for text in ["", "set mode 9", "restart", "set gpu eco now", "card; restart"] {
+            assert_eq!(answer(|_, _| panic!("it was asked for something"), text)["error"], "Unknown command.", "{text}");
+        }
+    }
+}

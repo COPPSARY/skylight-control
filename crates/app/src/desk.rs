@@ -635,8 +635,13 @@ impl Desk {
             switch("Run on startup", "Opens the panel when you sign in.", self.state.autostart, |on| {
                 Plan::Run(run("set_autostart", json!({"on": on}), "", ""))
             }),
-            head("Keys"),
         ];
+        if let Some(on) = self.state.skylight {
+            all.push(switch("Show in Skylight", "Then switch it on in Skylight\u{2019}s settings, under Plugins.", on, |on| {
+                Plan::Run(run("set_skylight", json!({"on": on}), "", ""))
+            }));
+        }
+        all.push(head("Keys"));
         match &self.keys {
             Got::Here(k) => {
                 let state = match k.listener.as_str() {

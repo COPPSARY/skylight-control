@@ -26,6 +26,7 @@ pub fn call(name: &str, args: Value) -> Result<Value, String> {
         "set_charge_limit" => reply(device::set_charge_limit(a.get("limit")?)?),
         "set_overdrive" => reply(device::set_overdrive(a.get("on")?)?),
         "set_autostart" => reply(startup::set(a.get("on")?)?),
+        "set_skylight" => reply(armourless_core::skylight::set(a.get("on")?)?),
         "set_mic_muted" => reply(mic::set_muted(a.get("on")?)?),
         "set_gpu" => {
             let restart = device::set_gpu(a.get("mode")?, a.get("confirmed")?)?;

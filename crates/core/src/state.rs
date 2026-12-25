@@ -81,6 +81,8 @@ pub struct State {
     pub display: Option<Display>,
     pub power: Option<Battery>,
     pub autostart: bool,
+    /// Whether Skylight shows it as a plugin. None without Skylight.
+    pub skylight: Option<bool>,
     pub auto_hz: bool,
     pub auto_gpu: bool,
     /// The active mode uses a custom fan curve.

@@ -19,7 +19,7 @@ pub fn sample() -> State {
             rate_mw: Some(0), full_mwh: Some(76_300), design_mwh: Some(90_000), cycles: Some(212), health: Some(85),
             ..Default::default()
         }),
-        mic_muted: Some(false), power_cap_supported: true, bios: Some("GU604VI.313".into()), bios_date: Some("08/13/2024".into()),
+        skylight: Some(false), mic_muted: Some(false), power_cap_supported: true, bios: Some("GU604VI.313".into()), bios_date: Some("08/13/2024".into()),
         model_code: Some("GU604VI".into()),
         lighting: Some(Lighting { effect: 0, color: [40, 160, 255], speed: 1 }),
         ..Default::default()
@@ -195,6 +195,7 @@ pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value,
             (s.gpu, s.gpu_restart_pending) = (to, restart);
             return Ok(json!(restart));
         }
+        "set_skylight" => s.skylight = Some(args["on"] == true),
         "set_autostart" => s.autostart = args["on"] == true,
         "set_auto_hz" => s.auto_hz = args["on"] == true,
         "set_auto_gpu" => s.auto_gpu = args["on"] == true,

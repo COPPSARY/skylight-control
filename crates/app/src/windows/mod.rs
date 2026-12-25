@@ -1,5 +1,6 @@
 //! Armourless on Windows: one thread draws, and only while something moves.
 mod behind;
+mod link;
 #[cfg(feature = "preview")]
 pub mod pace;
 mod surface;
@@ -980,7 +981,7 @@ fn errand(args: &[String]) -> Option<i32> {
 }
 
 pub fn run(args: &[String]) -> Result<()> {
-    if let Some(code) = errand(args) {
+    if let Some(code) = errand(args).or_else(|| link::command(args)) {
         std::process::exit(code);
     }
     let play = cfg!(feature = "preview") && args.first().is_some_and(|a| a == "--try");
@@ -1021,11 +1022,15 @@ pub fn run(args: &[String]) -> Result<()> {
     if has("--stay") {
         app.tray = Some(Tray::new(window));
     }
+    if has("--link") {
+        link::listen(pretend);
+    }
     if !play {
         let _ = TASKBAR.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
         app.tray = Some(Tray::new(window));
         tray::shortcuts(window);
         armourless_hardware::start();
+        link::listen(armourless_hardware::requests::call);
     }
     app.show()?;
     let mut last: Option<Instant> = None;
