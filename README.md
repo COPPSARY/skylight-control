@@ -10,7 +10,7 @@
 [![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-1fc7b0)](LICENSE)
 ![Runs on Windows](https://img.shields.io/badge/runs%20on-Windows-informational)
 
-[Download](#download) · [Laptops](#laptops) · [Install](#install) · [Documentation](#documentation) · [Privacy](#privacy) · [Build](#build) · [Contributing](#contributing) · [Sponsor](https://github.com/sponsors/COPPSARY)
+[Website](https://coppsary.github.io/skylight-control.website/) · [Download](#download) · [Laptops](#laptops) · [Install](#install) · [Documentation](#documentation) · [Privacy](#privacy) · [Build](#build) · [Contributing](#contributing) · [Sponsor](https://github.com/sponsors/COPPSARY)
 
 <img src="docs/images/panel.webp" alt="The panel, with readings, fan mode, graphics, screen, charge limit and keyboard light" width="400">
 

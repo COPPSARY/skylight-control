@@ -1,8 +1,4 @@
 node_modules/
-site/node_modules/
-site/dist/
-.vercel/
-site/.vercel/
 # What is left of the app before 0.2.0
 /src-tauri/
 /test-results/
