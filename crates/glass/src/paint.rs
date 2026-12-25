@@ -1,10 +1,11 @@
 //! Draws into a part of the canvas. Sizes are in DIPs, positions in those of the window.
 use crate::glass::{self, Material};
 use crate::icons::{self, Icon};
+use crate::layer::{self, Layer};
 use crate::shape::Shape;
 use crate::soft::{Backdrop, Colour};
 use crate::text::{Style, Text};
-use tiny_skia::{Color, Paint, Pixmap, Transform};
+use tiny_skia::{Color, LineCap, Paint, PathBuilder, Pixmap, Stroke, Transform};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -146,6 +147,69 @@ impl<'a> Painter<'a> {
         let shape = self.shape(r, radius);
         let m = Material { tint: c, cover: 1.0, opacity: alpha * self.alpha, ..Default::default() };
         glass::draw(self.canvas, None, &shape, &m, self.light);
+    }
+
+    /// Around whatever the keyboard is on.
+    pub fn ring(&mut self, r: Rect, radius: f32, c: Colour, alpha: f32) {
+        if self.sees(r.grow(3.0)) {
+            let shape = self.shape(r.grow(1.5), radius + 1.5);
+            glass::outline(self.canvas, &shape, 2.0 * self.by().sx, c, alpha * self.alpha);
+        }
+    }
+
+    /// Eight strokes that take turns, for something that is on its way. `time` is in seconds.
+    pub fn spinner(&mut self, (x, y): (f32, f32), size: f32, time: f32, alpha: f32) {
+        if !self.sees(rect(x - size / 2.0, y - size / 2.0, size, size)) {
+            return;
+        }
+        let pen = Stroke { width: size * 0.13, line_cap: LineCap::Round, ..Default::default() };
+        for i in 0..8 {
+            let (sin, cos) = (i as f32 * std::f32::consts::FRAC_PI_4).sin_cos();
+            let mut line = PathBuilder::new();
+            line.move_to(x + sin * size * 0.24, y - cos * size * 0.24);
+            line.line_to(x + sin * size * 0.43, y - cos * size * 0.43);
+            let ago = (time * 1.25 - i as f32 / 8.0).rem_euclid(1.0);
+            let ink = ink(WHITE, alpha * self.alpha * (1.0 - ago * 0.78));
+            if let Some(line) = line.finish() {
+                self.canvas.stroke_path(&line, &ink, &pen, self.by(), None);
+            }
+        }
+    }
+
+    /// Draws something that comes or goes: blurred, smaller and fainter.
+    pub fn layer(&mut self, area: Rect, layer: &Layer, draw: impl FnOnce(&mut Painter)) {
+        if self.sees(area) {
+            self.put(area, layer, area.center(), None, draw);
+        }
+    }
+
+    /// The same inside a card that is still growing into `area`: it goes along and never sticks out.
+    pub fn layer_in(&mut self, area: Rect, card: Rect, radius: f32, layer: &Layer, draw: impl FnOnce(&mut Painter)) {
+        if self.sees(card) {
+            let shape = (card != area).then(|| self.shape(card, radius));
+            self.put(area, layer, card.center(), shape, draw);
+        }
+    }
+
+    fn put(&mut self, area: Rect, layer: &Layer, middle: (f32, f32), within: Option<Shape>, draw: impl FnOnce(&mut Painter)) {
+        if layer.opacity() <= 0.0 {
+            return;
+        }
+        if layer.opacity() >= 1.0 && layer.zoom() == 1.0 && within.is_none() {
+            return draw(self);
+        }
+        let t = self.by();
+        let (w, h) = ((area.w * t.sx).ceil() as u32 + 1, (area.h * t.sy).ceil() as u32 + 1);
+        let Some(mut page) = Pixmap::new(w, h) else { return };
+        let mut p = Painter::new(&mut page, self.text, t.sx, (area.x * t.sx, area.y * t.sx));
+        (p.light, p.loose) = (self.light, true);
+        draw(&mut p);
+        let soft = layer::softened(&page, layer.blur() * t.sx * 0.6);
+        let (soft, less) = soft.as_ref().map_or((&page, 1.0), |s| (&s.0, s.1));
+        // The page is a little larger than the area, to the right and below.
+        let corner = (middle.0 - area.w / 2.0, middle.1 - area.h / 2.0);
+        let middle = (corner.0 * t.sx + t.tx + w as f32 / 2.0, corner.1 * t.sy + t.ty + h as f32 / 2.0);
+        layer::put(self.canvas, soft, middle, layer.zoom() * less, layer.opacity() * self.alpha, within.as_ref());
     }
 
     pub fn icon(&mut self, icon: &Icon, at: (f32, f32), size: f32, c: Colour, alpha: f32) {

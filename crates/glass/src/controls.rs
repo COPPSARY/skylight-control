@@ -183,8 +183,8 @@ pub struct Segments {
     pub area: Rect,
     pub choices: Vec<Choice>,
     pub chosen: Option<usize>,
-    /// Being applied, so it cannot be changed right now.
-    pub busy: bool,
+    /// Being applied for so many seconds, so it cannot be changed right now.
+    pub busy: Option<f32>,
     at: Spring,
     lift: Spring,
     /// Where the thumb was held, from its middle and in segments.
@@ -198,7 +198,7 @@ pub struct Segments {
 impl Segments {
     pub fn new(choices: Vec<Choice>, chosen: Option<usize>) -> Self {
         Self {
-            area: Rect::default(), choices, chosen, busy: false,
+            area: Rect::default(), choices, chosen, busy: None,
             at: Spring::new(chosen.unwrap_or(0) as f32, 0.001),
             lift: Spring::new(0.0, 0.002).with(PERIOD, 0.7),
             held: None, light: Feel::default(), over: None, stale: false,
@@ -229,7 +229,7 @@ impl Segments {
     pub fn pointer(&mut self, e: Pointer) -> Option<usize> {
         self.light.pointer(self.area, e);
         match e {
-            Pointer::Down(at) if self.area.holds(at) && !self.busy => {
+            Pointer::Down(at) if self.area.holds(at) && self.busy.is_none() => {
                 let along = self.along(at.0);
                 let on_thumb = self.chosen.is_some() && (along - self.at.now).abs() <= 0.5;
                 self.held = Some(if on_thumb { along - self.at.now } else { 0.0 });
@@ -284,7 +284,7 @@ impl Segments {
     /// For arrow keys.
     pub fn next(&mut self, by: i32) -> Option<usize> {
         let to = (self.chosen? as i32 + by).clamp(0, self.last() as i32) as usize;
-        (!self.busy && Some(to) != self.chosen).then(|| {
+        (self.busy.is_none() && Some(to) != self.chosen).then(|| {
             self.lift.speed += 14.0;
             self.choose(Some(to));
             to
@@ -322,15 +322,18 @@ impl Segments {
         let cell = self.cell();
         for (i, c) in self.choices.iter().enumerate() {
             let near = if self.chosen.is_none() && self.held.is_none() { 0.0 } else { (1.0 - (i as f32 - self.at.now).abs()).clamp(0.0, 1.0) };
-            let hover = if self.over == Some(i) && !self.busy { 0.14 } else { 0.0 };
+            let hover = if self.over == Some(i) && self.busy.is_none() { 0.14 } else { 0.0 };
             let alpha = mix(0.60 + hover, 1.0, near);
             // In steps, or a moving thumb would need new outlines all the time.
             let text = style(13.0, 520.0 + (near * 8.0).round() * 12.5, Align::Left);
             let words = p.text.width(&c.label, text);
-            let icon = if c.icon.is_some() { 16.0 } else { 0.0 };
-            let gap = if c.icon.is_some() { 6.0 } else { 0.0 };
+            let busy = self.busy.filter(|_| self.chosen == Some(i));
+            let icon = if c.icon.is_some() || busy.is_some() { 16.0 } else { 0.0 };
+            let gap = if icon > 0.0 { 6.0 } else { 0.0 };
             let x = self.area.x + (i as f32 + 0.5) * cell - (icon + gap + words) / 2.0;
-            if let Some(glyph) = c.icon {
+            if let Some(time) = busy {
+                p.spinner((x + icon / 2.0, self.area.center().1), icon, time, alpha);
+            } else if let Some(glyph) = c.icon {
                 p.icon(glyph, (x + icon / 2.0, self.area.center().1), icon, WHITE, alpha);
             }
             p.write(&c.label, text, rect(x + icon + gap, self.area.y, words + 1.0, self.area.h), WHITE, alpha);
@@ -542,7 +545,7 @@ mod tests {
     #[test]
     fn a_busy_row_does_not_move() {
         let mut s = three();
-        s.busy = true;
+        s.busy = Some(0.0);
         s.pointer(Pointer::Down((250.0, 10.0)));
         assert_eq!(s.pointer(Pointer::Up((250.0, 10.0))), None);
         assert_eq!(s.next(1), None);

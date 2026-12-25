@@ -1,4 +1,5 @@
 //! Things that come and go as in Skylight: they sharpen, grow and fade in.
+use crate::shape::Shape;
 use crate::motion::{Ease, Spring, HIDDEN_BLUR, HIDDEN_ZOOM, HIDE, SHOW};
 use crate::glass::rows;
 use tiny_skia::Pixmap;
@@ -26,6 +27,9 @@ impl Layer {
 
     pub fn shown(&self) -> bool {
         self.fade.goal() > 0.5
+    }
+    pub fn moving(&self) -> bool {
+        self.fade.moving() || self.zoom.moving()
     }
     /// Nothing of it is left on the screen.
     pub fn gone(&self) -> bool {
@@ -114,7 +118,7 @@ pub fn softened(p: &Pixmap, blur: f32) -> Option<(Pixmap, f32)> {
 }
 
 /// Puts one picture on another, `zoom` times as large, with its middle at a point.
-pub fn put(on: &mut Pixmap, what: &Pixmap, middle: (f32, f32), zoom: f32, opacity: f32) {
+pub fn put(on: &mut Pixmap, what: &Pixmap, middle: (f32, f32), zoom: f32, opacity: f32, within: Option<&Shape>) {
     let (w, h) = (what.width() as i32, what.height() as i32);
     let from: &[[u8; 4]] = what.data().as_chunks().0;
     let (left, top) = (middle.0 - w as f32 / 2.0 * zoom, middle.1 - h as f32 / 2.0 * zoom);
@@ -149,6 +153,10 @@ pub fn put(on: &mut Pixmap, what: &Pixmap, middle: (f32, f32), zoom: f32, opacit
                 if p[3] | q[3] | r[3] | s[3] == 0 {
                     continue;
                 }
+                let part = within.map_or(part, |s| {
+                    let away = s.edge((x0 + n * 64 + i) as f32 + 0.5, (y0 + y) as f32 + 0.5).away;
+                    (part as f32 * (0.5 - away).clamp(0.0, 1.0)) as u32
+                });
                 let c: [u32; 4] = std::array::from_fn(|i| {
                     let above = p[i] as u32 * (256 - fx) + q[i] as u32 * fx;
                     let below = r[i] as u32 * (256 - fx) + s[i] as u32 * fx;
@@ -196,10 +204,10 @@ mod tests {
         dot.data_mut().as_chunks_mut().0.fill([200, 100, 50, 255]);
         let mut on = Pixmap::new(100, 60).unwrap();
         on.data_mut().as_chunks_mut().0.fill([0, 0, 0, 255]);
-        put(&mut on, &dot, (50.0, 30.0), 1.0, 1.0);
+        put(&mut on, &dot, (50.0, 30.0), 1.0, 1.0, None);
         let at = |p: &Pixmap, x, y| p.pixel(x, y).unwrap();
         assert_eq!((at(&on, 40, 20).red(), at(&on, 59, 39).red(), at(&on, 39, 30).red(), at(&on, 60, 30).red()), (200, 200, 0, 0));
-        put(&mut on, &dot, (50.0, 30.0), 2.0, 0.5);
+        put(&mut on, &dot, (50.0, 30.0), 2.0, 0.5, None);
         assert!(at(&on, 34, 30).red().abs_diff(100) <= 2, "half of it over black: {}", at(&on, 34, 30).red());
         assert!(at(&on, 50, 30).red().abs_diff(200) <= 2);
         assert_eq!((at(&on, 28, 30).red(), at(&on, 50, 5).red()), (0, 0));

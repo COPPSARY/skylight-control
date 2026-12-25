@@ -162,6 +162,24 @@ fn run(canvas: &mut Pixmap, behind: Option<&Backdrop>, shape: &Shape, m: &Materi
     });
 }
 
+/// A line of `wide` pixels along the edge.
+pub fn outline(canvas: &mut Pixmap, shape: &Shape, wide: f32, c: Colour, alpha: f32) {
+    let (w, h) = (canvas.width() as i32, canvas.height() as i32);
+    let (left, top, right, bottom) = shape.bounds(wide + 1.0);
+    let (left, right) = (left.clamp(0, w) as usize, right.clamp(0, w) as usize);
+    let (top, bottom) = (top.clamp(0, h) as usize, bottom.clamp(0, h) as usize);
+    let all: &mut [[u8; 4]] = canvas.data_mut().as_chunks_mut().0;
+    for y in top..bottom {
+        for x in left..right {
+            let away = shape.edge(x as f32 + 0.5, y as f32 + 0.5).away.abs();
+            let on = (wide / 2.0 + 0.5 - away).clamp(0.0, 1.0);
+            if on > 0.0 {
+                over(&mut all[y * w as usize + x], c, on * alpha, 0.0);
+            }
+        }
+    }
+}
+
 struct Pane<'a> {
     behind: Option<&'a Backdrop>,
     shape: &'a Shape,
