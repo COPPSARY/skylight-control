@@ -1,0 +1,244 @@
+# Made by tools/firmware/library.py from https://github.com/openrazer/openrazer (GPL-2.0, only facts are taken)
+# product kind name highest-dpi:transaction polling-message:transaction:second-transaction:rates light-messages:transaction:effects:zones brightness-messages:transaction battery-transaction
+0024	m	Mamba 2012 (Wired)	6400:ff	1:ff:00:125,500,1000	-	-	ff
+0025	m	Mamba 2012 (Wireless)	6400:ff	1:ff:00:125,500,1000	-	-	ff
+002f	m	Imperator 2012	6400:ff	1:ff:00:125,500,1000	-	-	-
+0032	m	Ouroboros	8200:ff	1:ff:00:125,500,1000	-	-	ff
+0034	m	Taipan	8200:ff	1:ff:00:125,500,1000	-	-	-
+0039	m	Orochi 2013	6400:ff	1:ff:00:125,500,1000	-	-	-
+003e	m	Naga Epic Chroma	8200:ff	1:ff:00:125,500,1000	-	-	ff
+003f	m	Naga Epic Chroma Dock	8200:ff	1:ff:00:125,500,1000	-	-	ff
+0040	m	Naga 2014	8200:ff	1:ff:00:125,500,1000	-	-	-
+0043	m	DeathAdder Chroma	10000:ff	1:ff:00:125,500,1000	-	-	-
+0044	m	Mamba (Wired)	16000:ff	-	m:ff:SCOW:5	-	ff
+0045	m	Mamba (Wireless)	16000:ff	-	m:ff:SCOW:5	-	ff
+0046	m	Mamba Tournament Edition	16000:ff	-	m:ff:SCOW:5	s:ff	-
+0048	m	Orochi (Wired)	8200:ff	1:ff:00:125,500,1000	-	-	-
+004c	m	Diamondback Chroma	16000:ff	-	m:ff:SCOW:5	s:ff	-
+004f	m	DeathAdder 2000	2000:ff	1:ff:00:125,500,1000	-	-	-
+0050	m	Naga Hex V2	16000:3f	1:3f:00:125,500,1000	-	-	-
+0053	m	Naga Chroma	16000:ff	1:ff:00:125,500,1000	-	-	-
+0054	m	DeathAdder 3500	3500:ff	1:ff:00:125,500,1000	-	-	-
+0059	m	Lancehead (Wired)	16000:3f	1:3f:00:125,500,1000	e:3f:SCOW:4,1,16,17	e:3f	3f
+005a	m	Lancehead (Wireless)	16000:3f	1:3f:00:125,500,1000	e:3f:SCOW:4,1,16,17	e:3f	3f
+005b	m	Abyssus V2	5000:ff	1:ff:00:125,500,1000	-	-	-
+005c	m	DeathAdder Elite	16000:3f	1:3f:00:125,500,1000	e:3f:SCO:4,1	e:3f	-
+005e	m	Abyssus 2000	2000:ff	1:ff:00:125,500,1000	-	-	-
+005f	m	DeathAdder 2000	2000:ff	1:ff:00:125,500,1000	-	-	-
+0060	m	Lancehead Tournament Edition	16000:3f	1:3f:00:125,500,1000	e:3f:SCOW:4,1,16,17	e:3f	-
+0062	m	Atheris (Receiver)	7200:1f	1:1f:00:125,500,1000	-	-	1f
+0064	m	Basilisk	16000:3f	1:3f:00:125,500,1000	e:3f:SCO:4,1	e:3f	-
+0065	m	Basilisk Essential	6400:3f	1:3f:00:125,500,1000	e:3f:SCO:4	e:3f	-
+0067	m	Naga Trinity	16000:ff	1:ff:00:125,500,1000	-	-	-
+0068	l	Firefly Hyperflux	-	-	e:3f:SCOW:0	-	-
+006a	m	Abyssus Elite (D.Va Edition)	7200:ff	1:ff:00:125,500,1000	e:3f:SCO:4	e:3f	-
+006b	m	Abyssus Essential	7200:ff	1:ff:00:125,500,1000	e:3f:SCO:4	e:3f	-
+006c	m	Mamba Elite	16000:1f	1:ff:00:125,500,1000	e:1f:SCOW:4,1,16,17	e:1f	-
+006e	m	DeathAdder Essential	6400:ff	1:ff:00:125,500,1000	e:3f:SO:4,1	e:3f	-
+006f	m	Lancehead Wireless (Receiver)	16000:3f	1:3f:00:125,500,1000	e:3f:SCOW:4,1,16,17	e:3f	1f
+0070	m	Lancehead Wireless (Wired)	16000:3f	1:3f:00:125,500,1000	e:3f:SCOW:4,1,16,17	e:3f	1f
+0071	m	DeathAdder Essential (White Edition)	6400:ff	1:ff:00:125,500,1000	e:3f:SO:4,1	e:3f	-
+0072	m	Mamba Wireless (Receiver)	16000:3f	1:3f:00:125,500,1000	e:3f:SCO:4,1	e:3f	3f
+0073	m	Mamba Wireless (Wired)	16000:3f	1:3f:00:125,500,1000	e:3f:SCO:4,1	e:3f	3f
+0077	m	Pro Click (Receiver)	16000:1f	1:1f:00:125,500,1000	-	-	1f
+0078	m	Viper	16000:ff	1:ff:00:125,500,1000	e:3f:SCO:4	e:3f	-
+007a	m	Viper Ultimate (Wired)	20000:ff	1:ff:00:125,500,1000	e:3f:SCO:4	e:3f	ff
+007b	m	Viper Ultimate (Wireless)	20000:ff	1:ff:00:125,500,1000	e:3f:SCO:4	e:3f	ff
+007c	m	DeathAdder V2 Pro (Wired)	20000:3f	1:3f:00:125,500,1000	e:3f:SCO:4	e:3f	3f
+007d	m	DeathAdder V2 Pro (Wireless)	20000:3f	1:3f:00:125,500,1000	e:3f:SCO:4	e:3f	3f
+007e	l	Mouse Dock	-	-	e:3f:SCOW:0	-	-
+0080	m	Pro Click (Wired)	16000:1f	1:1f:00:125,500,1000	-	-	1f
+0083	m	Basilisk X HyperSpeed	16000:ff	1:ff:00:125,500,1000	-	-	ff
+0084	m	DeathAdder V2	20000:3f	1:3f:00:125,500,1000	e:3f:SCO:4,1	e:3f	-
+0085	m	Basilisk V2	20000:1f	1:1f:00:125,500,1000	e:1f:SCO:4,1	e:1f	-
+0086	m	Basilisk Ultimate (Wired)	20000:1f	-	e:1f:SCOW:4,1,16,17	e:1f	1f
+0088	m	Basilisk Ultimate (Receiver)	20000:1f	-	e:1f:SCOW:4,1,16,17	e:1f	1f
+008a	m	Viper Mini	8500:ff	1:ff:00:125,500,1000	e:3f:SCO:4	e:3f	-
+008c	m	DeathAdder V2 Mini	8500:3f	1:3f:00:125,500,1000	e:3f:SCO:4	e:3f	-
+008d	m	Naga Left-Handed Edition 2020	20000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,1,16	e:1f	-
+008f	m	Naga Pro (Wired)	20000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,1	e:1f	1f
+0090	m	Naga Pro (Wireless)	20000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,1	e:1f	1f
+0091	m	Viper 8KHz	20000:ff	2:1f:ff:125,500,1000,2000,4000,8000	e:1f:SCO:4	e:1f	-
+0094	m	Orochi V2 (Receiver)	18000:1f	1:1f:00:125,500,1000	-	-	1f
+0095	m	Orochi V2 (Bluetooth)	18000:1f	1:1f:00:125,500,1000	-	-	1f
+0096	m	Naga X	18000:1f	1:1f:00:125,500,1000	e:1f:SCOW:1,17	e:1f	-
+0098	m	DeathAdder Essential (2021)	6400:ff	1:ff:00:125,500,1000	e:3f:SO:4	e:3f	-
+0099	m	Basilisk V3	26000:1f	1:1f:00:125,500,1000	-	-	-
+009a	m	Pro Click Mini (Receiver)	12000:1f	1:1f:00:125,500,1000	-	-	1f
+009c	m	DeathAdder V2 X HyperSpeed	14000:1f	1:1f:00:125,500,1000	-	-	1f
+009e	m	Viper Mini Signature Edition (Wired)	30000:1f	2:1f:1f:125,500,1000	-	-	1f
+009f	m	Viper Mini Signature Edition (Wireless)	30000:1f	2:1f:1f:125,500,1000,2000,4000,8000	-	-	1f
+00a1	m	DeathAdder V2 Lite	8500:1f	1:1f:00:125,500,1000	e:1f:SCO:4	e:1f	-
+00a3	m	Cobra	8500:ff	1:ff:00:125,500,1000	e:1f:SCO:4	e:1f	-
+00a5	m	Viper V2 Pro (Wired)	30000:1f	1:1f:00:125,500,1000	-	-	1f
+00a6	m	Viper V2 Pro (Wireless)	30000:1f	1:1f:00:125,500,1000	-	-	1f
+00a7	m	Naga V2 Pro (Wired)	30000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4	e:1f	1f
+00a8	m	Naga V2 Pro (Wireless)	30000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4	e:1f	1f
+00aa	m	Basilisk V3 Pro (Wired)	30000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,0,1	e:1f	1f
+00ab	m	Basilisk V3 Pro (Wireless)	30000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,0,1	e:1f	1f
+00af	m	Cobra Pro (Wired)	30000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,0,1	e:1f	1f
+00b0	m	Cobra Pro (Wireless)	30000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,0,1	e:1f	1f
+00b2	m	DeathAdder V3	30000:1f	2:1f:1f:125,500,1000,2000,4000,8000	-	-	-
+00b3	m	HyperPolling Wireless Dongle	30000:1f	2:1f:ff:125,500,1000,2000,4000,8000	-	-	1f
+00b4	m	Naga V2 HyperSpeed (Receiver)	30000:1f	1:1f:00:125,500,1000	-	-	1f
+00b6	m	DeathAdder V3 Pro (Wired)	35000:1f	1:1f:00:125,500,1000	-	-	1f
+00b7	m	DeathAdder V3 Pro (Wireless)	35000:1f	1:1f:00:125,500,1000	-	-	1f
+00b8	m	Viper V3 HyperSpeed	30000:1f	1:1f:00:125,500,1000	-	-	1f
+00b9	m	Basilisk V3 X HyperSpeed	18000:1f	1:1f:00:125,500,1000	e:1f:SCOW:1	e:1f	1f
+00be	m	DeathAdder V4 Pro (Wired)	45000:1f	2:1f:1f:125,500,1000,2000,4000,8000	-	-	1f
+00bf	m	DeathAdder V4 Pro (Wireless)	45000:1f	2:1f:1f:125,500,1000,2000,4000,8000	-	-	1f
+00c0	m	Viper V3 Pro (Wired)	35000:1f	1:1f:00:125,500,1000	-	-	1f
+00c1	m	Viper V3 Pro (Wireless)	35000:1f	2:1f:1f:125,500,1000,2000,4000,8000	-	-	1f
+00c2	m	DeathAdder V3 Pro (Wired)	35000:1f	1:1f:00:125,500,1000	-	-	1f
+00c3	m	DeathAdder V3 Pro (Wireless)	35000:1f	2:1f:ff:125,500,1000,2000,4000,8000	-	-	1f
+00c4	m	DeathAdder V3 HyperSpeed (Wired)	26000:1f	1:1f:00:125,500,1000	-	-	1f
+00c5	m	DeathAdder V3 HyperSpeed (Wireless)	26000:1f	1:1f:00:125,500,1000	-	-	1f
+00c7	m	Pro Click V2 Vertical Edition (Wired)	30000:1f	-	e:1f:SCOW:0	e:1f	1f
+00c8	m	Pro Click V2 Vertical Edition (Wireless)	30000:1f	-	e:1f:SCOW:0	e:1f	1f
+00cb	m	Basilisk V3 35K	35000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,0,1	e:1f	-
+00cc	m	Basilisk V3 Pro 35K (Wired)	35000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,0,1	e:1f	1f
+00cd	m	Basilisk V3 Pro 35K (Wireless)	35000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,0,1	e:1f	1f
+00d0	m	Pro Click V2 (Wired)	30000:1f	-	e:1f:SCOW:0	e:1f	1f
+00d1	m	Pro Click V2 (Wireless)	30000:1f	-	e:1f:SCOW:0	e:1f	1f
+00d3	m	Basilisk Mobile (Wired)	18000:1f	1:1f:00:125,500,1000	-	-	1f
+00d4	m	Basilisk Mobile (Receiver)	18000:1f	1:1f:00:125,500,1000	-	-	1f
+00d6	m	Basilisk V3 Pro 35K Phantom Green Edition (Wired)	35000:1f	1:1f:00:125,500,1000	e:1f:SCOW:0,1	e:1f	1f
+00d7	m	Basilisk V3 Pro 35K Phantom Green Edition (Wireless)	35000:1f	1:1f:00:125,500,1000	e:1f:SCOW:0,1	e:1f	1f
+00da	m	Cobra HyperSpeed (Wired)	26000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,0	e:1f	1f
+00db	m	Cobra HyperSpeed (Wireless)	26000:1f	1:1f:00:125,500,1000	e:1f:SCOW:4,0	e:1f	1f
+00de	m	Viper V3 Pro SE (Wired)	35000:1f	1:1f:00:125,500,1000	-	-	1f
+00df	m	Viper V3 Pro SE (Wireless)	35000:1f	1:1f:00:125,500,1000	-	-	1f
+00e0	m	Orochi V2 2026 (Receiver)	18000:1f	1:1f:00:125,500,1000	-	-	1f
+00e5	m	Viper V4 Pro (Wired)	50000:1f	2:1f:1f:125,500,1000,2000,4000,8000	-	-	1f
+00e6	m	Viper V4 Pro (Wireless)	50000:1f	2:1f:1f:125,500,1000,2000,4000,8000	-	-	1f
+00f1	l	Mouse Dock V2 Pro	-	-	e:ff:SCOW:0	-	-
+0203	k	BlackWidow Chroma	-	-	m:ff:SCOWB:5	s:ff	-
+0204	k	DeathStalker Chroma	-	-	m:ff:SCOWB:5	s:ff	-
+0205	k	Blade Stealth	-	-	m:ff:SCOWB:5	b:ff	-
+0208	k	Tartarus Chroma	-	-	m:ff:SCOB:5	s:ff	-
+0209	k	BlackWidow Chroma Tournament Edition	-	-	m:ff:SCOWB:5	s:ff	-
+020f	k	Blade Stealth (QHD)	-	-	m:ff:SCOWB:5	b:ff	-
+0210	k	Blade Pro (Late 2016)	-	-	m:ff:SCOWB:5	b:ff	-
+0211	k	BlackWidow Chroma (Overwatch)	-	-	m:ff:SCOWB:5	s:ff	-
+0214	k	BlackWidow Ultimate 2016	-	-	m:ff:SOWB:5	s:ff	-
+0215	l	Core	-	-	m:3f:SCOW:5	s:ff	-
+0216	k	BlackWidow X Chroma	-	-	m:ff:SCOWB:5	s:ff	-
+0217	k	BlackWidow X Ultimate	-	-	m:ff:SOWB:5	s:ff	-
+021a	k	BlackWidow X Chroma Tournament Edition	-	-	m:ff:SCOWB:5	s:ff	-
+021e	k	Ornata Chroma	-	-	e:3f:SCOWB:5	e:3f	-
+021f	k	Ornata	-	-	e:3f:SCOWB:5	e:3f	-
+0220	k	Blade Stealth (Late 2016)	-	-	m:ff:SCOWB:5	b:ff	-
+0221	k	BlackWidow Chroma V2	-	-	m:3f:SCOWB:5	s:ff	-
+0224	k	Blade (Late 2016)	-	-	m:ff:SCOWB:5	b:ff	-
+0225	k	Blade Pro (2017)	-	-	m:ff:SCOWB:5	b:ff	-
+0226	k	Huntsman Elite	-	-	e:3f:SCOWB:5	e:3f	-
+0227	k	Huntsman	-	-	e:3f:SCOWB:5	e:3f	-
+0228	k	BlackWidow Elite	-	-	e:1f:SCOW:5	e:1f	-
+022a	k	Cynosa Chroma	-	-	e:3f:SCOWB:5	e:3f	-
+022c	k	Cynosa Chroma Pro	-	-	e:3f:SCOWB:5	e:3f	-
+022d	k	Blade Stealth (Mid 2017)	-	-	m:ff:SCOWB:5	b:ff	-
+022f	k	Blade Pro FullHD (2017)	-	-	m:ff:SCOWB:5	b:ff	-
+0232	k	Blade Stealth (Late 2017)	-	-	m:ff:SCOWB:5	b:ff	-
+0233	k	Blade 15 (2018)	-	-	m:ff:SCOWB:5	b:ff	-
+0234	k	Blade Pro (2019)	-	-	m:ff:SCOWB:5	b:ff	-
+0235	k	BlackWidow Lite	-	-	e:3f:SOB:5	e:3f	-
+0239	k	Blade Stealth (2019)	-	-	m:ff:SCOB:5	b:ff	-
+023a	k	Blade 15 (2019) Advanced	-	-	m:ff:SCOWB:5	b:ff	-
+023b	k	Blade 15 (2018) Base Model	-	-	m:ff:SCOB:5	b:ff	-
+023f	k	Cynosa Lite	-	-	e:3f:SCOB:5	e:3f	-
+0240	k	Blade 15 (2018) Mercury	-	-	m:ff:SCOWB:5	b:ff	-
+0241	k	BlackWidow 2019	-	-	e:3f:SCOWB:5	e:3f	-
+0243	k	Huntsman Tournament Edition	-	-	e:3f:SCOWB:5	e:3f	-
+0245	k	Blade 15 (Mid 2019) Mercury White	-	-	m:ff:SCOWB:5	b:ff	-
+0246	k	Blade 15 (2019) Base Model	-	-	m:ff:SCOB:5	b:ff	-
+024a	k	Blade Stealth (Late 2019)	-	-	m:ff:SCOB:5	b:ff	-
+024b	k	Blade Advanced (Late 2019)	-	-	m:ff:SCOWB:5	b:ff	-
+024c	k	Blade Pro (Late 2019)	-	-	m:ff:SCOWB:5	b:ff	-
+024d	k	Blade 15 Studio Edition (2019)	-	-	m:ff:SCOWB:5	b:ff	-
+024e	k	BlackWidow V3	-	-	e:3f:SCOWB:5	e:3f	-
+0252	k	Blade Stealth (Early 2020)	-	-	m:ff:SCOB:5	b:ff	-
+0253	k	Blade 15 Advanced (2020)	-	-	m:ff:SCOWB:5	b:ff	-
+0255	k	Blade 15 Base (Early 2020)	-	-	m:ff:SCOB:5	b:ff	-
+0256	k	Blade Pro (Early 2020)	-	-	m:ff:SCOW:5	b:ff	-
+0257	k	Huntsman Mini	-	-	e:3f:SCOWB:5	e:3f	-
+0258	k	BlackWidow V3 Mini HyperSpeed (Wired)	-	-	e:1f:SCOW:5	e:1f	1f
+0259	k	Blade Stealth (Late 2020)	-	-	m:ff:SCOB:5	b:ff	-
+025a	k	BlackWidow V3 Pro (Wired)	-	-	e:3f:SCOWB:5	e:3f	3f
+025c	k	BlackWidow V3 Pro (Wireless)	-	-	e:9f:SCOW:5	e:9f	9f
+025d	k	Ornata V2	-	-	e:1f:SCOW:5	e:1f	-
+025e	k	Cynosa V2	-	-	e:1f:SCOW:5	e:1f	-
+0266	k	Huntsman V2 Analog	-	-	e:1f:SCOW:5	-	-
+0268	k	Blade 15 Base (Late 2020)	-	-	m:ff:SCOB:5	b:ff	-
+0269	k	Huntsman Mini (JP)	-	-	e:3f:SCOWB:5	e:3f	-
+026a	k	Book 13 (2020)	-	-	m:ff:SCOB:5	b:ff	-
+026b	k	Huntsman V2 Tenkeyless	-	-	e:1f:SCOW:5	e:1f	-
+026c	k	Huntsman V2	-	-	e:1f:SCOW:5	e:1f	-
+026d	k	Blade 15 Advanced (Early 2021)	-	-	m:ff:SCOWB:5	b:ff	-
+026e	k	Blade 17 Pro (Early 2021)	-	-	m:ff:SCOWB:5	b:ff	-
+026f	k	Blade 15 Base (Early 2021)	-	-	m:ff:SCOB:5	b:ff	-
+0270	k	Blade 14 (2021)	-	-	m:ff:SCOWB:5	b:ff	-
+0271	k	BlackWidow V3 Mini HyperSpeed (Wireless)	-	-	e:9f:SCOW:5	e:9f	9f
+0276	k	Blade 15 Advanced (Mid 2021)	-	-	m:ff:SCOWB:5	b:ff	-
+0279	k	Blade 17 Pro (Mid 2021)	-	-	m:ff:SCOWB:5	b:ff	-
+0282	k	Huntsman Mini Analog	-	-	e:1f:SCOW:5	-	-
+0287	k	BlackWidow V4	-	-	e:1f:SCOW:5	e:1f	-
+028a	k	Blade 15 Advanced (Early 2022)	-	-	m:ff:SCOWB:5	b:ff	-
+028b	k	Blade 17 (2022)	-	-	m:ff:SCOWB:5	b:ff	-
+028c	k	Blade 14 (2022)	-	-	m:ff:SCOWB:5	b:ff	-
+028d	k	BlackWidow V4 Pro	-	-	e:1f:SCOW:5	e:1f	-
+028f	k	Ornata V3	-	-	e:1f:SCOW:5	e:1f	-
+0290	k	DeathStalker V2 Pro (Wireless)	-	-	e:9f:SCOW:5	e:9f	9f
+0292	k	DeathStalker V2 Pro (Wired)	-	-	e:3f:SCOWB:5	e:3f	1f
+0294	k	Ornata V3 X	-	-	e:1f:SCO:5	e:1f	-
+0295	k	DeathStalker V2	-	-	e:3f:SCOWB:5	e:3f	-
+0296	k	DeathStalker V2 Pro TKL (Wireless)	-	-	e:9f:SCOW:5	e:9f	9f
+0298	k	DeathStalker V2 Pro TKL (Wired)	-	-	e:3f:SCOWB:5	e:3f	1f
+029d	k	Blade 14 (2023)	-	-	m:ff:SCOWB:5	b:ff	-
+029e	k	Blade 15 (2023)	-	-	m:ff:SCOWB:5	b:ff	-
+029f	k	Blade 16 (2023)	-	-	m:ff:SCOWB:5	b:ff	-
+02a0	k	Blade 18 (2023)	-	-	m:ff:SCOWB:5	b:ff	-
+02a1	k	Ornata V3	-	-	e:1f:SCOW:5	e:1f	-
+02a2	k	Ornata V3 X	-	-	e:1f:SCO:5	e:1f	-
+02a3	k	Ornata V3 Tenkeyless	-	-	e:1f:SCOW:5	e:1f	-
+02a5	k	BlackWidow V4 75%	-	-	e:1f:SCOW:5	e:1f	-
+02a6	k	Huntsman V3 Pro	-	-	e:1f:SCOW:5	-	-
+02a7	k	Huntsman V3 Pro TKL	-	-	a:1f:SCOW:5	a:1f	-
+02b0	k	Huntsman V3 Pro Mini	-	-	e:1f:SCOW:5	-	-
+02b6	k	Blade 14 (2024)	-	-	m:ff:SCOWB:5	b:ff	-
+02b8	k	Blade 18 (2024)	-	-	m:ff:SCOWB:5	b:ff	-
+02b9	k	BlackWidow V4 Mini HyperSpeed (Wired)	-	-	e:1f:SCOW:5	e:1f	1f
+02ba	k	BlackWidow V4 Mini HyperSpeed (Wireless)	-	-	e:9f:SCOW:5	e:9f	9f
+02c5	k	Blade 14 (2025)	-	-	m:ff:SCOWB:5	b:ff	-
+02c6	k	Blade 16 (2025)	-	-	m:ff:SCOWB:5	b:ff	-
+02c7	k	Blade 18 (2025)	-	-	m:ff:SCOWB:5	b:ff	-
+02cd	k	Joro	-	-	e:1f:SCOW:5	e:1f	1f
+02cf	k	Huntsman V3 Pro 8KHz	-	-	a:1f:SCOW:5	-	-
+02d2	k	BlackWidow V4 Low-profile Tenkeyless HyperSpeed (Wireless)	-	-	e:9f:SCOW:5	e:9f	9f
+02d4	k	BlackWidow V4 Low-profile Tenkeyless HyperSpeed (Wired)	-	-	e:1f:SCOW:5	e:1f	1f
+02d5	k	BlackWidow V4 Tenkeyless HyperSpeed (Wireless)	-	-	e:9f:SCOW:5	e:9f	9f
+02d7	k	BlackWidow V4 Tenkeyless HyperSpeed (Wired)	-	-	e:1f:SCOW:5	e:1f	1f
+02e0	k	Blade 16 (2026)	-	-	m:ff:SCOWB:5	b:ff	-
+02e1	k	Blade 18 (2026)	-	-	m:ff:SCOWB:5	b:ff	-
+02ea	k	Huntsman V3 HE Magnetic Tenkeyless 8KHz	-	-	a:1f:SCOW:5	-	-
+0517	l	Nommo Chroma	-	-	e:3f:SCOW:0	-	-
+0518	l	Nommo Pro	-	-	e:3f:SCOW:0	-	-
+0a24	k	BlackWidow V3 Tenkeyless	-	-	e:3f:SCOWB:5	e:3f	-
+0c00	l	Firefly	-	-	m:3f:SCOW:5	s:ff	-
+0c01	l	Goliathus	-	-	e:3f:SCO:0	-	-
+0c02	l	Goliathus Extended	-	-	e:3f:SCO:0	-	-
+0c04	l	Firefly V2	-	-	e:3f:SCOW:0	-	-
+0c05	l	Strider Chroma	-	-	e:3f:SCOW:0	-	-
+0c06	l	Goliathus Chroma 3XL	-	-	e:3f:SCO:0	-	-
+0c08	l	Firefly V2 Pro	-	-	e:3f:SCOW:0	-	-
+0f07	l	Chroma Mug Holder	-	-	m:3f:SCOW:5	s:ff	-
+0f08	l	Base Station Chroma	-	-	e:3f:SCOW:0	-	-
+0f09	l	Chroma HDK	-	-	e:3f:SCOW:0	-	-
+0f0d	l	Laptop Stand Chroma	-	-	e:1f:SCOW:0	-	-
+0f12	l	Raptor 27	-	-	e:1f:SCOW:0	-	-
+0f17	l	Tomahawk ATX	-	-	e:1f:SCOW:0	-	-
+0f19	l	Kraken Kitty Edition	-	-	e:1f:SCOW:0	-	-
+0f1d	l	Mouse Bungee V3 Chroma	-	-	e:1f:SCOW:0	-	-
+0f1f	l	Chroma Addressable RGB Controller	-	-	e:3f:SCOW:0	-	-
+0f20	l	Base Station V2 Chroma	-	-	e:1f:SCOW:0	-	-
+0f28	l	Raptor 27 (165Hz)	-	-	e:1f:SCOW:0	-	-
+0f2b	l	Laptop Stand Chroma V2	-	-	e:1f:SCOW:0	-	-

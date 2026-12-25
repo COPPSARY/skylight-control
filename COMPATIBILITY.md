@@ -21,8 +21,8 @@ This is about version 0.2.1 on Windows. On any computer, the panel shows what Wi
 | --- | --- | --- | --- |
 | Other ASUS accessories | Bluetooth | Partial | Recognised when Windows tells the exact name and maker. Use USB to set them up |
 | Other sound devices | Any | Partial | Volume and mute through Windows |
-| Razer DeathAdder Elite, DeathAdder V2, Viper, Viper Ultimate | USB, 2.4 GHz | Built | DPI, polling rate, logo light and buttons, with readback. Close Synapse first, because it holds the device |
 | Razer Hammerhead HyperSpeed for PlayStation | Bluetooth | Built | Level, mute, balance, and battery when Windows reports it. The rest is set in the phone app, as Windows has no way to reach it |
+| Razer mice, keyboards, laptop keyboards, mats and docks: [242 models](crates/hardware/data/razer.tsv) | USB, 2.4 GHz | Built | What each model has: DPI for each direction, polling up to 8 kHz, light, brightness and battery. Close Synapse first, because it holds the device |
 | ROG Azoth | USB, 2.4 GHz | Built | Battery, sleep, light and profiles. Validation builds add the screen, the low-battery warning, key mapping and a colour per key. The Fn layers have no known protocol |
 | ROG Harpe Ace Mini | USB, 2.4 GHz | Built | DPI stages, polling up to 1000 Hz, light, power, profiles and backups. Validation builds add button mapping, lift-off distance and angle snapping. The left button always stays a click |
 | soundcore Space Q45 | Bluetooth | Built | Noise control, equalizer, buttons, prompts, auto power off, two devices at once, LDAC and levels |
@@ -47,6 +47,8 @@ Preferences and opt-in device rules live in `%APPDATA%\SkylightControl\settings.
 6. Test offline startup, a failed refresh, an overdue wake, notification deduplication, and a user-selected download. Check CPU and memory with the panel closed and test at multiple Windows display scales.
 
 ## Protocol references and fixtures
+
+The device library in `crates/hardware/data` is made by `tools/firmware/library.py` from public sources. Each file names its source in the first line. The Razer table holds facts from [OpenRazer](https://github.com/openrazer/openrazer): product IDs, names, limits and message numbers.
 
 The ASUS report formats, product IDs and Azoth layout are based on the GPL-3.0 [G-Helper peripheral implementation](https://github.com/seerge/g-helper/tree/main/app/Peripherals) by seerge and contributors, including the [Harpe Ace Mini](https://github.com/seerge/g-helper/blob/main/app/Peripherals/Mouse/Models/HarpeAceMini.cs), [Azoth](https://github.com/seerge/g-helper/blob/main/app/Peripherals/Keyboard/Models/Azoth.cs) and [internal Aura controller IDs](https://github.com/seerge/g-helper/blob/main/app/USB/AsusHid.cs).
 

@@ -3,16 +3,28 @@ use serde_json::{json, Value};
 
 pub fn devices() -> Value {
     let rules = json!({"sync": false, "dim": false, "notify": true, "profile": null});
-    let one = |id: &str, model: &str, kind: &str, connection: &str, battery: u8, charging: bool, profiles: u8, capabilities: &[&str]| json!({
+    let one = |id: &str, model: &str, kind: &str, connection: &str, battery: Option<u8>, profiles: u8, limits: Value, capabilities: &[&str]| json!({
         "id": id, "model": model, "kind": kind, "connection": connection, "revision": "0100", "battery": battery,
-        "charging": charging, "profiles": profiles, "capabilities": capabilities, "rules": rules, "error": null,
+        "charging": id == "azoth", "profiles": profiles, "limits": limits, "capabilities": capabilities, "rules": rules, "error": null,
     });
+    let limits = |dpi: u32, stages: &[u8], rates: &[u16], effects: &[&str], tool: Option<[&str; 2]>| json!({
+        "dpi": [100, dpi, 50], "stages": stages, "rates": rates, "effects": effects, "tool": tool,
+    });
+    let synapse = Some(["synapse", "Razer Synapse"]);
+    let light = ["Static", "Cycle", "Off", "Wave", "Breathing"];
     json!([
-        one("ace", "ROG Harpe Ace Mini", "mouse", "Omni 2.4 GHz", 82, false, 5,
-            &["sleep", "lighting", "profiles", "battery", "threshold", "mapping", "dpi", "sensor", "polling"]),
-        one("azoth", "ROG Azoth", "keyboard", "USB", 65, true, 6,
-            &["sleep", "lighting", "profiles", "battery", "threshold", "mapping", "perKey", "oled"]),
-        one("viper", "Razer Viper Ultimate", "mouse", "2.4 GHz", 73, false, 1, &["razer", "dpi", "polling", "lighting", "battery"]),
+        one("ace", "ROG Harpe Ace Mini", "mouse", "Omni 2.4 GHz", Some(82), 5,
+            limits(42_000, &[2, 3, 4], &[125, 250, 500, 1000], &["Static", "Breathing", "Cycle", "Reactive", "Battery", "Off"], None),
+            &["sleep", "lighting", "brightness", "sync", "profiles", "battery", "threshold", "mapping", "dpi", "sensor", "polling"]),
+        one("azoth", "ROG Azoth", "keyboard", "USB", Some(65), 6,
+            limits(0, &[], &[], &["Static", "Breathing", "Cycle", "Reactive", "Wave"], None),
+            &["sleep", "lighting", "brightness", "sync", "speed", "profiles", "battery", "threshold", "mapping", "perKey", "oled"]),
+        one("viper", "Razer Viper Ultimate", "mouse", "2.4 GHz", Some(73), 1,
+            limits(20_000, &[], &[125, 500, 1000], &light[..3], synapse),
+            &["dpi", "axes", "polling", "lighting", "brightness", "sync", "recalled", "battery"]),
+        one("huntsman", "Razer Huntsman Mini", "keyboard", "USB", None, 1,
+            limits(0, &[], &[], &light, synapse), &["lighting", "brightness", "sync", "recalled"]),
+        one("mat", "Razer Goliathus", "light", "USB", None, 1, limits(0, &[], &[], &light[..3], synapse), &["lighting", "sync", "recalled"]),
     ])
 }
 

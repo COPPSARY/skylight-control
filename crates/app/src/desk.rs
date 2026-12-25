@@ -368,9 +368,9 @@ impl Desk {
                 foot = self.devices.foot(&self.busy);
                 (self.devices.title(), self.devices.tabs(), self.devices.items(self.tab(), &self.busy))
             }
-            Some(Subject::Lighting) => ("Keyboard light".into(), &[][..], self.lighting()),
-            Some(Subject::Updates) => ("Updates".into(), updates::TABS, self.updates.items(self.tab(), &self.busy)),
-            _ => ("Details".to_string(), TABS, match self.tab() {
+            Some(Subject::Lighting) => ("Keyboard light".into(), vec![], self.lighting()),
+            Some(Subject::Updates) => ("Updates".into(), updates::TABS.to_vec(), self.updates.items(self.tab(), &self.busy)),
+            _ => ("Details".to_string(), TABS.to_vec(), match self.tab() {
                 0 => self.tuning(),
                 1 => self.system(),
                 2 => self.info(),
@@ -380,7 +380,7 @@ impl Desk {
         let mut place = std::hash::DefaultHasher::new();
         (self.subject.map(|s| s as usize), self.tab(), self.devices.place()).hash(&mut place);
         let back = self.subject == Some(Subject::Devices) && self.devices.deep();
-        Page { title, tabs: tabs.to_vec(), tab: self.tab(), items, back, foot, place: place.finish() }
+        Page { title, tabs, tab: self.tab(), items, back, foot, place: place.finish() }
     }
 
     fn tuning(&self) -> Vec<Item> {

@@ -17,6 +17,7 @@
 | `cargo build --release -p control-app` | `target/release/skylight-control.exe` |
 | `node scripts/setup.mjs` | `target/setup/SkylightControlSetup.exe` |
 | `node scripts/linux.mjs` | The tests on Linux, in Docker |
+| `python -I tools/firmware/library.py <empty folder> crates/hardware/data` | Brings the device library up to date |
 
 Tests that read real hardware or the network are left out. [COMPATIBILITY.md](../COMPATIBILITY.md#validation-procedure)
 tells how to run them.
@@ -29,6 +30,8 @@ tells how to run them.
 | `crates/core` | Settings, limits, commands and the Skylight plugin |
 | `crates/hardware` | Talks to the laptop and its accessories |
 | `crates/app` | Tray, panel and messages |
+| `crates/hardware/data` | The device library: which model understands what |
+| `tools/firmware` | Makes the device library from public sources |
 | `packaging/windows` | The setup, and its test on a clean Windows |
 
 ## Publish a version

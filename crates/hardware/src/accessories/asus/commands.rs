@@ -255,6 +255,7 @@ mod tests {
             battery: None,
             charging: false,
             capabilities: vec!["profiles", "mapping", "sensor", "oled", "perKey"],
+            limits: Limits::default(),
             profiles: 5,
             rules: Rules::default(),
             error: None,

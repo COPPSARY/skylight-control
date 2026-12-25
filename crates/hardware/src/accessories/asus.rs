@@ -336,9 +336,11 @@ impl Provider for Asus {
             }
             let mut capabilities = vec![];
             if !bt {
-                capabilities.extend(["battery", "sleep", "lighting", "profiles"]);
+                capabilities.extend(["battery", "sleep", "lighting", "brightness", "sync", "profiles"]);
                 if mouse {
                     capabilities.extend(["dpi", "polling", "threshold"])
+                } else {
+                    capabilities.push("speed")
                 }
                 if ADVANCED {
                     capabilities.push("mapping");
@@ -360,6 +362,17 @@ impl Provider for Asus {
                     charging: false,
                     profiles: if mouse { 5 } else { 6 },
                     capabilities,
+                    limits: Limits {
+                        dpi: if mouse { [100, 42_000, 50] } else { [0; 3] },
+                        stages: if mouse { vec![2, 3, 4] } else { vec![] },
+                        rates: if mouse { POLLING.to_vec() } else { vec![] },
+                        effects: if mouse {
+                            vec!["Static", "Breathing", "Cycle", "Reactive", "Battery", "Off"]
+                        } else {
+                            vec!["Static", "Breathing", "Cycle", "Reactive", "Wave"]
+                        },
+                        tool: None,
+                    },
                     rules: Rules::default(),
                     error: None,
                 },

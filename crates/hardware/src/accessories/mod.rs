@@ -50,6 +50,20 @@ pub struct Config {
     animation: Option<u8>,
 }
 
+/// What this very model can be set to.
+#[derive(Clone, Default, Serialize, PartialEq, Eq, Debug)]
+#[serde(rename_all = "camelCase")]
+struct Limits {
+    /// Lowest, highest and one step.
+    dpi: [u32; 3],
+    /// How many speeds it may hold to switch between.
+    stages: Vec<u8>,
+    rates: Vec<u16>,
+    effects: Vec<&'static str>,
+    /// The maker's own program: its page and its name.
+    tool: Option<(&'static str, &'static str)>,
+}
+
 #[derive(Clone, Serialize, PartialEq, Eq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
@@ -61,6 +75,7 @@ pub struct Device {
     battery: Option<u8>,
     charging: bool,
     capabilities: Vec<&'static str>,
+    limits: Limits,
     profiles: u8,
     rules: Rules,
     error: Option<String>,
@@ -198,18 +213,16 @@ pub fn load_profile(id: String, slot: u8) -> Result<Config> {
 }
 pub fn set_device_rules(id: String, rules: Rules) -> Result<Rules> {
     with_device(&id, |t| {
-        if t.device.capabilities.contains(&"razer")
-            && (rules.profile.is_some() || rules.sync || rules.dim)
-        {
-            return Err("Only battery alerts are available on this model.".into());
+        let has = |what| t.device.capabilities.contains(&what);
+        if (rules.sync && !has("sync")) || (rules.dim && !(has("sync") && has("brightness"))) {
+            return Err("This model cannot do that.".into());
         }
         if rules.profile.is_some_and(|v| v >= t.device.profiles) {
             return Err("Invalid profile.".into());
         }
         if rules.dim
             && !rules.sync
-            && t.device.kind == "keyboard"
-            && !profiles(t)?.saved.values().any(|c| c.light.is_some())
+            && t.provider.read(t, &profiles(t)?.saved)?.light.is_none()
         {
             return Err("Save a lighting preset before enabling dimming.".into());
         }
@@ -227,44 +240,42 @@ pub fn set_device_rules(id: String, rules: Rules) -> Result<Rules> {
 #[derive(Default)]
 struct Session {
     low: bool,
-    // Remember the user's light while a power rule temporarily dims it.
+    // Remember the user's light while a rule temporarily changes it.
     original: Option<Light>,
-    applied: Option<Light>,
+    /// What a rule asked for, and how the device tells that. Some round it, some only remember.
+    wanted: Option<Light>,
+    seen: Option<Light>,
     profile: Option<u8>,
 }
 impl Session {
-    fn observe(&mut self, c: &Config, mouse: bool) {
-        // On a keyboard the last preset is a local value, not readback.
-        // None is a valid original state, including on the first sync.
-        if self.profile != Some(c.profile)
-            || (mouse && c.light != self.applied)
-            || (!mouse && c.light != self.original)
-        {
+    /// Someone else changed it, so that is the user's light now.
+    fn observe(&mut self, c: &Config) {
+        if self.profile != Some(c.profile) || c.light != self.seen {
             self.profile = Some(c.profile);
             self.original = c.light.clone();
-            self.applied = None;
+            self.seen = c.light.clone();
+            self.wanted = None;
         }
     }
 }
 
 #[cfg(test)]
 #[test]
-fn sync_without_saved_preset_does_not_repeat_writes() {
-    let mut s = Session::default();
-    let mut c = Config::default();
-    s.observe(&c, false);
-    s.applied = Some(Light {
-        color: [1, 2, 3],
-        brightness: 20,
-        effect: "Static".into(),
-        speed: 1,
-        keys: vec![],
-    });
-    s.observe(&c, false);
-    assert!(s.applied.is_some());
-    c.profile = 1;
-    s.observe(&c, false);
-    assert!(s.applied.is_none());
+fn a_rule_does_not_repeat_itself() {
+    let light = |brightness| Some(Light { color: [1, 2, 3], brightness, effect: "Static".into(), speed: 1, keys: vec![] });
+    // One that cannot tell its light, and one that rounds it.
+    for (before, after) in [(None, None), (light(75), light(19))] {
+        let mut s = Session::default();
+        let mut c = Config { light: before.clone(), ..Default::default() };
+        s.observe(&c);
+        (s.wanted, s.seen) = (light(20), after.clone());
+        c.light = after;
+        s.observe(&c);
+        assert_eq!((&s.wanted, &s.original), (&light(20), &before));
+        c.light = light(50);
+        s.observe(&c);
+        assert_eq!((&s.wanted, &s.original), (&None, &light(50)), "the user changed it");
+    }
 }
 fn automate(
     t: &Target,
@@ -289,14 +300,14 @@ fn automate(
     s.low = low;
     let connect = r.profile.filter(|_| connected);
     let restore_keys = connected && d.capabilities.contains(&"perKey");
-    if connect.is_none() && !r.sync && !r.dim && s.applied.is_none() && !restore_keys {
+    if connect.is_none() && !r.sync && !r.dim && s.wanted.is_none() && !restore_keys {
         return Ok(());
     }
     let p = profiles(t)?;
     if connect.is_none()
         && !r.sync
         && !r.dim
-        && s.applied.is_none()
+        && s.wanted.is_none()
         && !p
             .saved
             .values()
@@ -313,7 +324,7 @@ fn automate(
         change(t, &c, &next)?;
         c = t.provider.read(t, &p.saved)?;
     }
-    s.observe(&c, d.kind == "mouse");
+    s.observe(&c);
     if restore_keys && c.light.as_ref().is_some_and(|l| !l.keys.is_empty()) {
         // Direct-mode colors are volatile, so the previous local preset cannot
         // be treated as a readback after a disconnect.
@@ -321,15 +332,12 @@ fn automate(
     }
     let mut wanted = s.original.clone();
     if let Some(l) = prefs.lighting.filter(|_| r.sync) {
-        let mouse = d.kind == "mouse";
-        let rainbow = if mouse { "Cycle" } else { "Wave" };
+        let rainbow = if d.kind == "mouse" { "Cycle" } else { "Wave" };
+        let effect = ["Static", "Breathing", "Cycle", rainbow].get(l.effect as usize).copied().unwrap_or("Static");
         wanted = Some(Light {
-            effect: ["Static", "Breathing", "Cycle", rainbow]
-                .get(l.effect as usize)
-                .unwrap_or(&"Static")
-                .to_string(),
+            effect: if d.limits.effects.contains(&effect) { effect.to_string() } else { "Static".into() },
             color: l.color,
-            speed: if mouse { 1 } else { l.speed },
+            speed: if d.capabilities.contains(&"speed") { l.speed } else { 1 },
             brightness: wanted.as_ref().map_or(75, |l| l.brightness),
             keys: vec![],
         });
@@ -339,8 +347,10 @@ fn automate(
             l.brightness = l.brightness.min(20)
         }
     }
-    if wanted.is_some() && wanted != s.applied {
-        if let Some(prev) = s.applied.clone().filter(|_| d.kind == "keyboard") {
+    // What it had at first was never known, so there is nothing to go back to.
+    let lost = |l: &Light| l.effect == "Unchanged" && s.wanted.as_ref().is_some_and(|w| w.effect != l.effect);
+    if wanted != s.wanted && wanted.as_ref().is_some_and(|l| !lost(l)) {
+        if let Some(prev) = s.wanted.take() {
             c.light = Some(prev)
         }
         let next = Config {
@@ -348,11 +358,13 @@ fn automate(
             ..c.clone()
         };
         change(t, &c, &next)?;
-        s.applied = wanted;
+        s.wanted = wanted;
+        s.seen = t.provider.read(t, &p.saved)?.light;
     }
     if !r.sync && !r.dim {
         s.original = None;
-        s.applied = None;
+        s.wanted = None;
+        s.profile = None;
     }
     Ok(())
 }

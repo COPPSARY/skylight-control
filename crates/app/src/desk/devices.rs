@@ -10,6 +10,18 @@ use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
+/// What this very model can be set to.
+#[derive(Clone, Debug, Deserialize)]
+struct Limits {
+    /// Lowest, highest and one step.
+    dpi: [u32; 3],
+    /// How many speeds it may hold to switch between.
+    stages: Vec<u8>,
+    rates: Vec<u16>,
+    effects: Vec<String>,
+    /// The maker's own program: its page and its name.
+    tool: Option<(String, String)>,
+}
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Accessory {
@@ -20,6 +32,7 @@ pub struct Accessory {
     battery: Option<u8>,
     charging: bool,
     capabilities: Vec<String>,
+    limits: Limits,
     profiles: u8,
     rules: Rules,
     error: Option<String>,
@@ -138,12 +151,12 @@ impl Draft {
     }
 }
 
-/// Steps of 50, closer together where it is slow.
-fn dpi_at(part: f32, least: u32, most: u32) -> u32 {
+/// Closer together where it is slow.
+fn dpi_at(part: f32, [least, most, step]: [u32; 3]) -> u32 {
     let v = least as f32 * (most as f32 / least as f32).powf(part.clamp(0.0, 1.0));
-    ((v / 50.0).round() as u32 * 50).clamp(least, most)
+    ((v / step as f32).round() as u32 * step).clamp(least, most)
 }
-fn part_of(dpi: u32, least: u32, most: u32) -> f32 {
+fn part_of(dpi: u32, [least, most, _]: [u32; 3]) -> f32 {
     ((dpi.max(least) as f32 / least as f32).ln() / (most as f32 / least as f32).ln()).clamp(0.0, 1.0)
 }
 
@@ -309,20 +322,24 @@ impl Devices {
             _ => self.sound.title(),
         }
     }
-    pub fn tabs(&self) -> &'static [&'static str] {
+    pub fn tabs(&self) -> Vec<&'static str> {
         if self.at.is_none() {
-            return self.sound.tabs();
+            return self.sound.tabs().to_vec();
         }
         let Some(d) = self.device().filter(|d| self.button.is_none() && self.draft.is_some() && !d.capabilities.is_empty()) else {
-            return &[];
+            return vec![];
         };
-        match (d.has("razer"), d.mouse(), d.has("mapping")) {
-            (true, ..) => &["Speed", "Light", "More"],
-            (_, true, true) => &["Speed", "Light", "Power", "Profile", "Buttons"],
-            (_, true, false) => &["Speed", "Light", "Power", "Profile"],
-            (_, false, true) => &["Light", "Power", "Profile", "Keys"],
-            _ => &["Light", "Power", "Profile"],
-        }
+        [
+            ("Speed", d.has("dpi") || d.has("polling")),
+            ("Light", d.has("lighting")),
+            ("Power", d.has("sleep")),
+            ("Profile", d.has("profiles")),
+            (if d.mouse() { "Buttons" } else { "Keys" }, d.has("mapping")),
+            ("More", !d.has("sleep") || !d.has("profiles")),
+        ]
+        .into_iter()
+        .filter_map(|(name, has)| has.then_some(name))
+        .collect()
     }
 
     /// Stays below the page while something is not saved yet.
@@ -379,7 +396,6 @@ impl Devices {
         all.extend(d.error.as_ref().map(|why| text(why).trouble()));
         match self.tabs().get(tab).copied().unwrap_or("") {
             "Speed" => self.speed(d, c, &me, &mut all),
-            "Light" if d.has("razer") => self.logo(c, &me, &mut all),
             "Light" => self.light(d, c, &me, busy, &mut all),
             "Power" => self.power(d, c, &me, busy, &mut all),
             "Profile" => self.profile(d, c, busy, &mut all),
@@ -410,7 +426,11 @@ impl Devices {
             }
             Got::Here(devices) => {
                 for d in devices {
-                    let icon: &'static Icon = if d.mouse() { &icons::MOUSE } else { &icons::KEYBOARD };
+                    let icon: &'static Icon = match d.kind.as_str() {
+                        "mouse" => &icons::MOUSE,
+                        "keyboard" => &icons::KEYBOARD,
+                        _ => &icons::SUN,
+                    };
                     let level = d.battery.map_or(String::new(), |b| format!("{b}%"));
                     let kept = self.kept.contains_key(&d.id);
                     let how = if kept {
@@ -435,20 +455,19 @@ impl Devices {
 
     fn speed(&self, d: &Accessory, c: &Profile, me: &Draft, all: &mut Vec<Item>) {
         let Some(m) = &c.mouse else { return all.push(text("Its speed could not be read.")) };
-        let razer = d.has("razer");
-        let most = if !razer { 42_000 } else if d.model.ends_with("Elite") || d.model.ends_with(" Viper") { 16_000 } else { 20_000 };
-        let least = if razer { 50 } else { 100 };
+        let (range, axes) = (d.limits.dpi, d.has("axes"));
+        let [least, most, step] = range;
         // Which of the numbers the slider moves.
-        let which: Vec<usize> = match (razer, self.axis) {
+        let which: Vec<usize> = match (axes, self.axis) {
             (true, 0) => vec![0, 1],
             (true, i) => vec![i - 1],
             _ => vec![(m.active.max(1) as usize - 1).min(m.dpi.len().saturating_sub(1))],
         };
-        if razer {
+        if axes {
             all.push(pick("", "", &["Both ways", "Sideways", "Up and down"], Some(self.axis), |i| {
                 Plan::Edit(Edit::Device(Step::Axis(i)))
             }));
-        } else {
+        } else if m.dpi.len() > 1 {
             let labels: Vec<_> = m.dpi.iter().map(u32::to_string).collect();
             let labels: Vec<_> = labels.iter().map(String::as_str).collect();
             let set = me.clone();
@@ -461,24 +480,29 @@ impl Devices {
             move |to: u32| me.mouse(|m| which.iter().for_each(|i| m.dpi[*i] = to.clamp(least, most)))
         };
         let slow = set.clone();
-        all.push(slide("Sensitivity", part_of(now, least, most), &words, move |v, _| slow(dpi_at(v, least, most))));
-        all.push(buttons("One step", "50 DPI at a time.", vec![button("\u{2212}"), button("+")], move |i| {
-            set(if i == 0 { now.saturating_sub(50) } else { now + 50 })
+        all.push(slide("Sensitivity", part_of(now, range), &words, move |v, _| slow(dpi_at(v, range))));
+        all.push(buttons("One step", &format!("{step} DPI at a time."), vec![button("\u{2212}"), button("+")], move |i| {
+            set(if i == 0 { now.saturating_sub(step) } else { now + step })
         }));
-        if !razer {
+        if d.limits.stages.len() > 1 {
             let set = me.clone();
-            all.push(pick("Stages", "", &["2", "3", "4"], index(&[2, 3, 4], &m.dpi.len()), move |i| set.mouse(|m| {
-                let n = i + 2;
-                m.dpi = (0..n).map(|k| m.dpi.get(k).copied().unwrap_or(DPI[k])).collect();
+            let counts: Vec<usize> = d.limits.stages.iter().map(|n| *n as usize).collect();
+            let names: Vec<_> = counts.iter().map(usize::to_string).collect();
+            let names: Vec<_> = names.iter().map(String::as_str).collect();
+            all.push(pick("Stages", "", &names, index(&counts, &m.dpi.len()), move |i| set.mouse(|m| {
+                let n = counts[i];
+                m.dpi = (0..n).map(|k| m.dpi.get(k).copied().unwrap_or(DPI[k.min(3)])).collect();
                 m.active = m.active.min(n as u8);
             })));
         }
-        all.push(head("Sensor"));
-        let rates: &'static [u16] = if razer { &[125, 500, 1000] } else { &[125, 250, 500, 1000] };
-        let labels: Vec<_> = rates.iter().map(|r| format!("{r} Hz")).collect();
-        let labels: Vec<_> = labels.iter().map(String::as_str).collect();
-        let set = me.clone();
-        all.push(pick("Polling rate", "", &labels, index(rates, &m.polling), move |i| set.mouse(|m| m.polling = rates[i])));
+        if d.has("polling") {
+            all.push(head("Sensor"));
+            let rates = d.limits.rates.clone();
+            let labels: Vec<_> = rates.iter().map(|r| if *r < 1000 { format!("{r} Hz") } else { format!("{} kHz", r / 1000) }).collect();
+            let labels: Vec<_> = labels.iter().map(String::as_str).collect();
+            let (set, now) = (me.clone(), index(&rates, &m.polling));
+            all.push(pick("Polling rate", "", &labels, now, move |i| set.mouse(|m| m.polling = rates[i])));
+        }
         if d.has("sensor") {
             let set = me.clone();
             all.push(pick("Lift-off distance", "How high it can be lifted and still move the pointer.", &["Low", "High"], Some(m.lift as usize), move |i| {
@@ -496,6 +520,11 @@ impl Devices {
         if c.light.is_none() {
             all.push(text("Its colours cannot be read. What you choose here replaces them."));
         }
+        // It is only known until something else is chosen.
+        let unknown = match &self.base {
+            Got::Here(b) => b.light.as_ref().filter(|l| l.effect == "Unchanged").map(|l| l.color),
+            _ => None,
+        };
         let per_key = !d.mouse() && d.has("perKey");
         if per_key {
             let faces = (0..board::keys().count()).map(|i| Face {
@@ -505,11 +534,11 @@ impl Devices {
             all.push(list::board(faces.collect(), |i| Plan::Edit(Edit::Device(Step::Key(i)))));
             all.push(self.chosen("Choose keys to colour only those."));
         }
-        let mut effects = vec!["Static", "Breathing", "Cycle", "Reactive"];
-        effects.extend(if d.mouse() { &["Battery", "Off"][..] } else { &["Wave"][..] });
+        let mut effects: Vec<&str> = d.limits.effects.iter().map(String::as_str).collect();
         if !l.keys.is_empty() {
             effects.push("Per key");
         }
+        effects.extend(unknown.map(|_| "Unchanged"));
         let chosen = effects.iter().position(|e| *e == l.effect);
         let set = me.clone();
         all.push(head("Colour"));
@@ -520,7 +549,8 @@ impl Devices {
             move |to, _| set.light(|l| {
                 if !some {
                     l.color = to;
-                    if l.effect == "Per key" {
+                    // These have no colour of their own.
+                    if ["Per key", "Unchanged", "Off", "Cycle", "Wave"].contains(&l.effect.as_str()) {
                         l.effect = "Static".into();
                     }
                     l.keys.clear();
@@ -533,31 +563,39 @@ impl Devices {
             })
         }));
         all.push(head("Effect"));
-        let names = effects.clone();
+        let names: Vec<String> = effects.iter().map(|e| e.to_string()).collect();
         all.push(chips(&effects, chosen, move |i| set.light(|l| {
             if names[i] != "Per key" {
                 l.keys.clear();
             }
-            l.effect = names[i].into();
+            l.effect = names[i].clone();
+            if let (Some(c), "Unchanged") = (unknown, names[i].as_str()) {
+                l.color = c;
+            }
         })));
-        self.bright(&l, me, all);
-        if !d.mouse() {
+        if d.has("brightness") {
+            let set = me.clone();
+            all.push(slide("Brightness", l.brightness as f32 / 100.0, &format!("{}%", l.brightness), move |v, _| {
+                set.light(|l| l.brightness = (v * 100.0).round() as u8)
+            }));
+        }
+        if d.has("speed") {
             let set = me.clone();
             all.push(pick("Speed", "", &["Slow", "Medium", "Fast"], Some(l.speed as usize), move |i| set.light(|l| l.speed = i as u8)));
         }
         if !l.keys.is_empty() {
             all.push(text("Colours of single keys need Skylight Control running. It sets them again whenever the keyboard connects."));
         }
-        all.push(head("By itself"));
-        all.push(self.rule(d, busy, "Follow the laptop's lighting", "", d.rules.sync, |r, on| r.sync = on));
-        all.push(self.rule(d, busy, "Dim while the laptop is on battery", "", d.rules.dim, |r, on| r.dim = on));
-    }
-
-    fn bright(&self, l: &Light, me: &Draft, all: &mut Vec<Item>) {
-        let set = me.clone();
-        all.push(slide("Brightness", l.brightness as f32 / 100.0, &format!("{}%", l.brightness), move |v, _| {
-            set.light(|l| l.brightness = (v * 100.0).round() as u8)
-        }));
+        if d.has("recalled") {
+            all.push(text("It does not tell its colour and effect. They are the ones last saved here."));
+        }
+        if d.has("sync") {
+            all.push(head("By itself"));
+            all.push(self.rule(d, busy, "Follow the laptop's lighting", "", d.rules.sync, |r, on| r.sync = on));
+            if d.has("brightness") {
+                all.push(self.rule(d, busy, "Dim while the laptop is on battery", "", d.rules.dim, |r, on| r.dim = on));
+            }
+        }
     }
 
     /// How many keys are chosen, and a way to let go of them.
@@ -735,45 +773,21 @@ impl Devices {
         }
     }
 
-    fn logo(&self, c: &Profile, me: &Draft, all: &mut Vec<Item>) {
-        let Some(l) = c.light.clone() else {
-            return all.push(text("The light of the logo could not be read, so it cannot be changed here."));
-        };
-        // It is only known until something else is chosen.
-        let unknown = match &self.base {
-            Got::Here(b) => b.light.as_ref().filter(|l| l.effect == "Unchanged").map(|l| l.color),
-            _ => None,
-        };
-        let mut effects = vec!["Static", "Cycle", "Off"];
-        effects.extend(unknown.map(|_| "Unchanged"));
-        let chosen = effects.iter().position(|e| *e == l.effect);
-        let (set, names) = (me.clone(), effects.clone());
-        all.push(head("Logo"));
-        all.push(pick("", "", &effects, chosen, move |i| set.light(|l| {
-            l.effect = names[i].into();
-            if let (Some(c), "Unchanged") = (unknown, names[i]) {
-                l.color = c;
-            }
-        })));
-        let set = me.clone();
-        all.extend(colour(l.color, move |to, _| set.light(|l| (l.effect, l.color) = ("Static".into(), to))));
-        self.bright(&l, me, all);
-        all.push(text("The mouse tells its brightness. Its colour and effect are the ones last saved here."));
-    }
-
     fn more(&self, d: &Accessory, busy: &[Task], all: &mut Vec<Item>) {
-        if d.has("battery") {
+        if d.has("battery") && !d.has("sleep") {
             all.push(head("Battery"));
             all.extend(d.battery.map(|b| fact("Level", if d.charging { format!("{b}% \u{b7} charging") } else { format!("{b}%") })));
             all.push(self.rule(d, busy, "Tell me at 20%", "Shows a message on the laptop.", d.rules.notify, |r, on| r.notify = on));
         }
-        if let Some(c) = &self.draft {
+        if let Some(c) = self.draft.as_ref().filter(|_| !d.has("profiles")) {
             self.copies(d, c, all);
         }
-        all.push(head("Buttons"));
-        all.push(buttons("Razer Synapse", "Changes what the buttons do. Close it before you change something here.", vec![button("Get it")], |_| {
-            Plan::Run(run("open_support", json!({"page": "synapse"}), "", ""))
-        }));
+        if let Some((page, name)) = d.limits.tool.clone() {
+            all.push(head("Everything else"));
+            all.push(buttons(&name, "The maker's program. Close it before you change something here.", vec![button("Get it")], move |_| {
+                Plan::Run(run("open_support", json!({"page": page}), "", ""))
+            }));
+        }
     }
 }
 
@@ -806,7 +820,7 @@ mod tests {
 
     #[test]
     fn every_page_of_every_device_works() {
-        for id in ["ace", "azoth", "viper"] {
+        for id in ["ace", "azoth", "viper", "huntsman", "mat"] {
             let d = opened(id);
             assert!(!d.tabs().is_empty() && d.foot(&[]).is_none());
             for tab in 0..d.tabs().len() {
@@ -919,11 +933,11 @@ mod tests {
     #[test]
     fn speeds_are_in_steps_and_come_back() {
         for dpi in [100, 400, 1600, 26_000, 42_000] {
-            let back = dpi_at(part_of(dpi, 100, 42_000), 100, 42_000);
+            let back = dpi_at(part_of(dpi, [100, 42_000, 50]), [100, 42_000, 50]);
             assert_eq!(back, dpi);
         }
-        assert!((0..=100).all(|i| dpi_at(i as f32 / 100.0, 100, 42_000).is_multiple_of(50)));
-        // Both numbers of a Razer mouse move together until one is chosen.
+        assert!((0..=100).all(|i| dpi_at(i as f32 / 100.0, [100, 42_000, 50]).is_multiple_of(50)));
+        // Both directions move together until one is chosen.
         let mut d = opened("viper");
         let p = row(&d, "Speed", "One step", Answer::Pick(1));
         draft(&mut d, p);
