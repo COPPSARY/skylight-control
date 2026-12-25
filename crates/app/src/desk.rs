@@ -1,4 +1,6 @@
 //! What the side pane is about: the facts it knows and what its rows do.
+mod updates;
+
 use crate::control::{ask, Plan, Task};
 use crate::view::chart::Chart;
 use crate::view::list::{self, buttons, button, dots, fact, head, keys, pick, slide, switch, text, Item};
@@ -7,15 +9,17 @@ use armourless_core::fans::{Curves, POWER_CAPS};
 use armourless_core::state::{mode_name, Gpu, Lighting, State, EFFECTS};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use updates::Updates;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Subject {
     Details,
     Lighting,
+    Updates,
 }
 
 /// Changes only what is shown, until something is applied.
-#[derive(Clone, Copy, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Edit {
     /// Both fans, processor or graphics.
     Fans(usize),
@@ -24,6 +28,8 @@ pub enum Edit {
     Light(Lighting, bool),
     Black(f32, bool),
     Seen(bool),
+    /// Shows more about a download.
+    Unfold(String),
 }
 
 /// How Armourless itself looks.
@@ -70,8 +76,13 @@ enum Got<T> {
     Failed(String),
 }
 impl<T: serde::de::DeserializeOwned> Got<T> {
-    fn missing(&self) -> bool {
-        matches!(self, Self::Nothing)
+    /// Whether it has to be found out. True only once.
+    fn ask(&mut self) -> bool {
+        let new = matches!(self, Self::Nothing);
+        if new {
+            *self = Self::Asked;
+        }
+        new
     }
     fn take(&mut self, new: Result<Value, String>) {
         *self = match new.and_then(|v| serde_json::from_value(v).map_err(|e| e.to_string())) {
@@ -83,10 +94,13 @@ impl<T: serde::de::DeserializeOwned> Got<T> {
 
 pub struct Desk {
     pub subject: Option<Subject>,
-    pub tab: usize,
+    /// The tab of each subject.
+    tabs: [usize; 3],
     pub state: State,
     pub look: Look,
-    pub busy: Option<Task>,
+    /// What is being done right now.
+    pub busy: Vec<Task>,
+    updates: Updates,
     services: Got<Vec<Service>>,
     keys: Got<Keys>,
     curves: Got<Curves>,
@@ -106,6 +120,10 @@ const COLOURS: [[u8; 3]; 10] = [
 
 fn run(name: &'static str, args: Value, text: impl Into<String>, done: impl Into<String>) -> Task {
     Task { what: None, name, args, text: text.into(), done: done.into() }
+}
+
+fn waits(busy: &[Task], name: &str) -> bool {
+    busy.iter().any(|b| b.name == name)
 }
 
 /// Moves one point. The others go along so that it never gets slower as it gets hotter.
@@ -150,7 +168,7 @@ fn wh(mwh: u32) -> String {
 impl Desk {
     pub fn new(look: Look) -> Self {
         Self {
-            subject: None, tab: 0, state: State::default(), look, busy: None, services: Got::Nothing, keys: Got::Nothing,
+            subject: None, tabs: [0; 3], state: State::default(), look, busy: vec![], updates: Updates::default(), services: Got::Nothing, keys: Got::Nothing,
             curves: Got::Nothing, mode: 0, speeds: [[0; 8]; 2], fans: 0, light: None,
         }
     }
@@ -162,6 +180,22 @@ impl Desk {
         if !self.edited() {
             self.curves = Got::Nothing;
         }
+        if subject == Subject::Updates {
+            self.updates.open();
+        }
+    }
+
+    fn tab(&self) -> usize {
+        self.subject.map_or(0, |s| self.tabs[s as usize])
+    }
+    pub fn turn(&mut self, tab: usize) {
+        if let Some(s) = self.subject {
+            self.tabs[s as usize] = tab;
+        }
+    }
+    /// What waits to be looked at on the updates page.
+    pub fn count(&self) -> usize {
+        self.updates.count()
     }
 
     pub fn set(&mut self, state: State) {
@@ -175,27 +209,20 @@ impl Desk {
     /// Everything that has to be found out for what is shown now.
     pub fn wants(&mut self) -> Vec<(&'static str, Value)> {
         let mut all = vec![];
-        if self.subject != Some(Subject::Details) {
-            return all;
-        }
-        match self.tab {
-            0 if self.curves.missing() && self.state.mode_supported && self.state.mode.is_some() => {
-                self.curves = Got::Asked;
-                all.push(("fan_curves", json!({"mode": self.mode})));
+        match (self.subject, self.tab()) {
+            (Some(Subject::Updates), _) => self.updates.wants(&mut all),
+            (Some(Subject::Details), 0) if self.state.mode_supported && self.state.mode.is_some() => {
+                if self.curves.ask() {
+                    all.push(("fan_curves", json!({"mode": self.mode})));
+                }
             }
-            1 => {
-                if self.services.missing() {
-                    self.services = Got::Asked;
+            (Some(Subject::Details), tab @ (1 | 3)) => {
+                if tab == 1 && self.services.ask() {
                     all.push(("list_services", Value::Null));
                 }
-                if self.keys.missing() {
-                    self.keys = Got::Asked;
+                if self.keys.ask() {
                     all.push(("hotkey_status", Value::Null));
                 }
-            }
-            3 if self.keys.missing() => {
-                self.keys = Got::Asked;
-                all.push(("hotkey_status", Value::Null));
             }
             _ => {}
         }
@@ -214,13 +241,24 @@ impl Desk {
                     _ => self.discard(),
                 }
             }
+            "hardware_updates" | "missing_drivers" => self.updates.got(name, value),
             _ => {}
         }
     }
 
+    /// Something was found out without asking.
+    pub fn news(&mut self, name: &str, data: Value) {
+        if name == "hardware-updates" {
+            self.updates.got("hardware_updates", Ok(data));
+        }
+    }
+
     /// Something was applied, so what was known about it is old.
-    pub fn after(&mut self, name: &str) {
+    pub fn after(&mut self, name: &str, result: &Result<Value, String>) {
         match name {
+            "check_hardware_updates" | "set_hardware_preferences" | "search_drivers" | "install_driver" => {
+                self.updates.got(name, result.clone());
+            }
             "set_fan_curve" | "reset_fan_curve" => self.curves = Got::Nothing,
             "change_service" => (self.services, self.keys) = (Got::Nothing, Got::Nothing),
             _ => {}
@@ -261,6 +299,7 @@ impl Desk {
             }
             Edit::Black(v, _) => self.look.black = v,
             Edit::Seen(on) => self.look.seen = on,
+            Edit::Unfold(id) => self.updates.unfold(id),
         }
         Plan::Nothing
     }
@@ -270,20 +309,21 @@ impl Desk {
     }
 
     fn waits(&self, name: &str) -> bool {
-        self.busy.as_ref().is_some_and(|b| b.name == name)
+        waits(&self.busy, name)
     }
 
     pub fn page(&self) -> Page {
         let (title, tabs, items) = match self.subject {
             Some(Subject::Lighting) => ("Keyboard light", &[][..], self.lighting()),
-            _ => ("Details", TABS, match self.tab {
+            Some(Subject::Updates) => ("Updates", updates::TABS, self.updates.items(self.tab(), &self.busy)),
+            _ => ("Details", TABS, match self.tab() {
                 0 => self.tuning(),
                 1 => self.system(),
                 2 => self.info(),
                 _ => self.settings(),
             }),
         };
-        Page { title: title.into(), tabs, tab: self.tab, items }
+        Page { title: title.into(), tabs: tabs.to_vec(), tab: self.tab(), items }
     }
 
     fn tuning(&self) -> Vec<Item> {
@@ -413,7 +453,7 @@ impl Desk {
         all.push(head(&format!("Background services \u{b7} {count} running")));
         for s in services {
             let on = s.state == "Running";
-            let waits = self.busy.as_ref().is_some_and(|b| b.name == "change_service" && b.args["id"] == json!(s.id));
+            let waits = self.busy.iter().any(|b| b.name == "change_service" && b.args["id"] == json!(s.id));
             let (id, title) = (s.id.clone(), s.title.clone());
             let change = move |action: &str, text: &str, done: String| {
                 run("change_service", json!({"id": id, "action": action, "confirmed": true}), text, done)
@@ -653,11 +693,13 @@ mod tests {
                 ])));
             }
             for tab in 0..TABS.len() {
-                d.tab = tab;
+                d.turn(tab);
                 assert!(!d.page().items.is_empty());
             }
-            d.open(Subject::Lighting);
-            assert!(!d.page().items.is_empty());
+            for other in [Subject::Lighting, Subject::Updates] {
+                d.open(other);
+                assert!(!d.page().items.is_empty());
+            }
         }
     }
 

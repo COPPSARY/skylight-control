@@ -316,6 +316,8 @@ impl App {
         p.look(&self.text, self.theme, self.desk.look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
         p.raise(&self.text)?;
         self.panel = Some(p);
+        self.count();
+        self.find("hardware_updates", Value::Null);
         self.front();
         Ok(())
     }
@@ -355,6 +357,7 @@ impl App {
         let act = match subject {
             Subject::Details => Act::Details,
             Subject::Lighting => Act::Lighting,
+            Subject::Updates => Act::Updates,
         };
         self.panel.iter_mut().for_each(|p| p.scene.view.mark(Some(&act)));
         self.fetch();
@@ -384,9 +387,12 @@ impl App {
     /// Finds out what the desk is missing.
     fn fetch(&mut self) {
         for (name, args) in self.desk.wants() {
-            let (ask, mail) = (self.ask, self.mail.clone());
-            std::thread::spawn(move || mail.send(Post::Got(name, ask(name, args))));
+            self.find(name, args);
         }
+    }
+    fn find(&self, name: &'static str, args: Value) {
+        let (ask, mail) = (self.ask, self.mail.clone());
+        std::thread::spawn(move || mail.send(Post::Got(name, ask(name, args))));
     }
 
     /// Takes over how the user wants it to look.
@@ -545,7 +551,7 @@ impl App {
         match act {
             side::Act::Close => self.fold(),
             side::Act::Tab(i) => {
-                self.desk.tab = i;
+                self.desk.turn(i);
                 self.fetch();
                 self.lay(true);
             }
@@ -568,6 +574,17 @@ impl App {
 
     /// One after another. Of the same kind only the last one matters.
     fn start(&mut self, task: Task) {
+        if control::beside(task.name) {
+            if self.desk.busy.iter().any(|t| t.name == task.name) {
+                return;
+            }
+            if !task.text.is_empty() {
+                self.say(Some((task.text.clone(), false)));
+            }
+            self.desk.busy.push(task.clone());
+            self.lay(false);
+            return self.send(task);
+        }
         self.tasks.retain(|t| t.name != task.name);
         self.tasks.push_back(task);
         self.next();
@@ -581,10 +598,15 @@ impl App {
         if let Some(p) = &mut self.panel {
             p.scene.view.wait(task.clone());
         }
-        self.desk.busy = task.clone();
+        self.desk.busy.retain(|t| control::beside(t.name));
+        self.desk.busy.extend(task.clone());
         self.lay(false);
         let Some(task) = task else { return };
         self.running = true;
+        self.send(task);
+    }
+
+    fn send(&self, task: Task) {
         let (ask, mail) = (self.ask, self.mail.clone());
         std::thread::spawn(move || {
             let result = ask(task.name, task.args.clone());
@@ -593,18 +615,32 @@ impl App {
     }
 
     fn done(&mut self, task: Task, result: std::result::Result<Value, String>) {
-        self.running = false;
-        self.next();
-        if let (Err(_), Some(p)) = (&result, &mut self.panel) {
-            p.scene.view.settle();
+        let beside = control::beside(task.name);
+        if beside {
+            self.desk.busy.retain(|t| *t != task);
+        } else {
+            self.running = false;
+            self.next();
+            if let (Err(_), Some(p)) = (&result, &mut self.panel) {
+                p.scene.view.settle();
+            }
         }
-        self.desk.after(task.name);
+        self.desk.after(task.name, &result);
+        self.count();
         self.lay(false);
         self.fetch();
         if let Some(outcome) = control::outcome(&task, &result) {
             self.say(Some(outcome));
         }
-        self.read();
+        if !beside {
+            self.read();
+        }
+    }
+
+    /// Shows how much there is to see behind the buttons.
+    fn count(&mut self) {
+        let updates = self.desk.count();
+        self.panel.iter_mut().for_each(|p| p.scene.view.counts(0, updates));
     }
 
     /// In the panel, or in the pill if nobody would see it there.
@@ -633,7 +669,8 @@ impl App {
             }
             Act::Details => self.turn(Subject::Details)?,
             Act::Lighting => self.turn(Subject::Lighting)?,
-            Act::Devices | Act::Updates => {
+            Act::Updates => self.turn(Subject::Updates)?,
+            Act::Devices => {
                 self.say(Some(("This part of the new app is not ready yet.".into(), false)));
             }
             act => {
@@ -694,7 +731,12 @@ impl App {
                 self.asked.push((name, data));
                 self.show()?;
             }
-            Event::Changed | Event::News(..) => {}
+            Event::News(name, data) => {
+                self.desk.news(name, data);
+                self.count();
+                self.lay(false);
+            }
+            Event::Changed => {}
         }
         Ok(())
     }
@@ -724,7 +766,7 @@ impl App {
                     let act = self.side.as_mut().filter(|p| p.open).and_then(|p| p.scene.view.key(key));
                     act.into_iter().for_each(|a| self.side_act(a));
                 } else if let Some(act) = self.panel.as_mut().filter(|p| p.open).and_then(|p| p.scene.view.key(key)) {
-                    let opens = matches!(act, Act::Details | Act::Lighting);
+                    let opens = matches!(act, Act::Details | Act::Lighting | Act::Updates);
                     self.act(act)?;
                     // The keyboard goes along.
                     if opens && self.desk.subject.is_some() {
@@ -825,6 +867,7 @@ impl App {
             Post::Done(task, result) => self.done(task, result),
             Post::Got(name, value) => {
                 self.desk.got(name, value);
+                self.count();
                 self.lay(false);
                 self.fetch();
             }

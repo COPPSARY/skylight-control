@@ -6,6 +6,7 @@ use armourless_glass::controls::{Button, Choice, Feel, Pointer, Segments, Slider
 use armourless_glass::motion::{Ease, Spring};
 use armourless_glass::paint::{rect, WHITE};
 use armourless_glass::text::{style, Align, Style, Text};
+use armourless_glass::icons::Icon;
 use armourless_glass::theme::ORANGE;
 use armourless_glass::{Colour, Painter, Rect, Theme};
 use std::hash::{Hash, Hasher};
@@ -37,6 +38,20 @@ pub enum Part {
     Slide(Slider, String),
     Dots(Vec<([u8; 3], Feel, Rect)>, Option<usize>),
     Chart(Box<Chart>),
+    Go(Go),
+    /// More about the row above, on the same card.
+    Body,
+}
+
+/// A whole row to tap. It leads somewhere, or shows more right here.
+pub struct Go {
+    icon: Option<&'static Icon>,
+    value: String,
+    open: Option<bool>,
+    /// Of the arrow, 1 is down.
+    turn: Ease,
+    feel: Feel,
+    area: Rect,
 }
 
 pub struct Item {
@@ -49,6 +64,12 @@ pub struct Item {
     top: f32,
     tall: f32,
     card: bool,
+    /// Where it is now, on its way to `top`.
+    at: Spring,
+    /// How far it slides out from under the rows above, when it is new.
+    rise: f32,
+    /// Its place in the list before this one.
+    was: Option<usize>,
 }
 
 const LABEL: Style = style(13.0, 520.0, Align::Left);
@@ -62,7 +83,9 @@ const SMALL: f32 = 28.0;
 const DOT: f32 = 24.0;
 
 fn item(label: &str, note: &str, part: Part, does: Option<Does>) -> Item {
-    Item { label: label.into(), note: note.into(), trouble: false, part, does, top: 0.0, tall: 0.0, card: false }
+    let at = Spring::new(0.0, 0.2).with(0.07, 1.0);
+    let (label, note) = (label.into(), note.into());
+    Item { label, note, trouble: false, part, does, top: 0.0, tall: 0.0, card: false, at, rise: 0.0, was: None }
 }
 
 pub fn head(label: &str) -> Item {
@@ -110,6 +133,15 @@ pub fn chart(chart: Chart, does: impl Fn(usize, f32, bool) -> Plan + 'static) ->
     let does = move |a| if let Answer::Point(i, v, end) = a { does(i, v, end) } else { Plan::Nothing };
     item("", "", Part::Chart(Box::new(chart)), Some(Box::new(does)))
 }
+/// `open` is None for a row that leads to another page.
+pub fn go(label: &str, note: &str, value: &str, open: Option<bool>, does: impl Fn() -> Plan + 'static) -> Item {
+    let turn = Ease::new((open == Some(true)) as u8 as f32);
+    let go = Go { icon: None, value: value.into(), open, turn, feel: Feel::default(), area: Rect::default() };
+    item(label, note, Part::Go(go), Some(Box::new(move |_| does())))
+}
+pub fn body(note: &str) -> Item {
+    item("", note, Part::Body, None)
+}
 pub fn button(label: &str) -> Button {
     Button::new(None, label)
 }
@@ -123,6 +155,10 @@ impl Item {
         self.trouble = true;
         self
     }
+    /// How much of it can be seen while it slides in.
+    fn seen(&self) -> f32 {
+        if self.rise > 0.0 { (1.0 - (self.at.goal - self.at.now).abs() / self.rise).clamp(0.0, 1.0).powi(2) } else { 1.0 }
+    }
     /// Shows that it is being applied.
     pub fn wait(mut self, on: bool) -> Self {
         let busy = on.then_some(0.0);
@@ -132,6 +168,11 @@ impl Item {
             _ => {}
         }
         self
+    }
+
+    #[cfg(test)]
+    pub fn does(&self, a: Answer) -> Option<Plan> {
+        self.does.as_ref().map(|d| d(a))
     }
 
     /// Everything that is drawn and does not move by itself.
@@ -144,13 +185,30 @@ impl Item {
             Part::Buttons(all) => all.iter().for_each(|b| (&b.label, b.on, b.off, b.busy.is_some()).hash(&mut h)),
             Part::Pick(s) => (s.chosen.is_some(), s.busy.is_some()).hash(&mut h),
             Part::Dots(all, chosen) => (all.len(), chosen).hash(&mut h),
+            Part::Go(g) => g.value.hash(&mut h),
             _ => {}
+        }
+        h.finish()
+    }
+
+    /// What tells it from the other rows.
+    fn name(&self) -> u64 {
+        let mut h = std::hash::DefaultHasher::new();
+        (&self.label, std::mem::discriminant(&self.part)).hash(&mut h);
+        if self.label.is_empty() {
+            self.note.hash(&mut h);
+            match &self.part {
+                Part::Buttons(all) => all.iter().for_each(|b| b.label.hash(&mut h)),
+                Part::Pick(s) => s.choices.iter().for_each(|c| c.label.hash(&mut h)),
+                _ => {}
+            }
         }
         h.finish()
     }
 
     /// Keeps moving the way the old one did.
     fn after(&mut self, old: Self) {
+        (self.at, self.rise) = (old.at, old.rise);
         match (&mut self.part, old.part) {
             (Part::Switch(new), Part::Switch(mut old)) => {
                 old.set(new.on);
@@ -175,6 +233,10 @@ impl Item {
             }
             (Part::Dots(new, _), Part::Dots(old, _)) => new.iter_mut().zip(old).for_each(|(n, o)| n.1 = o.1),
             (Part::Chart(new), Part::Chart(old)) => new.after(*old),
+            (Part::Go(new), Part::Go(old)) => {
+                (new.turn, new.feel) = (old.turn, old.feel);
+                new.turn.go((new.open == Some(true)) as u8 as f32, 0.22);
+            }
             _ => {}
         }
     }
@@ -196,6 +258,8 @@ impl Item {
             Part::Slide(..) => label + 24.0 + below(wide, 4.0) + 8.0,
             Part::Dots(..) => label + DOT + 13.0,
             Part::Chart(_) => chart::TALL + 8.0,
+            Part::Go(g) => line(46.0, wide - g.around(text)),
+            Part::Body => below(wide, 0.0) + 12.0,
         };
     }
 
@@ -229,6 +293,7 @@ impl Item {
                 }
             }
             Part::Chart(c) => c.area = rect(x + 8.0, y + 4.0, wide - 16.0, chart::TALL),
+            Part::Go(g) => g.area = rect(x + 4.0, y + 3.0, wide - 8.0, self.tall - 6.0),
             _ => {}
         }
     }
@@ -246,6 +311,7 @@ impl Item {
                 all.iter_mut().enumerate().fold(None, |a, (i, d)| if d.1.pointer(d.2, e) { Some(Answer::Pick(i)) } else { a })
             }
             Part::Chart(c) => c.pointer(e).map(|(i, v, end)| Answer::Point(i, v, end)),
+            Part::Go(g) => g.feel.pointer(g.area, e).then_some(Answer::Pick(0)),
             _ => None,
         }
     }
@@ -278,6 +344,7 @@ impl Item {
             Part::Slide(s, _) => see(s.moving(), s.step(t)),
             Part::Dots(all, _) => all.iter_mut().for_each(|d| see(d.1.moving(), d.1.step(t))),
             Part::Chart(c) => see(c.moving(), c.step(t)),
+            Part::Go(g) => see(g.feel.moving() || g.turn.moving(), g.feel.step(t) | g.turn.step(t)),
             _ => {}
         }
         (was, is)
@@ -287,7 +354,7 @@ impl Item {
     fn stops(&self) -> usize {
         match &self.part {
             Part::Switch(_) | Part::Pick(_) | Part::Slide(..) | Part::Chart(_) => 1,
-            Part::Dots(..) => 1,
+            Part::Dots(..) | Part::Go(_) => 1,
             Part::Buttons(all) => all.len(),
             _ => 0,
         }
@@ -297,8 +364,8 @@ impl Item {
         let left = x + IN;
         let room = wide - 2.0 * IN;
         let (ink, faint) = if self.trouble { (ORANGE, 1.0) } else { (WHITE, 0.5) };
-        // How far the text may go.
-        let mut words = room;
+        // Where the text starts, and how far it may go.
+        let (mut start, mut words) = (left, room);
         match &self.part {
             Part::Head => return p.write(&self.label, HEAD, rect(left, y + 12.0, room, 20.0), WHITE, 0.62),
             Part::Text => return p.paragraph(&self.note, NOTE, rect(left, y + 7.0, room, 0.0), ink, faint),
@@ -341,6 +408,24 @@ impl Item {
                 }
             }
             Part::Chart(c) => c.draw(p, theme),
+            Part::Body => return p.paragraph(&self.note, NOTE, rect(left, y, room, 0.0), ink, if self.trouble { 1.0 } else { 0.62 }),
+            Part::Go(g) => {
+                let cover = 0.05 * g.feel.hover() + if g.feel.down() { 0.05 } else { 0.0 };
+                if cover > 0.0 {
+                    p.fill(g.area, (ROUND - 4.0).min(g.area.h / 2.0), WHITE, cover);
+                }
+                let middle = y + self.tall / 2.0;
+                if let Some(i) = g.icon {
+                    p.icon(i, (left + 10.0, middle), 20.0, WHITE, 0.92);
+                    start += 32.0;
+                }
+                let end = left + room;
+                let (sin, cos) = (g.turn.now() * std::f32::consts::FRAC_PI_2).sin_cos();
+                let arrow = [(-2.2, -4.6), (2.4, 0.0), (-2.2, 4.6)];
+                p.line(&arrow.map(|(x, y)| (end - 5.0 + x * cos - y * sin, middle + x * sin + y * cos)), 1.8, None, WHITE, 0.45);
+                p.write(&g.value, FACT, rect(start, y, end - 18.0 - start, self.tall), WHITE, 0.6);
+                words = room - g.around(p.text);
+            }
         }
         match &self.part {
             Part::Buttons(_) | Part::Chart(_) if self.label.is_empty() => {}
@@ -354,12 +439,20 @@ impl Item {
             _ => {
                 let note = if self.note.is_empty() { 0.0 } else { p.text.height(&self.note, NOTE, words) + 2.0 };
                 let top = y + (self.tall - 17.0 - note) / 2.0;
-                p.write(&self.label, LABEL, rect(left, top, words, 17.0), WHITE, 0.93);
+                p.write(&self.label, LABEL, rect(start, top, words, 17.0), WHITE, 0.93);
                 if note > 0.0 {
-                    p.paragraph(&self.note, NOTE, rect(left, top + 19.0, words, 0.0), ink, faint);
+                    p.paragraph(&self.note, NOTE, rect(start, top + 19.0, words, 0.0), ink, faint);
                 }
             }
         }
+    }
+}
+
+impl Go {
+    /// What it needs next to its text.
+    fn around(&self, text: &Text) -> f32 {
+        let value = if self.value.is_empty() { 0.0 } else { text.width(&self.value, FACT) + 12.0 };
+        value + 18.0 + if self.icon.is_some() { 32.0 } else { 0.0 }
     }
 }
 
@@ -368,15 +461,19 @@ fn row(text: &Text, all: &[Button]) -> f32 {
     all.iter().map(|b| b.wish(text, SMALL) + 6.0).sum::<f32>() - 6.0
 }
 
-#[derive(Default)]
-struct Ends {
-    top: f32,
-    bottom: f32,
+/// Rows that lie on one card.
+struct Card {
+    first: usize,
+    last: usize,
+    /// Its lower edge.
+    end: Spring,
 }
 
 pub struct List {
     items: Vec<Item>,
-    cards: Vec<Ends>,
+    cards: Vec<Card>,
+    /// What comes next is another page, so nothing slides.
+    fresh: bool,
     /// Where it can be seen.
     pub view: Rect,
     tall: f32,
@@ -394,7 +491,7 @@ impl Default for List {
     fn default() -> Self {
         let at = Spring::new(0.0, 0.2).with(0.085, 1.0);
         let (items, cards, dirty) = (vec![], vec![], vec![]);
-        Self { items, cards, view: Rect::default(), tall: 0.0, at, bar: Ease::new(0.0), rest: 0.0, time: 0.0, focus: None, dirty }
+        Self { items, cards, fresh: true, view: Rect::default(), tall: 0.0, at, bar: Ease::new(0.0), rest: 0.0, time: 0.0, focus: None, dirty }
     }
 }
 
@@ -402,14 +499,23 @@ impl List {
     /// The same things with other values, or something new.
     pub fn set(&mut self, text: &Text, items: Vec<Item>) {
         let before: Vec<_> = self.items.iter().map(|i| (i.face(), i.top, i.tall)).collect();
+        let cards = std::mem::take(&mut self.cards);
         let mut old = std::mem::take(&mut self.items).into_iter().map(Some).collect::<Vec<_>>();
         self.items = items;
+        let names: Vec<_> = old.iter().flatten().map(Item::name).collect();
         for new in &mut self.items {
+            let name = new.name();
+            new.was = (0..old.len()).find(|i| old[*i].is_some() && names[*i] == name);
+            new.was.and_then(|w| old[w].take()).into_iter().for_each(|o| new.after(o));
+        }
+        // Others are the same if they only changed their words, right after the row they followed before.
+        for i in 0..self.items.len() {
+            let before = if i == 0 { Some(0) } else { self.items[i - 1].was.map(|w| w + 1) };
+            let new = &mut self.items[i];
+            let Some(w) = before.filter(|w| new.was.is_none() && *w < old.len()) else { continue };
             let kind = std::mem::discriminant(&new.part);
-            let same = |o: &&mut Option<Item>| {
-                o.as_ref().is_some_and(|o| o.label == new.label && std::mem::discriminant(&o.part) == kind)
-            };
-            if let Some(o) = old.iter_mut().find(same).and_then(Option::take) {
+            if let Some(o) = old[w].take_if(|o| std::mem::discriminant(&o.part) == kind) {
+                new.was = Some(w);
                 new.after(o);
             }
         }
@@ -417,6 +523,8 @@ impl List {
             self.focus = None;
         }
         self.arrange(text);
+        self.slide(&cards);
+        self.place(text);
         if before.len() != self.items.len() || self.items.iter().zip(&before).any(|(i, b)| (i.top, i.tall) != (b.1, b.2)) {
             return self.dirty.push(self.view);
         }
@@ -427,22 +535,47 @@ impl List {
         }
     }
 
+    /// Everything starts where it was, and new rows from under the ones above them.
+    fn slide(&mut self, cards: &[Card]) {
+        let jump = std::mem::take(&mut self.fresh);
+        for c in &mut self.cards {
+            let was = self.items[c.first].was.and_then(|w| cards.iter().find(|o| (o.first..=o.last).contains(&w)));
+            if let Some(o) = was.filter(|_| !jump) {
+                (c.end.now, c.end.speed) = (o.end.now, o.end.speed);
+            }
+        }
+        let mut i = 0;
+        while i < self.items.len() {
+            if jump {
+                let to = self.items[i].top;
+                self.items[i].at.jump(to);
+                (self.items[i].rise, i) = (0.0, i + 1);
+                continue;
+            }
+            let new = self.items[i..].iter().take_while(|i| i.was.is_none()).count();
+            let tall = self.items[i..i + new].iter().map(|i| i.tall).sum::<f32>();
+            for item in &mut self.items[i..i + new] {
+                item.at.now = item.top - tall;
+                item.rise = tall;
+            }
+            i += new.max(1);
+        }
+    }
+
     pub fn arrange(&mut self, text: &Text) {
         let (mut y, mut card, mut empty) = (0.0, false, true);
         self.cards.clear();
-        for i in &mut self.items {
+        for (n, i) in self.items.iter_mut().enumerate() {
             i.measure(text, self.view.w);
-            i.top = y;
+            (i.top, i.at.goal) = (y, y);
             i.card = card;
             y += i.tall;
             match i.part {
                 Part::Head | Part::Text => card = false,
                 _ => {
                     match self.cards.last_mut().filter(|_| card) {
-                        Some(c) => c.bottom = y,
-                        None => {
-                            self.cards.push(Ends { top: i.top, bottom: y });
-                        }
+                        Some(c) => (c.last, _) = (n, c.end.jump(y)),
+                        None => self.cards.push(Card { first: n, last: n, end: Spring::new(y, 0.2).with(0.07, 1.0) }),
                     }
                     card = true;
                 }
@@ -458,7 +591,7 @@ impl List {
 
     fn place(&mut self, text: &Text) {
         for i in &mut self.items {
-            i.place(text, self.view.x, self.view.y + i.top - self.at.now, self.view.w);
+            i.place(text, self.view.x, self.view.y + i.at.now - self.at.now, self.view.w);
         }
     }
 
@@ -469,6 +602,7 @@ impl List {
     pub fn rewind(&mut self) {
         self.at.jump(0.0);
         self.focus = None;
+        self.fresh = true;
     }
     pub fn wheel(&mut self, by: f32) {
         self.scroll(self.at.goal - by * 72.0);
@@ -557,6 +691,10 @@ impl List {
                 all[stop].feel.tap(area);
                 Answer::Pick(stop)
             }
+            (Part::Go(g), Key::Press) => {
+                g.feel.tap(g.area);
+                Answer::Pick(0)
+            }
             (Part::Dots(all, chosen), Key::Left | Key::Right) => {
                 let to = (chosen.map_or(0, |c| c as i32 + by)).clamp(0, all.len() as i32 - 1);
                 Answer::Pick(to as usize)
@@ -579,6 +717,7 @@ impl List {
             Part::Slide(s, _) => s.area,
             Part::Buttons(all) => all[stop].area,
             Part::Chart(c) => c.area,
+            Part::Go(g) => g.area,
             Part::Dots(all, chosen) => all[chosen.unwrap_or(0)].2.grow(4.0),
             _ => return None,
         })
@@ -586,7 +725,7 @@ impl List {
     /// `r` and every row it touches, so that no control is drawn only in part.
     pub fn widen(&self, r: Rect) -> Rect {
         let up = self.view.y - self.at.now;
-        let rows = self.items.iter().map(|i| rect(self.view.x - 6.0, up + i.top, self.view.w + 18.0, i.tall));
+        let rows = self.items.iter().map(|i| rect(self.view.x - 6.0, up + i.at.now, self.view.w + 18.0, i.tall));
         rows.filter(|row| row.touches(&r)).fold(r, |all, row| all.join(&row))
     }
     /// The chart needs up and down for itself.
@@ -612,11 +751,23 @@ impl List {
             on |= self.bar.step(t) | scrolling;
             self.dirty.push(self.view.grow(12.0));
         }
+        let slides = self.items.iter().any(|i| i.at.moving()) || self.cards.iter().any(|c| c.end.moving());
+        if slides {
+            for i in &mut self.items {
+                on |= i.at.step(t);
+                if !i.at.moving() {
+                    i.rise = 0.0;
+                }
+            }
+            on |= self.cards.iter_mut().fold(false, |on, c| c.end.step(t) | on);
+            self.place(text);
+            self.dirty.push(self.view.grow(12.0));
+        }
         for i in &mut self.items {
             let (was, is) = i.step(t, self.time);
             on |= is;
             if was {
-                let row = rect(self.view.x, self.view.y + i.top - self.at.now, self.view.w, i.tall);
+                let row = rect(self.view.x, self.view.y + i.at.now - self.at.now, self.view.w, i.tall);
                 // What is lifted gets larger than its row. A chart stays inside.
                 let more = if matches!(i.part, Part::Chart(_)) { 0.0 } else { 26.0 };
                 self.dirty.push(row.grow(more));
@@ -638,20 +789,24 @@ impl List {
             (bottom > 0.0).then(|| p.keep(below)),
         );
         for c in &self.cards {
-            let r = rect(v.x, up + c.top, v.w, c.bottom - c.top);
+            let top = self.items[c.first].at.now;
+            let r = rect(v.x, up + top, v.w, (c.end.now - top).max(0.0));
             if r.touches(&v.grow(30.0)) {
                 p.fill(r, ROUND.min(r.h / 2.0), WHITE, 0.06);
             }
         }
         for i in &self.items {
-            let y = up + i.top;
+            let y = up + i.at.now;
             if y > v.y + v.h || y + i.tall < v.y {
                 continue;
             }
-            if i.card {
+            let before = p.alpha;
+            p.alpha *= i.seen();
+            if i.card && !matches!(i.part, Part::Body) {
                 p.fill(rect(v.x + IN, y - 0.35, v.w - 2.0 * IN, 0.7), 0.0, WHITE, 0.09);
             }
             i.draw(p, theme, v.x, y, v.w);
+            p.alpha = before;
         }
         if let Some(r) = self.spot() {
             p.ring(r, (r.h / 2.0).min(17.0), WHITE, 0.85);
@@ -791,5 +946,38 @@ mod tests {
         assert!(l.go(1));
         assert!(!l.go(1), "that was the last");
         assert!(l.go(-1), "and it comes back in from below");
+    }
+
+    #[test]
+    fn new_rows_slide_out_and_the_rest_makes_room() {
+        let text = Text::new();
+        let page = |open: bool| {
+            let mut all = vec![head("One"), go("Row", "", "", Some(open), || Plan::Nothing)];
+            if open {
+                all.extend([body("More about it."), buttons("", "", vec![button("Do")], |_| Plan::Nothing)]);
+            }
+            all.extend([head("Two"), fact("Last", ""), buttons("", "", vec![button("Another")], |_| Plan::Nothing)]);
+            all
+        };
+        let mut l = List { view: rect(0.0, 0.0, 352.0, 400.0), ..Default::default() };
+        l.set(&text, page(false));
+        assert!(!l.items.iter().any(|i| i.at.moving()), "the first page is just there");
+        // Other words do not make it another row.
+        let mut words = page(false);
+        words[1].label = "Row with news".into();
+        l.set(&text, words);
+        assert!(!l.items.iter().any(|i| i.at.moving() || i.was.is_none()));
+        l.set(&text, page(false));
+        let (last, end) = (l.items[3].at.now, l.cards[0].end.now);
+        l.set(&text, page(true));
+        // It starts exactly as it looked before.
+        assert_eq!((l.items[5].at.now, l.cards[0].end.now, l.items[2].seen()), (last, end, 0.0));
+        assert!((l.items[3].at.now + l.items[3].tall - end).abs() < 0.01);
+        while l.step(&text, 0.01) {}
+        assert_eq!((l.items[5].at.now, l.items[2].seen()), (l.items[5].top, 1.0));
+        assert_eq!(l.cards[0].end.now, l.items[3].top + l.items[3].tall);
+        l.set(&text, page(false));
+        while l.step(&text, 0.01) {}
+        assert_eq!((l.items[3].at.now, l.cards[0].end.now), (last, end));
     }
 }

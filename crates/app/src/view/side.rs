@@ -22,7 +22,7 @@ const TITLE: Style = style(16.0, 680.0, Align::Left);
 /// What it shows.
 pub struct Page {
     pub title: String,
-    pub tabs: &'static [&'static str],
+    pub tabs: Vec<&'static str>,
     pub tab: usize,
     pub items: Vec<Item>,
 }
@@ -88,9 +88,15 @@ impl Side {
         if page.tabs.is_empty() {
             self.tabs = None;
         } else {
-            let choices = || page.tabs.iter().map(|l| Choice { label: (*l).into(), icon: None }).collect();
-            let tabs = self.tabs.get_or_insert_with(|| Segments::new(choices(), Some(page.tab)));
-            tabs.choose(Some(page.tab));
+            let same = |t: &Segments| t.choices.iter().map(|c| c.label.as_str()).eq(page.tabs.iter().copied());
+            match self.tabs.as_mut().filter(|t| same(t)) {
+                Some(t) => t.choose(Some(page.tab)),
+                None => {
+                    let choices = page.tabs.iter().map(|l| Choice { label: (*l).into(), icon: None }).collect();
+                    self.tabs = Some(Segments::new(choices, Some(page.tab)));
+                    self.all = true;
+                }
+            }
         }
         self.arrange();
         self.list.set(&self.text, page.items);
@@ -320,7 +326,7 @@ mod tests {
         let mut d = Desk::new(Look { black: 0.5, seen: false });
         d.open(Subject::Details);
         d.set(sample());
-        d.tab = tab;
+        d.turn(tab);
         Side::new(Rc::new(Text::new()), d.page(), 560.0, true)
     }
     fn tap(s: &mut Side, at: (f32, f32)) -> Option<Act> {

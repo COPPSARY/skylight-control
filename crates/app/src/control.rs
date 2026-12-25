@@ -118,12 +118,28 @@ pub fn asked(name: &str, data: &Value, s: &State) -> Plan {
     }
 }
 
+/// Has nothing to do with the laptop itself and can take minutes, so nothing waits for it.
+pub fn beside(name: &str) -> bool {
+    matches!(
+        name,
+        "check_hardware_updates" | "set_hardware_preferences" | "download_hardware_update" | "search_drivers"
+            | "install_driver" | "open_support"
+    )
+}
+
 /// What to say once it is done, and whether that is an error.
 pub fn outcome(task: &Task, result: &Result<Value, String>) -> Option<(String, bool)> {
     match result {
         Err(why) => Some((why.clone(), true)),
         Ok(restart) if task.name == "set_gpu" => {
             let text = if restart == &json!(true) { "Restart to finish switching." } else { "Graphics changed." };
+            Some((text.into(), false))
+        }
+        Ok(file) if task.name == "download_hardware_update" => {
+            Some((format!("Saved to Downloads: {}", file.as_str().unwrap_or_default()), false))
+        }
+        Ok(restart) if task.name == "install_driver" => {
+            let text = if restart == &json!(true) { "Installed. Restart Windows to finish." } else { "The driver is installed." };
             Some((text.into(), false))
         }
         Ok(_) if !task.done.is_empty() => Some((task.done.clone(), false)),

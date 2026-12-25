@@ -56,20 +56,52 @@ fn hotkeys() -> serde_json::Value {
     serde_json::json!({"listener": "working", "detail": "", "shortcuts": all})
 }
 
+fn updates(automatic: bool, notify: bool) -> serde_json::Value {
+    let one = |id: &str, title: &str, version: &str, installed: Option<&str>, device: Option<&str>, status: &str| serde_json::json!({
+        "id": id, "title": title, "version": version, "installed": installed, "device": device, "status": status,
+        "category": if id == "bios" { "BIOS" } else { "Driver" }, "date": "2026/11/04", "size": "12.4 MB", "severity": "Recommended",
+        "description": "Improves stability and how the system handles heat.\nUpdates the security of the firmware.", "checksum": "",
+        "firmware": id == "bios", "download": true, "recommended": status == "available",
+    });
+    let checked = std::time::SystemTime::now().duration_since(std::time::SystemTime::UNIX_EPOCH).map_or(0, |t| t.as_secs()) - 400;
+    serde_json::json!({
+        "system": {"model": "GU604VI", "bios": "GU604VI.313", "build": 26300}, "checked": checked, "checking": false, "error": null,
+        "preferences": {"automatic": automatic, "notify": notify}, "packages": [
+            one("bios", "BIOS for GU604VI", "314", Some("313"), Some("BIOS"), "available"),
+            one("sound", "Realtek audio driver", "6.0.9716.1", Some("6.0.9640.1"), Some("Realtek High Definition Audio"), "available"),
+            one("wifi", "Intel Wi-Fi driver", "23.60.1", Some("23.60.1"), Some("Intel Wi-Fi 6E AX211 160 MHz"), "current"),
+            one("card", "NVIDIA graphics driver", "32.0.15.6094", None, None, "unknown"),
+        ],
+    })
+}
+fn missing(any: bool) -> serde_json::Value {
+    let one = serde_json::json!({"name": "USB controller", "hardware": ["USB\\VID_0000&PID_0000"]});
+    if any { serde_json::json!([one]) } else { serde_json::json!([]) }
+}
+
 /// Fills a desk with everything it asks for.
 fn desk(view: &str) -> crate::desk::Desk {
     use crate::desk::{Desk, Look, Subject};
     let mut d = Desk::new(Look { black: 0.5, seen: false });
     let mut parts = view.split(':').skip(1);
-    d.open(if parts.next() == Some("lighting") { Subject::Lighting } else { Subject::Details });
-    d.tab = parts.next().and_then(|t| t.parse().ok()).unwrap_or(0);
+    d.open(match parts.next() {
+        Some("lighting") => Subject::Lighting,
+        Some("updates") => Subject::Updates,
+        _ => Subject::Details,
+    });
+    d.turn(parts.next().and_then(|t| t.parse().ok()).unwrap_or(0));
     d.set(sample());
     for (name, args) in d.wants() {
         d.got(name, Ok(match name {
             "fan_curves" => curves(&args["mode"], None),
             "list_services" => services(None),
+            "hardware_updates" => updates(false, true),
+            "missing_drivers" => missing(true),
             _ => hotkeys(),
         }));
+    }
+    if let Some(id) = parts.next() {
+        d.edit(crate::desk::Edit::Unfold(id.into()));
     }
     d
 }
@@ -78,7 +110,7 @@ fn desk(view: &str) -> crate::desk::Desk {
 #[cfg(windows)]
 pub fn look(name: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
     match name {
-        "get_state" | "fan_curves" | "list_services" | "hotkey_status" => armourless_hardware::requests::call(name, args),
+        "get_state" | "fan_curves" | "list_services" | "hotkey_status" | "hardware_updates" | "missing_drivers" => armourless_hardware::requests::call(name, args),
         _ => Err("This only looks, so nothing was changed.".into()),
     }
 }
@@ -93,12 +125,30 @@ pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value,
     static STATE: Mutex<Option<Known>> = Mutex::new(None);
     std::thread::sleep(Duration::from_millis(match name {
         "get_state" | "set_lighting" => 0,
-        "set_gpu" | "restart_pc" | "change_service" => 2500,
+        "set_gpu" | "restart_pc" | "change_service" | "check_hardware_updates" | "download_hardware_update" | "search_drivers"
+        | "install_driver" => 2500,
         _ => 350,
     }));
+    static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+    let part = |name: &str| args[name].clone();
+    match name {
+        "hardware_updates" | "check_hardware_updates" => return Ok(updates(true, true)),
+        "set_hardware_preferences" => {
+            return Ok(updates(args["preferences"]["automatic"] == true, args["preferences"]["notify"] == true));
+        }
+        "download_hardware_update" => return Ok(json!("nothing, this is a preview")),
+        "missing_drivers" => return Ok(missing(!DONE.load(std::sync::atomic::Ordering::Relaxed))),
+        "search_drivers" => {
+            return Ok(json!([{"id": "1", "revision": 1, "title": "Example USB driver", "hardware": "USB", "size": 3_500_000, "licensed": true}]));
+        }
+        "install_driver" => {
+            DONE.store(true, std::sync::atomic::Ordering::Relaxed);
+            return Ok(json!(true));
+        }
+        _ => {}
+    }
     let mut state = STATE.lock().map_err(|e| e.to_string())?;
     let (s, own, stopped) = state.get_or_insert_with(|| (sample(), None, None));
-    let part = |name: &str| args[name].clone();
     match name {
         "set_mode" => s.mode = from_value(part("mode")).ok(),
         "set_refresh" => s.display.iter_mut().for_each(|d| d.hz = args["hz"].as_u64().unwrap_or(60) as u32),

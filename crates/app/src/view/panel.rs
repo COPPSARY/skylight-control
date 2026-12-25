@@ -274,10 +274,13 @@ impl Panel {
         me
     }
 
-    #[cfg(feature = "preview")]
+    /// How much there is behind the buttons at the bottom.
     pub fn counts(&mut self, devices: usize, updates: usize) {
-        (self.devices.count, self.updates.count) = (devices, updates);
-        self.dirty = vec![self.whole()];
+        for (b, n) in [(&mut self.devices, devices), (&mut self.updates, updates)] {
+            if std::mem::replace(&mut b.count, n) != n {
+                self.dirty.push(b.area.grow(8.0));
+            }
+        }
     }
 
     /// Shows which of the side panes is open.
