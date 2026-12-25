@@ -25,6 +25,12 @@ fn main() {
         }
         return;
     }
+    // Whoever only wants to look must never get the real laptop instead.
+    #[cfg(not(feature = "preview"))]
+    if args.first().is_some_and(|a| a == "--shot" || a == "--try") {
+        eprintln!("This build has no preview. Build it with --features preview.");
+        std::process::exit(2);
+    }
     #[cfg(windows)]
     if let Err(why) = windows::run(&args) {
         eprintln!("{why}");
