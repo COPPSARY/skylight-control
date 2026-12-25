@@ -124,7 +124,13 @@ pub fn beside(name: &str) -> bool {
         name,
         "check_hardware_updates" | "set_hardware_preferences" | "download_hardware_update" | "search_drivers"
             | "install_driver" | "open_support" | "apply_device" | "set_device_rules" | "backup_profile" | "load_profile"
+            | "set_audio" | "apply_q45"
     )
+}
+
+/// The same thing twice is not one too many when something else came in between.
+pub fn in_order(name: &str) -> bool {
+    matches!(name, "set_audio" | "set_device_rules")
 }
 
 /// What to say once it is done, and whether that is an error.

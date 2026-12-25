@@ -27,6 +27,31 @@ pub fn profile(id: &str) -> Value {
     })
 }
 
+pub fn sound() -> Value {
+    let end = |id: &str, name: &str, input: bool, volume: u8| json!({
+        "id": id, "name": name, "input": input, "volume": volume, "muted": false, "stereo": (!input).then_some([volume, volume]),
+    });
+    let one = |id: &str, kind: &str, model: &str, connection: &str, battery: Option<u8>, endpoints: Value| json!({
+        "id": id, "kind": kind, "model": model, "connection": connection, "battery": battery, "endpoints": endpoints,
+    });
+    json!([
+        one("hammerhead", "hammerhead", "Hammerhead HyperSpeed", "Bluetooth", Some(90),
+            json!([end("hammer-out", "Headphones", false, 40), end("hammer-in", "Headset", true, 80)])),
+        one("q45", "q45", "soundcore Space Q45", "Bluetooth", Some(60),
+            json!([end("q45-out", "Headphones", false, 46), end("q45-in", "Headset", true, 72)])),
+        one("speakers", "audio", "Speakers (Realtek(R) Audio)", "Windows audio", None, json!([end("speakers", "Speakers (Realtek(R) Audio)", false, 30)])),
+        one("mic", "audio", "Microphone Array (Intel Smart Sound)", "Microphone", None, json!([end("mic", "Microphone Array (Intel Smart Sound)", true, 88)])),
+    ])
+}
+
+pub fn q45() -> Value {
+    json!({"firmware": "02.34", "level": 3, "config": {
+        "mode": 0, "strength": 5, "adaptive": true, "wind": false, "talk": true, "transparency": 5, "bass": true, "cycle": 7, "sleep": 1,
+        "limit": false, "db": 90, "refresh": 0, "voice": true, "alert": true, "dual": false, "ldac": false,
+        "eq": [30, 20, -10, -10, 10, 30, 40, 50], "preset": 17, "hearId": true,
+    }})
+}
+
 /// None when it is about something else.
 #[cfg(feature = "preview")]
 pub fn answer(name: &str, args: &Value) -> Option<Result<Value, String>> {
@@ -47,6 +72,33 @@ pub fn answer(name: &str, args: &Value) -> Option<Result<Value, String>> {
                 }
             }
             all
+        }
+        "list_audio" => known.get("sound").cloned().unwrap_or_else(sound),
+        "set_audio" => {
+            let all = known.entry("sound".into()).or_insert_with(sound);
+            let ends = all.as_array_mut().into_iter().flatten().flat_map(|d| d["endpoints"].as_array_mut().into_iter().flatten());
+            let end = ends.into_iter().find(|e| e["id"] == args["id"])?;
+            match args["control"].as_str()? {
+                "muted" => end["muted"] = json!(args["value"] == 1),
+                "volume" => {
+                    end["volume"] = args["value"].clone();
+                    if end["stereo"].is_array() {
+                        end["stereo"] = json!([args["value"], args["value"]]);
+                    }
+                }
+                side => {
+                    end["stereo"][(side == "right") as usize] = args["value"].clone();
+                    end["volume"] = json!(end["stereo"][0].as_u64().max(end["stereo"][1].as_u64()));
+                }
+            }
+            end.clone()
+        }
+        "read_q45" => known.get("q45 state").cloned().unwrap_or_else(q45),
+        "apply_q45" => {
+            let mut state = q45();
+            state["config"] = args["config"].clone();
+            known.insert("q45 state".into(), state.clone());
+            state
         }
         "read_device" => now,
         "apply_device" => {

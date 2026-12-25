@@ -1,5 +1,6 @@
-//! Mice and keyboards. What is changed stays a draft until it is saved to the device.
-use super::{hue, hue_of, run, waits, Edit, Got, COLOURS};
+//! Mice, keyboards and, on pages of their own, what makes sound. What is changed stays a draft until it is saved to the device.
+use super::sound::{self, Sound};
+use super::{hue, hue_of, index, run, waits, Edit, Got, COLOURS};
 use crate::control::{Plan, Task};
 use crate::view::board::{self, Face};
 use crate::view::list::{self, button, buttons, chips, dots, fact, go, head, pick, slide, switch, text, Item};
@@ -85,6 +86,7 @@ pub enum Step {
     Key(usize),
     Clear,
     Rules(String, Rules),
+    Sound(sound::Step),
 }
 
 const DPI: [u32; 4] = [400, 800, 1600, 3200];
@@ -112,6 +114,7 @@ pub struct Devices {
     axis: usize,
     button: Option<&'static str>,
     keys: Vec<usize>,
+    pub sound: Sound,
 }
 
 /// Changes a copy of the draft.
@@ -155,16 +158,16 @@ fn colour(now: [u8; 3], set: impl Fn([u8; 3], bool) -> Plan + Clone + 'static) -
     ]
 }
 
-fn index<T: PartialEq>(all: &[T], what: &T) -> Option<usize> {
-    all.iter().position(|v| v == what)
-}
-
 impl Devices {
     pub fn open(&mut self) {
         if let (true, Some(id), Some(draft)) = (self.edited, self.at.take(), self.draft.take()) {
             self.kept.insert(id, draft);
         }
-        *self = Self { all: std::mem::take(&mut self.all), kept: std::mem::take(&mut self.kept), ..Default::default() };
+        self.sound.open();
+        *self = Self {
+            all: std::mem::take(&mut self.all), kept: std::mem::take(&mut self.kept), sound: std::mem::take(&mut self.sound),
+            ..Default::default()
+        };
     }
     fn device(&self) -> Option<&Accessory> {
         let id = self.at.as_ref()?;
@@ -177,7 +180,7 @@ impl Devices {
         }
     }
     pub fn count(&self) -> usize {
-        self.list().len()
+        self.list().len() + self.sound.count()
     }
     /// Compares the draft with what is on the device, as far as that is known.
     fn compare(&mut self) {
@@ -254,8 +257,10 @@ impl Devices {
         }
     }
 
-    pub fn edit(&mut self, s: Step) -> Plan {
+    pub fn edit(&mut self, s: Step, busy: &[Task]) -> Plan {
         match s {
+            Step::Sound(s) => return self.sound.edit(s, busy),
+            Step::Back if self.sound.place().is_some() => return self.sound.edit(sound::Step::Back, busy),
             Step::Open(id) => {
                 self.open();
                 self.draft = self.kept.remove(&id);
@@ -291,20 +296,23 @@ impl Devices {
     }
 
     pub fn deep(&self) -> bool {
-        self.at.is_some()
+        self.at.is_some() || self.sound.place().is_some()
     }
     /// Tells this page from the others.
     pub fn place(&self) -> (Option<String>, Option<&'static str>) {
-        (self.at.clone(), self.button)
+        (self.at.as_ref().or(self.sound.place()).cloned(), self.button)
     }
     pub fn title(&self) -> String {
         match (self.button, self.device()) {
             (Some(b), _) => b.into(),
             (_, Some(d)) => d.model.clone(),
-            _ => "My devices".into(),
+            _ => self.sound.title(),
         }
     }
     pub fn tabs(&self) -> &'static [&'static str] {
+        if self.at.is_none() {
+            return self.sound.tabs();
+        }
         let Some(d) = self.device().filter(|d| self.button.is_none() && self.draft.is_some() && !d.capabilities.is_empty()) else {
             return &[];
         };
@@ -319,6 +327,9 @@ impl Devices {
 
     /// Stays below the page while something is not saved yet.
     pub fn foot(&self, busy: &[Task]) -> Option<Item> {
+        if self.at.is_none() {
+            return self.sound.foot(busy);
+        }
         let (d, draft) = (self.device()?, self.draft.as_ref()?);
         let saving = waits(busy, "apply_device");
         if !self.edited && !saving {
@@ -338,6 +349,9 @@ impl Devices {
     }
 
     pub fn items(&self, tab: usize, busy: &[Task]) -> Vec<Item> {
+        if self.sound.place().is_some() {
+            return self.sound.items(tab);
+        }
         if self.at.is_none() {
             return self.front();
         }
@@ -389,9 +403,10 @@ impl Devices {
             Plan::Run(run("open_support", json!({"page": page}), "", ""))
         };
         let mut all = vec![];
+        let (sets, others) = self.sound.rows();
         match &self.all {
-            Got::Here(d) if d.is_empty() => {
-                all.push(text("Connect a mouse or a keyboard and it shows up here by itself."));
+            Got::Here(d) if d.is_empty() && sets.is_empty() && self.sound.known() => {
+                all.push(text("Connect a mouse, a keyboard or a headset and it shows up here by itself."));
             }
             Got::Here(devices) => {
                 for d in devices {
@@ -407,6 +422,12 @@ impl Devices {
             }
             Got::Failed(why) => all.push(text(why).trouble()),
             _ => all.push(text("Looking\u{2026}")),
+        }
+        all.extend(sets);
+        all.extend(self.sound.trouble().map(|why| text(why).trouble()));
+        if !others.is_empty() {
+            all.push(head("Sound"));
+            all.extend(others);
         }
         all.extend([head("Windows settings"), buttons("", "", vec![button("Bluetooth"), button("Sound")], open)]);
         all
@@ -765,7 +786,7 @@ mod tests {
     fn opened(id: &str) -> Devices {
         let mut d = Devices::default();
         d.got("list_devices", &Value::Null, Ok(pretend::devices()));
-        d.edit(Step::Open(id.into()));
+        d.edit(Step::Open(id.into()), &[]);
         let mut asked = vec![];
         d.wants(&mut asked);
         assert_eq!(asked, [("read_device", json!({"id": id}))]);
@@ -774,7 +795,7 @@ mod tests {
     }
     fn draft(d: &mut Devices, p: Option<Plan>) {
         match p {
-            Some(Plan::Edit(Edit::Device(s))) => assert_eq!(d.edit(s), Plan::Nothing),
+            Some(Plan::Edit(Edit::Device(s))) => assert_eq!(d.edit(s, &[]), Plan::Nothing),
             p => panic!("{p:?}"),
         }
     }
@@ -820,15 +841,15 @@ mod tests {
         let mut d = opened("ace");
         let p = row(&d, "Power", "Sleeps after minutes", Answer::Pick(0));
         draft(&mut d, p);
-        d.edit(Step::Back);
+        d.edit(Step::Back, &[]);
         assert!(!d.deep() && d.foot(&[]).is_none());
-        d.edit(Step::Open("azoth".into()));
+        d.edit(Step::Open("azoth".into()), &[]);
         assert!(d.draft.is_none(), "it belongs to the other one");
-        d.edit(Step::Open("ace".into()));
+        d.edit(Step::Open("ace".into()), &[]);
         d.got("read_device", &json!({"id": "ace"}), Ok(pretend::profile("ace")));
         assert!(d.foot(&[]).is_some());
         assert_eq!(d.draft.as_ref().unwrap().sleep, 1);
-        d.edit(Step::Cancel);
+        d.edit(Step::Cancel, &[]);
         assert!(d.foot(&[]).is_none());
     }
 
@@ -847,7 +868,7 @@ mod tests {
         let mut d = opened("ace");
         for (label, all) in [("Follow the laptop's lighting", [true, false]), ("Dim while the laptop is on battery", [true, true])] {
             let Some(Plan::Edit(Edit::Device(s))) = row(&d, "Light", label, Answer::On(true)) else { panic!() };
-            let Plan::Run(t) = d.edit(s) else { panic!() };
+            let Plan::Run(t) = d.edit(s, &[]) else { panic!() };
             assert_eq!([&t.args["rules"]["sync"], &t.args["rules"]["dim"]], [&json!(all[0]), &json!(all[1])]);
         }
         let mut asked = vec![];
@@ -859,8 +880,8 @@ mod tests {
     #[test]
     fn a_late_answer_about_another_device_does_not_count() {
         let mut d = opened("ace");
-        d.edit(Step::Back);
-        d.edit(Step::Open("azoth".into()));
+        d.edit(Step::Back, &[]);
+        d.edit(Step::Open("azoth".into()), &[]);
         d.got("read_device", &json!({"id": "ace"}), Ok(pretend::profile("ace")));
         assert!(d.draft.is_none());
     }
@@ -868,7 +889,7 @@ mod tests {
     #[test]
     fn buttons_and_keys_get_something_else_to_do() {
         let mut d = opened("ace");
-        d.edit(Step::Button("Back"));
+        d.edit(Step::Button("Back"), &[]);
         assert_eq!(d.title(), "Back");
         // Default, then what is played.
         let p = d.items(0, &[])[2].does(Answer::Pick(1));
@@ -877,13 +898,13 @@ mod tests {
         let p = d.items(0, &[])[0].does(Answer::Pick(0));
         draft(&mut d, p);
         assert!(d.draft.as_ref().unwrap().bindings.is_empty());
-        d.edit(Step::Back);
+        d.edit(Step::Back, &[]);
         assert_eq!(d.title(), "ROG Harpe Ace Mini");
 
         let mut k = opened("azoth");
         let base = k.draft.clone().unwrap();
-        k.edit(Step::Key(1));
-        k.edit(Step::Key(2));
+        k.edit(Step::Key(1), &[]);
+        k.edit(Step::Key(2), &[]);
         let p = row(&k, "Light", "", Answer::Pick(1));
         assert!(matches!(p, Some(Plan::Edit(_))));
         let light = k.items(0, &[]);
@@ -907,7 +928,7 @@ mod tests {
         let p = row(&d, "Speed", "One step", Answer::Pick(1));
         draft(&mut d, p);
         assert_eq!(d.draft.as_ref().unwrap().mouse.as_ref().unwrap().dpi, [850, 850]);
-        d.edit(Step::Axis(2));
+        d.edit(Step::Axis(2), &[]);
         let p = row(&d, "Speed", "One step", Answer::Pick(0));
         draft(&mut d, p);
         assert_eq!(d.draft.as_ref().unwrap().mouse.as_ref().unwrap().dpi, [850, 800]);

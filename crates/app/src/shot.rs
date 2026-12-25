@@ -99,7 +99,16 @@ fn desk(view: &str) -> crate::desk::Desk {
     if d.subject == Some(Subject::Devices) {
         use crate::desk::{devices::Step, Edit};
         d.got("list_devices", &serde_json::Value::Null, Ok(pretend::devices()));
-        if let Some(id) = what {
+        d.got("list_audio", &serde_json::Value::Null, Ok(pretend::sound()));
+        if let Some(id) = what.filter(|id| ["q45", "hammerhead", "speakers", "mic"].contains(id)) {
+            use crate::desk::sound;
+            d.edit(Edit::Device(Step::Sound(sound::Step::Open(id.into()))));
+            d.got("read_q45", &serde_json::json!({"id": id}), Ok(pretend::q45()));
+            d.turn(tab);
+            for end in parts {
+                d.edit(Edit::Device(Step::Sound(sound::Step::Sides(end.into()))));
+            }
+        } else if let Some(id) = what {
             d.edit(Edit::Device(Step::Open(id.into())));
             d.got("read_device", &serde_json::json!({"id": id}), Ok(pretend::profile(id)));
             d.turn(tab);
@@ -132,7 +141,7 @@ fn desk(view: &str) -> crate::desk::Desk {
 pub fn look(name: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
     match name {
         "get_state" | "fan_curves" | "list_services" | "hotkey_status" | "hardware_updates" | "missing_drivers" | "list_devices"
-        | "read_device" => armourless_hardware::requests::call(name, args),
+        | "read_device" | "list_audio" | "read_q45" => armourless_hardware::requests::call(name, args),
         _ => Err("This only looks, so nothing was changed.".into()),
     }
 }

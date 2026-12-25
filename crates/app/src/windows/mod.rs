@@ -317,8 +317,9 @@ impl App {
         p.raise(&self.text)?;
         self.panel = Some(p);
         self.count();
-        self.find("hardware_updates", Value::Null);
-        self.find("list_devices", Value::Null);
+        for (name, args) in self.desk.first() {
+            self.find(name, args);
+        }
         self.front();
         Ok(())
     }
@@ -579,7 +580,9 @@ impl App {
     /// One after another. Of the same kind only the last one matters.
     fn start(&mut self, task: Task) {
         if control::beside(task.name) {
-            if self.desk.busy.contains(&task) {
+            let mut same = self.desk.busy.iter().rev().filter(|t| t.name == task.name);
+            let twice = if control::in_order(task.name) { same.next() == Some(&task) } else { same.any(|t| *t == task) };
+            if twice {
                 return;
             }
             if !task.text.is_empty() {
@@ -626,7 +629,9 @@ impl App {
     fn done(&mut self, task: Task, result: std::result::Result<Value, String>) {
         let beside = control::beside(task.name);
         if beside {
-            self.desk.busy.retain(|t| *t != task);
+            if let Some(i) = self.desk.busy.iter().position(|t| *t == task) {
+                self.desk.busy.remove(i);
+            }
             if let Some(next) = self.desk.busy.iter().find(|t| t.name == task.name) {
                 self.send(next.clone());
             }
@@ -797,7 +802,11 @@ impl App {
                 None => {}
             },
             Input::Tray(_) => {}
-            Input::Timer(REFRESH_TIMER) => self.read(),
+            Input::Timer(REFRESH_TIMER) => {
+                self.read();
+                self.desk.tick();
+                self.fetch();
+            }
             Input::Timer(NOTE_TIMER) => {
                 let _ = unsafe { KillTimer(Some(self.input), NOTE_TIMER) };
                 self.say(None);

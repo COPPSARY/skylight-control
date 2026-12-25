@@ -1,4 +1,5 @@
 //! Rows on cards, with whatever controls they need. Scrolls when there are many.
+use super::bands::{self, Bands};
 use super::board::{self, Board, Face};
 use super::chart::{self, Chart};
 use super::panel::Key;
@@ -43,6 +44,7 @@ pub enum Part {
     /// One of many, in as many lines as it takes.
     Chips(Vec<Button>),
     Board(Box<Board>),
+    Bands(Box<Bands>),
     /// More about the row above, on the same card.
     Body,
 }
@@ -156,6 +158,11 @@ pub fn board(faces: Vec<Face>, does: impl Fn(usize) -> Plan + 'static) -> Item {
     let does = move |a| if let Answer::Pick(i) = a { does(i) } else { Plan::Nothing };
     item("", "", Part::Board(Box::new(Board::new(faces))), Some(Box::new(does)))
 }
+/// Tenths of a decibel for each band.
+pub fn bands(values: [i16; 8], does: impl Fn(usize, i16) -> Plan + 'static) -> Item {
+    let does = move |a| if let Answer::Point(i, v, _) = a { does(i, v as i16) } else { Plan::Nothing };
+    item("", "", Part::Bands(Box::new(Bands::new(values))), Some(Box::new(does)))
+}
 pub fn body(note: &str) -> Item {
     item("", note, Part::Body, None)
 }
@@ -243,6 +250,7 @@ impl Item {
                 *new = old;
             }
             (Part::Board(new), Part::Board(old)) => new.after(*old),
+            (Part::Bands(new), Part::Bands(old)) => new.after(*old),
             (Part::Buttons(new), Part::Buttons(old)) | (Part::Chips(new), Part::Chips(old)) => {
                 for (new, old) in new.iter_mut().zip(old) {
                     new.feel = old.feel;
@@ -286,6 +294,7 @@ impl Item {
             Part::Body => below(wide, 0.0) + 12.0,
             Part::Chips(all) => 20.0 + flow(text, all, wide).last().map_or(0.0, |r| r.y + r.h),
             Part::Board(_) => board::TALL + 24.0,
+            Part::Bands(_) => bands::TALL + 8.0,
         };
     }
 
@@ -325,6 +334,7 @@ impl Item {
                 }
             }
             Part::Board(b) => b.area = rect(x + IN, y + 12.0, wide - 2.0 * IN, board::TALL),
+            Part::Bands(b) => b.area = rect(x + 8.0, y + 4.0, wide - 16.0, bands::TALL),
             Part::Go(g) => g.area = rect(x + 4.0, y + 3.0, wide - 8.0, self.tall - 6.0),
             _ => {}
         }
@@ -335,6 +345,7 @@ impl Item {
             Part::Switch(s) => s.pointer(e).map(Answer::On),
             Part::Pick(s) => s.pointer(e).map(Answer::Pick),
             Part::Board(b) => b.pointer(e).map(Answer::Pick),
+            Part::Bands(b) => b.pointer(e).map(|(i, v, end)| Answer::Point(i, v, end)),
             Part::Buttons(all) | Part::Chips(all) => {
                 // Every one of them has to hear about it.
                 all.iter_mut().enumerate().fold(None, |a, (i, b)| if b.pointer(e) { Some(Answer::Pick(i)) } else { a })
@@ -366,6 +377,7 @@ impl Item {
                 see(s.moving(), s.step(t));
             }
             Part::Board(b) => see(b.moving(), b.step()),
+            Part::Bands(b) => see(b.moving(), b.step(t)),
             Part::Buttons(all) | Part::Chips(all) => {
                 for b in all {
                     if let Some(busy) = &mut b.busy {
@@ -388,7 +400,7 @@ impl Item {
     fn stops(&self) -> usize {
         match &self.part {
             Part::Switch(_) | Part::Pick(_) | Part::Slide(..) | Part::Chart(_) => 1,
-            Part::Dots(..) | Part::Go(_) | Part::Board(_) => 1,
+            Part::Dots(..) | Part::Go(_) | Part::Board(_) | Part::Bands(_) => 1,
             Part::Buttons(all) | Part::Chips(all) => all.len(),
             _ => 0,
         }
@@ -444,6 +456,7 @@ impl Item {
             Part::Chart(c) => c.draw(p, theme),
             Part::Chips(all) => return all.iter().for_each(|b| b.draw(p, theme)),
             Part::Board(b) => return b.draw(p),
+            Part::Bands(b) => return b.draw(p),
             Part::Body => return p.paragraph(&self.note, NOTE, rect(left, y, room, 0.0), ink, if self.trouble { 1.0 } else { 0.62 }),
             Part::Go(g) => {
                 let cover = 0.05 * g.feel.hover() + if g.feel.down() { 0.05 } else { 0.0 };
@@ -771,6 +784,10 @@ impl List {
                 let to = (chosen.map_or(0, |c| c as i32 + by)).clamp(0, all.len() as i32 - 1);
                 Answer::Pick(to as usize)
             }
+            (Part::Bands(b), Key::Left | Key::Right | Key::Up | Key::Down) => {
+                let (i, v, end) = b.key(by, (key == Key::Up) as i32 - (key == Key::Down) as i32)?;
+                Answer::Point(i, v, end)
+            }
             (Part::Chart(c), Key::Left | Key::Right | Key::Up | Key::Down) => {
                 let up = (key == Key::Up) as i32 - (key == Key::Down) as i32;
                 let (i, v, end) = c.key(by, up)?;
@@ -791,6 +808,7 @@ impl List {
             // It shows the key itself.
             Part::Board(_) => return None,
             Part::Chart(c) => c.area,
+            Part::Bands(b) => b.area,
             Part::Go(g) => g.area,
             Part::Dots(all, chosen) => all[chosen.unwrap_or(0)].2.grow(4.0),
             _ => return None,
@@ -804,7 +822,7 @@ impl List {
     }
     /// The chart and the keys need up and down for themselves.
     pub fn takes_arrows(&self) -> bool {
-        self.focus.is_some_and(|f| matches!(self.items[f.0].part, Part::Chart(_) | Part::Board(_)))
+        self.focus.is_some_and(|f| matches!(self.items[f.0].part, Part::Chart(_) | Part::Board(_) | Part::Bands(_)))
     }
 
     pub fn step(&mut self, text: &Text, t: f32) -> bool {
@@ -843,7 +861,7 @@ impl List {
             if was {
                 let row = rect(self.view.x, self.view.y + i.at.now - self.at.now, self.view.w, i.tall);
                 // What is lifted gets larger than its row. A chart stays inside.
-                let more = if matches!(i.part, Part::Chart(_) | Part::Board(_)) { 0.0 } else { 26.0 };
+                let more = if matches!(i.part, Part::Chart(_) | Part::Board(_) | Part::Bands(_)) { 0.0 } else { 26.0 };
                 self.dirty.push(row.grow(more));
             }
         }

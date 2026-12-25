@@ -1,5 +1,6 @@
 //! What the side pane is about: the facts it knows and what its rows do.
 pub mod devices;
+pub mod sound;
 mod updates;
 
 use crate::control::{ask, Plan, Task};
@@ -116,6 +117,7 @@ pub struct Desk {
     speeds: [[u8; 8]; 2],
     fans: usize,
     light: Option<Lighting>,
+    ticks: u32,
 }
 
 const TABS: &[&str] = &["Tuning", "System", "Info", "Settings"];
@@ -126,6 +128,10 @@ const COLOURS: [[u8; 3]; 10] = [
 
 fn run(name: &'static str, args: Value, text: impl Into<String>, done: impl Into<String>) -> Task {
     Task { what: None, name, args, text: text.into(), done: done.into() }
+}
+
+fn index<T: PartialEq>(all: &[T], what: &T) -> Option<usize> {
+    all.iter().position(|v| v == what)
 }
 
 fn waits(busy: &[Task], name: &str) -> bool {
@@ -175,7 +181,7 @@ impl Desk {
     pub fn new(look: Look) -> Self {
         Self {
             subject: None, tabs: [0; 4], state: State::default(), look, busy: vec![], updates: Updates::default(), devices: Devices::default(), services: Got::Nothing, keys: Got::Nothing,
-            curves: Got::Nothing, mode: 0, speeds: [[0; 8]; 2], fans: 0, light: None,
+            curves: Got::Nothing, mode: 0, speeds: [[0; 8]; 2], fans: 0, light: None, ticks: 0,
         }
     }
 
@@ -216,12 +222,30 @@ impl Desk {
         self.state = state;
     }
 
+    /// What the panel counts, before anything is opened.
+    pub fn first(&mut self) -> Vec<(&'static str, Value)> {
+        let mut all = vec![("hardware_updates", Value::Null), ("list_devices", Value::Null)];
+        self.devices.sound.look();
+        self.devices.sound.wants(0, &mut all);
+        all
+    }
+    /// Volume changes without telling, so it is looked at again now and then.
+    pub fn tick(&mut self) {
+        self.ticks += 1;
+        if self.subject == Some(Subject::Devices) && self.ticks.is_multiple_of(4) {
+            self.devices.sound.look();
+        }
+    }
+
     /// Everything that has to be found out for what is shown now.
     pub fn wants(&mut self) -> Vec<(&'static str, Value)> {
         let mut all = vec![];
         match (self.subject, self.tab()) {
             (Some(Subject::Updates), _) => self.updates.wants(&mut all),
-            (Some(Subject::Devices), _) => self.devices.wants(&mut all),
+            (Some(Subject::Devices), tab) => {
+                self.devices.wants(&mut all);
+                self.devices.sound.wants(tab, &mut all);
+            }
             (Some(Subject::Details), 0) if self.state.mode_supported && self.state.mode.is_some() => {
                 if self.curves.ask() {
                     all.push(("fan_curves", json!({"mode": self.mode})));
@@ -254,6 +278,7 @@ impl Desk {
                 }
             }
             "hardware_updates" | "missing_drivers" => self.updates.got(name, value),
+            "list_audio" | "read_q45" => self.devices.sound.got(name, args, value, &self.busy),
             _ => self.devices.got(name, args, value),
         }
     }
@@ -277,6 +302,7 @@ impl Desk {
             }
             "set_fan_curve" | "reset_fan_curve" => self.curves = Got::Nothing,
             "change_service" => (self.services, self.keys) = (Got::Nothing, Got::Nothing),
+            "set_audio" | "apply_q45" => self.devices.sound.got(name, &task.args, result.clone(), &self.busy),
             _ => self.devices.got(name, &task.args, result.clone()),
         }
     }
@@ -317,10 +343,11 @@ impl Desk {
             Edit::Seen(on) => self.look.seen = on,
             Edit::Unfold(id) => self.updates.unfold(id),
             Edit::Device(step) => {
-                if matches!(step, devices::Step::Open(_)) || step == devices::Step::Back && self.devices.place().1.is_none() {
+                use devices::Step;
+                if matches!(step, Step::Open(_) | Step::Sound(sound::Step::Open(_))) || step == Step::Back && self.devices.place().1.is_none() {
                     self.turn(0);
                 }
-                return self.devices.edit(step);
+                return self.devices.edit(step, &self.busy);
             }
         }
         Plan::Nothing
