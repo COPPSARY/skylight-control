@@ -1,6 +1,6 @@
 # What works on which laptop
 
-This is about version 0.2.0 on Windows. Fans, graphics mode, charge limit, keyboard light and the laptop keys go through the driver of ASUS laptops (ATKACPI), so for now they work on ROG and TUF models. Lenovo Legion, HP Omen, Dell and Alienware, Acer Predator, MSI, Razer Blade and Gigabyte are being built, and so is Linux.
+This is about version 0.2.1 on Windows. Fans, graphics mode, charge limit, keyboard light and the laptop keys go through the driver of ASUS laptops (ATKACPI), so for now they work on ROG and TUF models. Lenovo Legion, HP Omen, Dell and Alienware, Acer Predator, MSI, Razer Blade and Gigabyte are being built, and so is Linux.
 
 On any laptop, the panel shows what Windows offers by itself: refresh rate, battery level and health, microphone, sound, and the accessories below.
 

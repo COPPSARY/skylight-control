@@ -122,7 +122,7 @@ checksum = "be95d4a884358a21a199689323c29e9256b4a1b315e22f183d155422041d3a9a"
 
 [[package]]
 name = "control-app"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "control-core",
  "control-glass",
@@ -136,7 +136,7 @@ dependencies = [
 
 [[package]]
 name = "control-core"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -144,7 +144,7 @@ dependencies = [
 
 [[package]]
 name = "control-glass"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "memmap2",
  "rustybuzz",
@@ -154,7 +154,7 @@ dependencies = [
 
 [[package]]
 name = "control-hardware"
-version = "0.2.0"
+version = "0.2.1"
 dependencies = [
  "base64",
  "control-core",
