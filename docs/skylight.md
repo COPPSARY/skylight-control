@@ -8,8 +8,8 @@ the laptop. Each works without the other.
 | Card with mode, temperatures, fans and battery | | One swipe away on the island, with buttons to change the mode |
 | Message after a key press | A pill at the top of the screen | In the island itself |
 
-The card needs Skylight 0.8.6 or newer. Messages in the island need Skylight Control 0.2.1 and a version of Skylight
-after 0.8.6 that takes them. Until then they show as a pill below the island.
+The card needs Skylight 0.8.6 or newer. Messages in the island need Skylight 0.8.7 and Skylight
+Control 0.2.1, or newer. With older versions they show as a pill below the island.
 
 ## Connect them
 
