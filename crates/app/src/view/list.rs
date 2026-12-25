@@ -636,7 +636,7 @@ impl List {
         for (n, i) in self.items.iter_mut().enumerate() {
             i.measure(text, self.view.w);
             (i.top, i.at.goal) = (y, y);
-            i.card = card;
+            i.card = card && !matches!(i.part, Part::Head | Part::Text);
             y += i.tall;
             match i.part {
                 Part::Head | Part::Text => card = false,
