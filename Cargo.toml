@@ -2,7 +2,6 @@
 resolver = "2"
 members = ["crates/*"]
 # The Tauri app is replaced step by step and keeps its own lock file until then.
-exclude = ["src-tauri"]
 
 [workspace.package]
 version = "0.2.0"

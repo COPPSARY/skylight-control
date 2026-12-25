@@ -1,34 +1,17 @@
 {
-  "name": "armourless",
-  "version": "0.1.2",
+  "name": "skylight-control",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "license": "GPL-3.0-only",
   "scripts": {
-    "release:windows": "node scripts/release-windows.mjs",
-    "dev": "vite --host 127.0.0.1",
+    "setup": "node scripts/setup.mjs",
+    "release": "node scripts/release.mjs",
+    "linux": "node scripts/linux.mjs",
     "site:dev": "npm --prefix site run dev",
-    "site:build": "npm --prefix site run build",
-    "build": "tsc --noEmit && vite build",
-    "preview": "vite preview --host 127.0.0.1",
-    "tauri": "tauri",
-    "test": "cargo test --manifest-path src-tauri/Cargo.toml",
-    "test:browser": "playwright test"
-  },
-  "dependencies": {
-    "@tauri-apps/api": "^2",
-    "lucide-react": "^0.468.0",
-    "react": "^19",
-    "react-dom": "^19"
+    "site:build": "npm --prefix site run build"
   },
   "devDependencies": {
-    "@playwright/test": "^1.66.1",
-    "@tauri-apps/cli": "^2",
-    "@types/react": "^19",
-    "@types/react-dom": "^19",
-    "@vitejs/plugin-react": "^6.3.1",
-    "prettier": "^3.10.3",
-    "typescript": "^7.1.2",
-    "vite": "^8.4.4"
+    "@tauri-apps/cli": "^2"
   }
 }

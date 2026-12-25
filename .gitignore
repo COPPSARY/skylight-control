@@ -3,12 +3,11 @@ site/node_modules/
 site/dist/
 .vercel/
 site/.vercel/
-test-results/
-playwright-report/
-dist/
-dist-site/
-src-tauri/target/
-src-tauri/gen/
+# What is left of the app before 0.2.0
+/src-tauri/
+/test-results/
+/dist/
+/dist-site/
 *.log
 .env
 .env.*

@@ -248,9 +248,17 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), String> {
         let side = side::Side::new(text.clone(), desk(&view).page(), 560.0, true);
         return picture(side, &text, &out, back, scale, theme, &touch, after);
     }
-    if view == "panel" {
-        let mut panel = panel::Panel::new(sample());
+    if view.starts_with("panel") {
+        let (mode, fan) = match view.as_str() { "panel:silent" => (SILENT, 0), "panel:turbo" => (TURBO, 4600), _ => (BALANCED, 2300) };
+        let mut panel = panel::Panel::new(State { mode: Some(mode), cpu_fan: Some(fan), gpu_fan: Some(fan), ..sample() });
         panel.counts(2, 3);
+        if view == "panel:eco" {
+            let eco = panel::Act::Graphics(Gpu::Eco);
+            if let crate::control::Plan::Ask(q) = crate::control::plan(&eco, panel.state()) {
+                let from = panel.place(&eco);
+                panel.ask(&text, q, from);
+            }
+        }
         return picture(panel, &text, &out, back, scale, theme, &touch, after);
     }
     let mut pill = pill::Pill::new();
