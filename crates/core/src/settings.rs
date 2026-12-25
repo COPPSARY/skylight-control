@@ -27,6 +27,8 @@ pub struct Settings {
     pub accessories: BTreeMap<String, Rules>,
     /// From 0, clear glass, to 1, black.
     pub black: Option<f32>,
+    /// Whether it shows itself in Skylight. None until that was decided, by itself or by the user.
+    pub skylight: Option<bool>,
     /// The panel shows up in screenshots.
     pub seen: bool,
 }

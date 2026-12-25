@@ -28,7 +28,6 @@ pub fn start() {
     downloads::start();
     accessories::start();
     std::thread::spawn(device::reapply_saved);
-    std::thread::spawn(control_core::skylight::renew);
     keys::start();
     automation::start();
 }

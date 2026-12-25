@@ -13,12 +13,14 @@ Control 0.2.1, or newer. With older versions they show as a pill below the islan
 
 ## Connect them
 
-1. In Skylight Control, open Details, Settings, and turn on **Show in Skylight**.
-2. In the settings of Skylight, under Plugins, switch Skylight Control on.
+In the settings of Skylight, under Plugins, switch Skylight Control on. That is all: when Skylight is there,
+Skylight Control adds itself the first time it starts. Skylight asks you before it runs any plugin.
+
+To take it out, open Details, Settings in Skylight Control and turn off **Show in Skylight**. It stays off.
 
 ## How it works
 
-The first step writes a folder named `skylight-control` into Skylight's plugin folder. In it are a logo and a
+Skylight Control writes a folder named `skylight-control` into Skylight's plugin folder. In it are a logo and a
 `plugin.json` that names one command, `skylight-control card`. Skylight runs it every ten seconds, and it prints
 what the card shows. A button on the card runs the same command again with what to do. Messages go to
 Skylight as they happen, over the pipe `\\.\pipe\skylight`. If it does not answer within 40 milliseconds, the pill

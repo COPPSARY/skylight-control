@@ -1038,8 +1038,8 @@ pub fn run(args: &[String]) -> Result<()> {
     let (window, side_input) = (make()?, make()?);
     if !play {
         control_core::paths::adopt();
-        control_core::skylight::renew();
     }
+    let added = !play && control_core::skylight::renew();
     let saved = if play { Default::default() } else { control_core::settings::load() };
     let black = saved.black.unwrap_or(Theme::default().black).clamp(0.0, 1.0);
     let look = Look { black, seen: saved.seen || has("--seen") };
@@ -1070,6 +1070,9 @@ pub fn run(args: &[String]) -> Result<()> {
         tray::shortcuts(window);
         control_hardware::start();
         link::listen(control_hardware::requests::call);
+    }
+    if added {
+        control_core::event::notice("skylight", "Switch it on under Plugins", 0);
     }
     app.show()?;
     let mut last: Option<Instant> = None;

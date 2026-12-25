@@ -1,6 +1,7 @@
 //! Skylight Control as a plugin of Skylight: a folder with its logo, and a file that names
 //! the command that prints the card. Skylight asks its user before it runs that.
 use crate::event::Notice;
+use crate::settings;
 use crate::state::{SILENT, TURBO};
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
@@ -34,7 +35,13 @@ pub fn added() -> Option<bool> {
     home().map(|h| ours(&h.join("plugins").join(NAME)))
 }
 
-pub fn set(on: bool) -> Result<(), String> {
+/// What the user chose, which also counts from then on.
+pub fn choose(on: bool) -> Result<(), String> {
+    set(on)?;
+    settings::try_update(|s| s.skylight = Some(on))
+}
+
+fn set(on: bool) -> Result<(), String> {
     let home = home().ok_or("Skylight is not installed.")?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     change(&home.join("plugins").join(NAME), &exe, on)?;
@@ -42,18 +49,42 @@ pub fn set(on: bool) -> Result<(), String> {
     if ours(&old) { change(&old, &exe, false) } else { Ok(()) }
 }
 
-/// At the start, as the plugin may be from an older version. The command stays the
-/// same, so it stays switched on in Skylight.
-pub fn renew() {
+/// At the start. Adds itself once, when Skylight is there and nobody decided yet. Later the
+/// plugin may only be from an older version. The command stays the same, so it stays
+/// switched on in Skylight. True if it was added now, as Skylight then waits for a yes.
+pub fn renew() -> bool {
     // Skylight asks once more, as the command has another name now.
     if home().is_some_and(|h| ours(&h.join("plugins").join(OLD))) {
         let _ = set(true);
     }
-    let Some(folder) = home().map(|h| h.join("plugins").join(NAME)) else { return };
-    let (Ok(exe), true) = (std::env::current_exe(), ours(&folder)) else { return };
-    if starts(&folder, &exe) {
-        let _ = change(&folder, &exe, true);
+    let Some(folder) = home().map(|h| h.join("plugins").join(NAME)) else { return false };
+    let Ok(exe) = std::env::current_exe() else { return false };
+    let decided = settings::load().skylight;
+    match step(&folder, &exe, decided) {
+        Step::Leave => false,
+        Step::Renew => {
+            let _ = change(&folder, &exe, true);
+            false
+        }
+        // Decided first: a plugin the user takes out by hand must not come back.
+        Step::Add => settings::try_update(|s| s.skylight = Some(true)).is_ok() && change(&folder, &exe, true).is_ok(),
     }
+}
+
+#[derive(Debug, PartialEq)]
+enum Step {
+    Leave,
+    Renew,
+    Add,
+}
+
+fn step(folder: &Path, exe: &Path, decided: Option<bool>) -> Step {
+    if ours(folder) {
+        // One that starts another copy stays, unless that copy is gone.
+        let lost = !program(folder).is_some_and(|p| p.exists());
+        return if starts(folder, exe) || (lost && decided != Some(false)) { Step::Renew } else { Step::Leave };
+    }
+    if decided.is_none() && !folder.join("plugin.json").exists() { Step::Add } else { Step::Leave }
 }
 
 /// Before this program is removed. A plugin that starts another copy stays.
@@ -62,6 +93,10 @@ pub fn leave() {
     let (Ok(exe), true) = (std::env::current_exe(), ours(&folder)) else { return };
     if starts(&folder, &exe) {
         let _ = change(&folder, &exe, false);
+        // Installed once more, it adds itself again.
+        if settings::load().skylight == Some(true) {
+            settings::update(|s| s.skylight = None);
+        }
     }
 }
 
@@ -96,10 +131,13 @@ pub fn alert(n: &Notice) -> Value {
     })
 }
 
-fn starts(folder: &Path, exe: &Path) -> bool {
+fn program(folder: &Path) -> Option<PathBuf> {
     let read = fs::read(folder.join("plugin.json")).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok());
-    let program = read.as_ref().and_then(|v| v["command"][0].as_str()).map(|p| folder.join(p));
-    program.and_then(|p| p.canonicalize().ok()).is_some_and(|p| exe.canonicalize().is_ok_and(|e| e == p))
+    read.as_ref().and_then(|v| v["command"][0].as_str()).map(|p| folder.join(p))
+}
+
+fn starts(folder: &Path, exe: &Path) -> bool {
+    program(folder).and_then(|p| p.canonicalize().ok()).is_some_and(|p| exe.canonicalize().is_ok_and(|e| e == p))
 }
 
 /// Somebody else could have a plugin with the same name.
@@ -195,6 +233,32 @@ mod tests {
         assert_eq!(says("power", "Plugged in \u{b7} Turbo \u{b7} 240 Hz", 1), is("Plugged in", "Turbo \u{b7} 240 Hz", "plug", None));
         assert_eq!(says("power", "On battery", 0), is("On battery", "", "battery", None));
         assert_eq!(says("error", "No microphone found.", 0), is("Skylight Control", "No microphone found.", "alert", None));
+    }
+
+    #[test]
+    fn it_adds_itself_once_and_takes_no_for_an_answer() {
+        let base = std::env::temp_dir().join(format!("skylight-control-first-{}", std::process::id()));
+        let folder = base.join("plugins/skylight-control");
+        let (exe, other) = (base.join("skylight-control"), base.join("copy/skylight-control"));
+        fs::create_dir_all(base.join("copy")).unwrap();
+        fs::write(&exe, "").unwrap();
+        fs::write(&other, "").unwrap();
+        assert_eq!(step(&folder, &exe, None), Step::Add);
+        // Switched off, or taken out by hand after it was added.
+        assert_eq!(step(&folder, &exe, Some(false)), Step::Leave);
+        assert_eq!(step(&folder, &exe, Some(true)), Step::Leave);
+        change(&folder, &exe, true).unwrap();
+        assert_eq!(step(&folder, &exe, Some(true)), Step::Renew);
+        // Another copy keeps its place for as long as it exists.
+        change(&folder, &other, true).unwrap();
+        assert_eq!(step(&folder, &exe, None), Step::Leave);
+        fs::remove_file(&other).unwrap();
+        assert_eq!(step(&folder, &exe, None), Step::Renew);
+        assert_eq!(step(&folder, &exe, Some(false)), Step::Leave);
+        // Somebody else's plugin with this name is left alone.
+        fs::write(folder.join("plugin.json"), r#"{"command": ["python", "main.py"]}"#).unwrap();
+        assert_eq!(step(&folder, &exe, None), Step::Leave);
+        fs::remove_dir_all(&base).unwrap();
     }
 
     #[test]

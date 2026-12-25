@@ -52,6 +52,7 @@ fn look(n: &Notice) -> (&'static Icon, Colour) {
         "power" => (&icons::BATTERY, WHITE),
         "low" => (&icons::BATTERY, ORANGE),
         "updates" => (&icons::DOWNLOAD, WHITE),
+        "skylight" => (&icons::LAYERS, WHITE),
         _ => (&icons::ALERT, RED),
     }
 }
