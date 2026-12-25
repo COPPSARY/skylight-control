@@ -1,9 +1,11 @@
 //! How `skylight-control set mode silent` or a card in Skylight reaches the Skylight Control that
-//! runs. It waits on a pipe that only this user can write to, which costs nothing.
+//! runs. It waits on a pipe that only this user can write to, which costs nothing. The other way
+//! round, alerts go to the island of Skylight if it takes them.
 use super::Ask;
 use control_core::action::Action;
 use control_core::command::{card, Command, USAGE};
-use control_core::event::{failed, post, Event};
+use control_core::event::{failed, post, Event, Notice};
+use control_core::skylight::alert;
 use control_core::state::State;
 use control_hardware::keys;
 use serde_json::{json, Value};
@@ -11,7 +13,8 @@ use std::fs::File;
 use std::io::{Read, Write};
 use std::os::windows::fs::OpenOptionsExt;
 use std::os::windows::io::{AsRawHandle, FromRawHandle};
-use std::time::Duration;
+use std::sync::mpsc::{channel, Sender};
+use std::time::{Duration, Instant};
 use windows::core::HSTRING;
 use windows::Win32::Foundation::{ERROR_PIPE_CONNECTED, HANDLE};
 use windows::Win32::Storage::FileSystem::{FILE_FLAG_FIRST_PIPE_INSTANCE, PIPE_ACCESS_DUPLEX, SECURITY_IDENTIFICATION};
@@ -134,6 +137,56 @@ fn ask(name: &str, text: &str) -> Option<String> {
     Some(reply)
 }
 
+/// Where Skylight listens.
+pub const ISLAND: &str = r"\\.\pipe\skylight";
+/// Skylight answers in a few milliseconds. Later than this the pill has to be there.
+const PATIENCE: Duration = Duration::from_millis(40);
+
+/// Tells the island on `name` one after the other. `rest` gets what it does not show.
+pub fn island(name: String, rest: impl Fn(Notice) + Send + 'static) -> Sender<Notice> {
+    let (send, get) = channel::<Notice>();
+    std::thread::spawn(move || {
+        for n in get {
+            if !shown(&name, &alert(&n)) {
+                rest(n);
+            }
+        }
+    });
+    send
+}
+
+/// Without Skylight this is over at once. One that is older, or where the plugin is
+/// switched off, hangs up without a word.
+fn shown(name: &str, alert: &Value) -> bool {
+    let end = Instant::now() + PATIENCE;
+    let mut pipe = loop {
+        match File::options().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION.0).open(name) {
+            Ok(p) => break p,
+            Err(e) if e.raw_os_error() == Some(231) && Instant::now() < end => std::thread::sleep(Duration::from_millis(1)),
+            Err(_) => return false,
+        }
+    };
+    if pipe.write_all(format!("{alert}\n").as_bytes()).is_err() {
+        return false;
+    }
+    const YES: &[u8] = b"shown";
+    loop {
+        let mut there = 0;
+        // Reading would wait for as long as the other side likes.
+        if unsafe { PeekNamedPipe(HANDLE(pipe.as_raw_handle()), None, 0, None, Some(&mut there), None) }.is_err() {
+            return false;
+        }
+        if there as usize >= YES.len() {
+            let mut reply = [0; YES.len()];
+            return pipe.read_exact(&mut reply).is_ok() && reply == YES;
+        }
+        if Instant::now() >= end {
+            return false;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
+}
+
 /// For whoever starts the program with a command. The code it ends with, None if it has none.
 pub fn command(args: &[String]) -> Option<i32> {
     let first = args.first()?;
@@ -189,6 +242,70 @@ mod tests {
         for (i, reply) in all.into_iter().map(|t| t.join().unwrap()) {
             let v: Value = serde_json::from_str(&reply).unwrap();
             assert_eq!((v["heard"].as_str().unwrap(), v["long"].as_str().unwrap().len()), (format!("set {i}").as_str(), 20_000));
+        }
+    }
+
+    /// An island that does `then` with every line it gets.
+    fn pretend(label: &str, then: impl Fn(File, String) + Send + 'static) -> String {
+        let name = format!(r"\\.\pipe\skylight-control-island-{label}-{}", std::process::id());
+        let kind = PIPE_TYPE_BYTE | PIPE_WAIT | PIPE_REJECT_REMOTE_CLIENTS;
+        let open = move |name: &str| unsafe {
+            let pipe = CreateNamedPipeW(&HSTRING::from(name), PIPE_ACCESS_DUPLEX, kind, PIPE_UNLIMITED_INSTANCES, 256, 4096, 0, None);
+            File::from_raw_handle(pipe.0)
+        };
+        let (mut next, own) = (open(&name), name.clone());
+        std::thread::spawn(move || loop {
+            let _ = unsafe { ConnectNamedPipe(HANDLE(next.as_raw_handle()), None) };
+            let mut pipe = std::mem::replace(&mut next, open(&own));
+            let (mut text, mut one) = (vec![], [0]);
+            while !text.ends_with(b"\n") && pipe.read(&mut one).is_ok_and(|n| n > 0) {
+                text.push(one[0]);
+            }
+            then(pipe, String::from_utf8(text).unwrap());
+        });
+        name
+    }
+
+    fn notices(count: u32) -> Vec<Notice> {
+        (0..count).map(|value| Notice { kind: "brightness".into(), label: format!("{value}%"), value }).collect()
+    }
+
+    #[test]
+    fn the_island_shows_alerts_in_order() {
+        let (heard, get) = channel();
+        let name = pretend("yes", move |mut pipe, text| {
+            let _ = pipe.write_all(b"shown");
+            let _ = pipe.sync_all();
+            let _ = heard.send(serde_json::from_str::<Value>(&text).unwrap()["level"].as_u64().unwrap());
+        });
+        let (rest, left) = channel();
+        let send = island(name, move |n| rest.send(n).unwrap());
+        for n in notices(30) {
+            send.send(n).unwrap();
+        }
+        let all: Vec<u64> = (0..30).map(|_| get.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
+        assert_eq!(all, (0..30).collect::<Vec<_>>());
+        assert!(left.try_recv().is_err(), "nothing is shown twice");
+    }
+
+    #[test]
+    fn the_pill_shows_what_the_island_does_not() {
+        let quiet = std::sync::Mutex::new(vec![]);
+        for (label, name, most) in [
+            ("none", r"\\.\pipe\skylight-control-island-none".to_string(), 30),
+            ("an old one", pretend("old", |pipe, _| drop(pipe)), 40),
+            ("another answer", pretend("odd", |mut pipe, _| { let _ = pipe.write_all(b"never"); let _ = pipe.sync_all(); }), 40),
+            ("one that hangs", pretend("mute", move |pipe, _| quiet.lock().unwrap().push(pipe)), 150),
+        ] {
+            let (rest, left) = channel();
+            let send = island(name, move |n| rest.send(n).unwrap());
+            let n = notices(3).pop().unwrap();
+            let from = Instant::now();
+            send.send(n.clone()).unwrap();
+            assert_eq!(left.recv_timeout(Duration::from_secs(5)).unwrap(), n, "{label}");
+            let took = from.elapsed().as_millis();
+            println!("{label}: {took} ms");
+            assert!(took < most * 4, "{label} took {took} ms");
         }
     }
 

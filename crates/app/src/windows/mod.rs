@@ -86,6 +86,8 @@ thread_local! {
 /// From other threads.
 enum Post {
     Event(Event),
+    /// The island of Skylight does not show this one.
+    Pill(Notice),
     Behind(Slot, Sight),
     Got(&'static str, Value, std::result::Result<Value, String>),
     State(std::result::Result<Box<State>, String>),
@@ -300,6 +302,9 @@ struct App {
     desk: Desk,
     /// Where the pointer took hold of a title, and where the panel was then.
     drag: Option<(POINT, (i32, i32))>,
+    /// The pipe of Skylight, and what tells it. None for made-up data.
+    island: Option<String>,
+    teller: Option<Sender<Notice>>,
     pill: Option<(PillScene, Surface)>,
     pill_watch: Option<Watch>,
     /// Where the user left the panel.
@@ -733,6 +738,18 @@ impl App {
         }
     }
 
+    /// On the island of Skylight if it is there, or else as the own pill.
+    fn tell(&mut self, n: Notice) -> Result<()> {
+        let Some(name) = &self.island else { return self.notice(&n) };
+        let mail = &self.mail;
+        let teller = self.teller.get_or_insert_with(|| {
+            let mail = mail.clone();
+            link::island(name.clone(), move |n| mail.send(Post::Pill(n)))
+        });
+        let _ = teller.send(n);
+        Ok(())
+    }
+
     fn notice(&mut self, n: &Notice) -> Result<()> {
         let (whole, _, scale) = screen();
         if self.pill.is_none() {
@@ -765,7 +782,7 @@ impl App {
 
     fn event(&mut self, e: Event) -> Result<()> {
         match e {
-            Event::Notice(n) => self.notice(&n)?,
+            Event::Notice(n) => self.tell(n)?,
             Event::Show => self.show()?,
             Event::Toggle => self.toggle()?,
             Event::Quit => self.quit = true,
@@ -913,6 +930,7 @@ impl App {
     fn mail(&mut self, p: Post) -> Result<()> {
         match p {
             Post::Event(e) => self.event(e)?,
+            Post::Pill(n) => self.notice(&n)?,
             Post::State(s) => self.state(s)?,
             Post::Done(task, result) => self.done(task, result),
             Post::Got(name, args, value) => {
@@ -1036,7 +1054,7 @@ pub fn run(args: &[String]) -> Result<()> {
     let real: Ask = control_hardware::requests::call;
     let mut app = App {
         text: Rc::new(Text::new()), theme: Theme { black }, mail, post, input: window, panel: None, panel_watch: None, side_input, side: None, side_watch: None,
-        desk: Desk::new(look), drag: None, pill: None,
+        desk: Desk::new(look), drag: None, island: (!play).then(|| link::ISLAND.into()), teller: None, pill: None,
         pill_watch: None, place: None, state: None, ask: if play { pretend } else { real }, reading: false, running: false,
         tasks: VecDeque::new(), asked: vec![], tray: None, away: None, toggled: None, quit: false, wanted: false, play,
     };

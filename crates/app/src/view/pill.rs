@@ -40,20 +40,19 @@ struct Content {
     layer: Layer,
 }
 
-fn look(n: &Notice) -> (&'static Icon, Colour, &'static str) {
+fn look(n: &Notice) -> (&'static Icon, Colour) {
     match n.kind.as_str() {
-        "mode" => (match n.value { SILENT => &icons::MOON, TURBO => &icons::BOLT, _ => &icons::BALANCE }, WHITE, "Mode"),
-        "display" => (&icons::SCREEN, WHITE, "Refresh rate"),
-        "keyboard" => (&icons::KEYBOARD, WHITE, "Keyboard"),
-        "lighting" => (&icons::KEYBOARD, WHITE, "Lighting"),
-        "brightness" => (&icons::SUN, WHITE, "Brightness"),
-        "mic" if n.value != 0 => (&icons::MIC_OFF, RED, "Microphone"),
-        "mic" => (&icons::MIC, GREEN, "Microphone"),
-        "power" if n.value != 0 => (&icons::PLUG, GREEN, "Power"),
-        "power" => (&icons::BATTERY, WHITE, "Power"),
-        "low" => (&icons::BATTERY, ORANGE, "Battery"),
-        "updates" => (&icons::DOWNLOAD, WHITE, "Updates"),
-        _ => (&icons::ALERT, RED, ""),
+        "mode" => (match n.value { SILENT => &icons::MOON, TURBO => &icons::BOLT, _ => &icons::BALANCE }, WHITE),
+        "display" => (&icons::SCREEN, WHITE),
+        "keyboard" | "lighting" => (&icons::KEYBOARD, WHITE),
+        "brightness" => (&icons::SUN, WHITE),
+        "mic" if n.value != 0 => (&icons::MIC_OFF, RED),
+        "mic" => (&icons::MIC, GREEN),
+        "power" if n.value != 0 => (&icons::PLUG, GREEN),
+        "power" => (&icons::BATTERY, WHITE),
+        "low" => (&icons::BATTERY, ORANGE),
+        "updates" => (&icons::DOWNLOAD, WHITE),
+        _ => (&icons::ALERT, RED),
     }
 }
 
@@ -66,16 +65,9 @@ impl Pill {
     }
 
     pub fn show(&mut self, text: &Text, n: &Notice) {
-        let (icon, ink, note) = look(n);
-        let (label, note) = match n.label.split_once(" \u{b7} ") {
-            Some((label, rest)) => (label.into(), rest.into()),
-            None => (n.label.clone(), note.to_string()),
-        };
-        let part = match n.kind.as_str() {
-            "brightness" => Some(n.value as f32 / 100.0),
-            "keyboard" => Some(n.value as f32 / 3.0),
-            _ => None,
-        };
+        let (icon, ink) = look(n);
+        let (label, note) = n.words();
+        let (label, note, part) = (label.to_string(), note.to_string(), n.level());
         let same = |c: &Content| (c.icon as *const Icon, &c.label, &c.note) == (icon as *const Icon, &label, &note);
         if let Some(part) = part {
             // Only a level that is already there can move.

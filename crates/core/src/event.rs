@@ -12,6 +12,34 @@ pub struct Notice {
     pub value: u32,
 }
 
+impl Notice {
+    /// What it says, and beside it what that is about.
+    pub fn words(&self) -> (&str, &str) {
+        let about = match self.kind.as_str() {
+            "mode" => "Mode",
+            "display" => "Refresh rate",
+            "keyboard" => "Keyboard",
+            "lighting" => "Lighting",
+            "brightness" => "Brightness",
+            "mic" => "Microphone",
+            "power" => "Power",
+            "low" => "Battery",
+            "updates" => "Updates",
+            _ => "",
+        };
+        self.label.split_once(" \u{b7} ").unwrap_or((&self.label, about))
+    }
+
+    /// From 0 to 1, for what has one.
+    pub fn level(&self) -> Option<f32> {
+        match self.kind.as_str() {
+            "brightness" => Some(self.value as f32 / 100.0),
+            "keyboard" => Some(self.value as f32 / 3.0),
+            _ => None,
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub enum Event {
     Notice(Notice),

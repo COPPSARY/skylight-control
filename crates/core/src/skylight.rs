@@ -1,5 +1,7 @@
 //! Skylight Control as a plugin of Skylight: a folder with its logo, and a file that names
 //! the command that prints the card. Skylight asks its user before it runs that.
+use crate::event::Notice;
+use crate::state::{SILENT, TURBO};
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 use std::{fs, io};
@@ -11,6 +13,9 @@ const OLD: &str = "armourless";
 const EVERY: u32 = 10;
 /// Skylight takes no command that does not fit in its settings.
 const LONGEST: usize = 60;
+const GREEN: &str = "#30d158";
+const ORANGE: &str = "#ff9f0a";
+const RED: &str = "#ff453a";
 /// Skylight shows it beside the name.
 const LOGO: &[u8] = include_bytes!("../assets/logo.png");
 
@@ -58,6 +63,37 @@ pub fn leave() {
     if starts(&folder, &exe) {
         let _ = change(&folder, &exe, false);
     }
+}
+
+/// What a key just did, for the island to show. A click on it opens the panel.
+pub fn alert(n: &Notice) -> Value {
+    let (says, about) = n.words();
+    let level = n.level().map(|l| (l.clamp(0.0, 1.0) * 100.0).round() as u32);
+    let (title, text) = match n.kind.as_str() {
+        // The level moves, so its name comes first.
+        _ if level.is_some() => (about, says),
+        // Only what was done because of the charger. The island tells of the charger itself.
+        "power" if n.label == says => (says, ""),
+        "error" => ("Skylight Control", n.label.as_str()),
+        _ => (says, about),
+    };
+    let (icon, color) = match n.kind.as_str() {
+        "mode" => (match n.value { SILENT => "moon", TURBO => "bolt", _ => "balance" }, None),
+        "display" => ("screen", None),
+        "keyboard" | "lighting" => ("keyboard", None),
+        "brightness" => ("sun", None),
+        "mic" if n.value != 0 => ("mic-off", Some(RED)),
+        "mic" => ("mic", Some(GREEN)),
+        "power" if n.value != 0 => ("plug", Some(GREEN)),
+        "power" => ("battery", None),
+        "low" => ("battery", Some(ORANGE)),
+        "updates" => ("download", None),
+        _ => ("alert", Some(RED)),
+    };
+    json!({
+        "kind": "alert", "from": NAME, "about": n.kind, "title": title, "text": text,
+        "icon": icon, "color": color, "level": level, "action": "show",
+    })
 }
 
 fn starts(folder: &Path, exe: &Path) -> bool {
@@ -142,6 +178,23 @@ mod tests {
         assert_eq!(way(folder, Path::new("/usr/bin/skylight-control")).as_deref(), Some("../../../../../../usr/bin/skylight-control"));
         let deep = format!("/{}/skylight-control", "long/".repeat(20));
         assert_eq!(way(folder, Path::new(&deep)), None);
+    }
+
+    #[test]
+    fn the_island_gets_the_same_words_as_the_pill() {
+        let says = |kind: &str, label: &str, value| {
+            let v = alert(&Notice { kind: kind.into(), label: label.into(), value });
+            assert_eq!((&v["kind"], &v["from"], &v["about"]), (&json!("alert"), &json!(NAME), &json!(kind)));
+            let word = |w: &str| v[w].as_str().unwrap_or("-").to_string();
+            (word("title"), word("text"), word("icon"), v["level"].as_u64())
+        };
+        let is = |a: &str, b: &str, c: &str, level| (a.to_string(), b.to_string(), c.to_string(), level);
+        assert_eq!(says("mode", "Silent", SILENT), is("Silent", "Mode", "moon", None));
+        assert_eq!(says("brightness", "70%", 70), is("Brightness", "70%", "sun", Some(70)));
+        assert_eq!(says("keyboard", "High", 3), is("Keyboard", "High", "keyboard", Some(100)));
+        assert_eq!(says("power", "Plugged in \u{b7} Turbo \u{b7} 240 Hz", 1), is("Plugged in", "Turbo \u{b7} 240 Hz", "plug", None));
+        assert_eq!(says("power", "On battery", 0), is("On battery", "", "battery", None));
+        assert_eq!(says("error", "No microphone found.", 0), is("Skylight Control", "No microphone found.", "alert", None));
     }
 
     #[test]
