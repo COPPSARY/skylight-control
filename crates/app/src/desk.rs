@@ -1,4 +1,5 @@
 //! What the side pane is about: the facts it knows and what its rows do.
+pub mod devices;
 mod updates;
 
 use crate::control::{ask, Plan, Task};
@@ -9,6 +10,8 @@ use armourless_core::fans::{Curves, POWER_CAPS};
 use armourless_core::state::{mode_name, Gpu, Lighting, State, EFFECTS};
 use serde::Deserialize;
 use serde_json::{json, Value};
+use devices::Devices;
+use std::hash::{Hash, Hasher};
 use updates::Updates;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -16,6 +19,7 @@ pub enum Subject {
     Details,
     Lighting,
     Updates,
+    Devices,
 }
 
 /// Changes only what is shown, until something is applied.
@@ -30,6 +34,7 @@ pub enum Edit {
     Seen(bool),
     /// Shows more about a download.
     Unfold(String),
+    Device(devices::Step),
 }
 
 /// How Armourless itself looks.
@@ -95,12 +100,13 @@ impl<T: serde::de::DeserializeOwned> Got<T> {
 pub struct Desk {
     pub subject: Option<Subject>,
     /// The tab of each subject.
-    tabs: [usize; 3],
+    tabs: [usize; 4],
     pub state: State,
     pub look: Look,
     /// What is being done right now.
     pub busy: Vec<Task>,
     updates: Updates,
+    devices: Devices,
     services: Got<Vec<Service>>,
     keys: Got<Keys>,
     curves: Got<Curves>,
@@ -168,7 +174,7 @@ fn wh(mwh: u32) -> String {
 impl Desk {
     pub fn new(look: Look) -> Self {
         Self {
-            subject: None, tabs: [0; 3], state: State::default(), look, busy: vec![], updates: Updates::default(), services: Got::Nothing, keys: Got::Nothing,
+            subject: None, tabs: [0; 4], state: State::default(), look, busy: vec![], updates: Updates::default(), devices: Devices::default(), services: Got::Nothing, keys: Got::Nothing,
             curves: Got::Nothing, mode: 0, speeds: [[0; 8]; 2], fans: 0, light: None,
         }
     }
@@ -183,6 +189,10 @@ impl Desk {
         if subject == Subject::Updates {
             self.updates.open();
         }
+        if subject == Subject::Devices {
+            self.devices.open();
+            self.turn(0);
+        }
     }
 
     fn tab(&self) -> usize {
@@ -193,9 +203,9 @@ impl Desk {
             self.tabs[s as usize] = tab;
         }
     }
-    /// What waits to be looked at on the updates page.
-    pub fn count(&self) -> usize {
-        self.updates.count()
+    /// How many devices and updates there are to look at.
+    pub fn counts(&self) -> (usize, usize) {
+        (self.devices.count(), self.updates.count())
     }
 
     pub fn set(&mut self, state: State) {
@@ -211,6 +221,7 @@ impl Desk {
         let mut all = vec![];
         match (self.subject, self.tab()) {
             (Some(Subject::Updates), _) => self.updates.wants(&mut all),
+            (Some(Subject::Devices), _) => self.devices.wants(&mut all),
             (Some(Subject::Details), 0) if self.state.mode_supported && self.state.mode.is_some() => {
                 if self.curves.ask() {
                     all.push(("fan_curves", json!({"mode": self.mode})));
@@ -229,7 +240,8 @@ impl Desk {
         all
     }
 
-    pub fn got(&mut self, name: &str, value: Result<Value, String>) {
+    /// The answer to a question, with what was asked.
+    pub fn got(&mut self, name: &str, args: &Value, value: Result<Value, String>) {
         match name {
             "list_services" => self.services.take(value),
             "hotkey_status" => self.keys.take(value),
@@ -242,26 +254,30 @@ impl Desk {
                 }
             }
             "hardware_updates" | "missing_drivers" => self.updates.got(name, value),
-            _ => {}
+            _ => self.devices.got(name, args, value),
         }
     }
 
     /// Something was found out without asking.
     pub fn news(&mut self, name: &str, data: Value) {
-        if name == "hardware-updates" {
-            self.updates.got("hardware_updates", Ok(data));
+        match name {
+            "hardware-updates" => self.updates.got("hardware_updates", Ok(data)),
+            "device-connection" | "device-battery" => self.devices.got("list_devices", &Value::Null, Ok(data)),
+            "device-configuration" => self.devices.changed(&data, &self.busy),
+            _ => {}
         }
     }
 
     /// Something was applied, so what was known about it is old.
-    pub fn after(&mut self, name: &str, result: &Result<Value, String>) {
+    pub fn after(&mut self, task: &Task, result: &Result<Value, String>) {
+        let name = task.name;
         match name {
             "check_hardware_updates" | "set_hardware_preferences" | "search_drivers" | "install_driver" => {
                 self.updates.got(name, result.clone());
             }
             "set_fan_curve" | "reset_fan_curve" => self.curves = Got::Nothing,
             "change_service" => (self.services, self.keys) = (Got::Nothing, Got::Nothing),
-            _ => {}
+            _ => self.devices.got(name, &task.args, result.clone()),
         }
     }
 
@@ -300,6 +316,12 @@ impl Desk {
             Edit::Black(v, _) => self.look.black = v,
             Edit::Seen(on) => self.look.seen = on,
             Edit::Unfold(id) => self.updates.unfold(id),
+            Edit::Device(step) => {
+                if matches!(step, devices::Step::Open(_)) || step == devices::Step::Back && self.devices.place().1.is_none() {
+                    self.turn(0);
+                }
+                return self.devices.edit(step);
+            }
         }
         Plan::Nothing
     }
@@ -313,17 +335,25 @@ impl Desk {
     }
 
     pub fn page(&self) -> Page {
+        let mut foot = None;
         let (title, tabs, items) = match self.subject {
-            Some(Subject::Lighting) => ("Keyboard light", &[][..], self.lighting()),
-            Some(Subject::Updates) => ("Updates", updates::TABS, self.updates.items(self.tab(), &self.busy)),
-            _ => ("Details", TABS, match self.tab() {
+            Some(Subject::Devices) => {
+                foot = self.devices.foot(&self.busy);
+                (self.devices.title(), self.devices.tabs(), self.devices.items(self.tab(), &self.busy))
+            }
+            Some(Subject::Lighting) => ("Keyboard light".into(), &[][..], self.lighting()),
+            Some(Subject::Updates) => ("Updates".into(), updates::TABS, self.updates.items(self.tab(), &self.busy)),
+            _ => ("Details".to_string(), TABS, match self.tab() {
                 0 => self.tuning(),
                 1 => self.system(),
                 2 => self.info(),
                 _ => self.settings(),
             }),
         };
-        Page { title: title.into(), tabs: tabs.to_vec(), tab: self.tab(), items }
+        let mut place = std::hash::DefaultHasher::new();
+        (self.subject.map(|s| s as usize), self.tab(), self.devices.place()).hash(&mut place);
+        let back = self.subject == Some(Subject::Devices) && self.devices.deep();
+        Page { title, tabs: tabs.to_vec(), tab: self.tab(), items, back, foot, place: place.finish() }
     }
 
     fn tuning(&self) -> Vec<Item> {
@@ -665,7 +695,7 @@ mod tests {
         let mut d = desk();
         assert_eq!(d.wants(), [("fan_curves", json!({"mode": 0}))]);
         assert!(d.wants().is_empty(), "already asked");
-        d.got("fan_curves", serde_json::to_value(curves(0)).map_err(|_| String::new()));
+        d.got("fan_curves", &Value::Null, serde_json::to_value(curves(0)).map_err(|_| String::new()));
         assert!(!d.edited());
         d.edit(Edit::Fans(1));
         d.edit(Edit::Point(5, 80.0));
@@ -676,7 +706,7 @@ mod tests {
         // Another mode has other curves, and a late answer about the old one does not count.
         d.set(State { mode: Some(1), ..d.state.clone() });
         assert_eq!(d.wants().len(), 1);
-        d.got("fan_curves", serde_json::to_value(curves(0)).map_err(|_| String::new()));
+        d.got("fan_curves", &Value::Null, serde_json::to_value(curves(0)).map_err(|_| String::new()));
         assert_eq!(d.wants(), [("fan_curves", json!({"mode": 1}))]);
     }
 
@@ -685,9 +715,9 @@ mod tests {
         for full in [false, true] {
             let mut d = desk();
             if full {
-                d.got("fan_curves", serde_json::to_value(curves(0)).map_err(|_| String::new()));
-                d.got("hotkey_status", Ok(json!({"listener": "listening", "detail": "", "shortcuts": [{"keys": "Ctrl+Shift+F5", "action": "Next", "ok": true}]})));
-                d.got("list_services", Ok(json!([
+                d.got("fan_curves", &Value::Null, serde_json::to_value(curves(0)).map_err(|_| String::new()));
+                d.got("hotkey_status", &Value::Null, Ok(json!({"listener": "listening", "detail": "", "shortcuts": [{"keys": "Ctrl+Shift+F5", "action": "Next", "ok": true}]})));
+                d.got("list_services", &Value::Null, Ok(json!([
                     {"id": "A", "title": "A", "state": "Running", "startMode": "Auto", "consequence": "c", "manageable": true, "replaces": null},
                     {"id": "B", "title": "B", "state": "Running", "startMode": "Auto", "consequence": "c", "manageable": false, "replaces": "M3"},
                 ])));
@@ -696,7 +726,7 @@ mod tests {
                 d.turn(tab);
                 assert!(!d.page().items.is_empty());
             }
-            for other in [Subject::Lighting, Subject::Updates] {
+            for other in [Subject::Lighting, Subject::Updates, Subject::Devices] {
                 d.open(other);
                 assert!(!d.page().items.is_empty());
             }

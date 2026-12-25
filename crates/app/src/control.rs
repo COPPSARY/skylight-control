@@ -123,7 +123,7 @@ pub fn beside(name: &str) -> bool {
     matches!(
         name,
         "check_hardware_updates" | "set_hardware_preferences" | "download_hardware_update" | "search_drivers"
-            | "install_driver" | "open_support"
+            | "install_driver" | "open_support" | "apply_device" | "set_device_rules" | "backup_profile" | "load_profile"
     )
 }
 

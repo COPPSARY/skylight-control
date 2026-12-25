@@ -1,4 +1,5 @@
 //! What Armourless looks like. Nothing in here knows which system it runs on.
+pub mod board;
 pub mod chart;
 pub mod list;
 pub mod panel;

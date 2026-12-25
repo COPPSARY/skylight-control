@@ -1,5 +1,6 @@
 //! `--shot <view> <out.png> [--back picture.png] [--scale 2] [--black 0.5] [--touch x,y[,x,y]] [--after 0.2]`
 //! draws a screen from made-up data.
+use crate::pretend;
 use crate::view::{panel, pill, side};
 use armourless_core::event::Notice;
 use armourless_core::state::*;
@@ -87,12 +88,32 @@ fn desk(view: &str) -> crate::desk::Desk {
     d.open(match parts.next() {
         Some("lighting") => Subject::Lighting,
         Some("updates") => Subject::Updates,
+        Some("devices") => Subject::Devices,
         _ => Subject::Details,
     });
-    d.turn(parts.next().and_then(|t| t.parse().ok()).unwrap_or(0));
+    let tab = parts.next().and_then(|t| t.parse().ok()).unwrap_or(0);
+    d.turn(tab);
     d.set(sample());
+    // side:devices:<tab>:<id>[:<button or key>]
+    let what = parts.next();
+    if d.subject == Some(Subject::Devices) {
+        use crate::desk::{devices::Step, Edit};
+        d.got("list_devices", &serde_json::Value::Null, Ok(pretend::devices()));
+        if let Some(id) = what {
+            d.edit(Edit::Device(Step::Open(id.into())));
+            d.got("read_device", &serde_json::json!({"id": id}), Ok(pretend::profile(id)));
+            d.turn(tab);
+            for key in parts {
+                d.edit(Edit::Device(match key.parse() {
+                    Ok(key) => Step::Key(key),
+                    _ => Step::Button("Back"),
+                }));
+            }
+        }
+        return d;
+    }
     for (name, args) in d.wants() {
-        d.got(name, Ok(match name {
+        d.got(name, &args.clone(), Ok(match name {
             "fan_curves" => curves(&args["mode"], None),
             "list_services" => services(None),
             "hardware_updates" => updates(false, true),
@@ -100,7 +121,7 @@ fn desk(view: &str) -> crate::desk::Desk {
             _ => hotkeys(),
         }));
     }
-    if let Some(id) = parts.next() {
+    if let Some(id) = what {
         d.edit(crate::desk::Edit::Unfold(id.into()));
     }
     d
@@ -110,7 +131,8 @@ fn desk(view: &str) -> crate::desk::Desk {
 #[cfg(windows)]
 pub fn look(name: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
     match name {
-        "get_state" | "fan_curves" | "list_services" | "hotkey_status" | "hardware_updates" | "missing_drivers" => armourless_hardware::requests::call(name, args),
+        "get_state" | "fan_curves" | "list_services" | "hotkey_status" | "hardware_updates" | "missing_drivers" | "list_devices"
+        | "read_device" => armourless_hardware::requests::call(name, args),
         _ => Err("This only looks, so nothing was changed.".into()),
     }
 }
@@ -129,6 +151,9 @@ pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value,
         | "install_driver" => 2500,
         _ => 350,
     }));
+    if let Some(answer) = pretend::answer(name, &args) {
+        return answer;
+    }
     static DONE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
     let part = |name: &str| args[name].clone();
     match name {

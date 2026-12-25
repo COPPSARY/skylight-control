@@ -4,6 +4,8 @@
 mod control;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod desk;
+#[cfg(any(test, feature = "preview"))]
+mod pretend;
 #[cfg_attr(not(windows), allow(dead_code))]
 mod scene;
 #[cfg(feature = "preview")]

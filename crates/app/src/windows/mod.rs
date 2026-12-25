@@ -80,7 +80,7 @@ thread_local! {
 enum Post {
     Event(Event),
     Behind(Slot, RECT, Behind, Option<Area>),
-    Got(&'static str, std::result::Result<Value, String>),
+    Got(&'static str, Value, std::result::Result<Value, String>),
     State(std::result::Result<Box<State>, String>),
     Done(Task, std::result::Result<Value, String>),
 }
@@ -318,6 +318,7 @@ impl App {
         self.panel = Some(p);
         self.count();
         self.find("hardware_updates", Value::Null);
+        self.find("list_devices", Value::Null);
         self.front();
         Ok(())
     }
@@ -342,7 +343,7 @@ impl App {
         }
         self.desk.open(subject);
         if open {
-            self.lay(true);
+            self.lay();
         } else {
             let (Some(panel), Some((at, left))) = (&self.panel, self.beside()) else { return Ok(()) };
             let (height, scale) = (panel.scene.view.height, panel.scene.scale);
@@ -358,6 +359,7 @@ impl App {
             Subject::Details => Act::Details,
             Subject::Lighting => Act::Lighting,
             Subject::Updates => Act::Updates,
+            Subject::Devices => Act::Devices,
         };
         self.panel.iter_mut().for_each(|p| p.scene.view.mark(Some(&act)));
         self.fetch();
@@ -378,9 +380,9 @@ impl App {
     }
 
     /// Shows in the side pane what the desk knows now.
-    fn lay(&mut self, fresh: bool) {
+    fn lay(&mut self) {
         if let Some(s) = self.side.as_mut().filter(|s| s.open) {
-            s.scene.view.set(self.desk.page(), fresh);
+            s.scene.view.set(self.desk.page());
         }
     }
 
@@ -392,7 +394,7 @@ impl App {
     }
     fn find(&self, name: &'static str, args: Value) {
         let (ask, mail) = (self.ask, self.mail.clone());
-        std::thread::spawn(move || mail.send(Post::Got(name, ask(name, args))));
+        std::thread::spawn(move || mail.send(Post::Got(name, args.clone(), ask(name, args))));
     }
 
     /// Takes over how the user wants it to look.
@@ -508,7 +510,7 @@ impl App {
                 }
             }
         }
-        self.lay(false);
+        self.lay();
         self.fetch();
         for (name, data) in std::mem::take(&mut self.asked) {
             let Some(state) = &self.state else { continue };
@@ -525,7 +527,7 @@ impl App {
                 if let Some(p) = &mut self.panel {
                     p.scene.view.settle();
                 }
-                self.lay(false);
+                self.lay();
                 self.say(Some((why, true)));
             }
             Plan::Ask(q) => {
@@ -540,7 +542,8 @@ impl App {
                 let end = !matches!(e, Edit::Black(_, false));
                 let plan = self.desk.edit(e);
                 self.dress(before, end);
-                self.lay(false);
+                self.lay();
+                self.fetch();
                 self.follow(plan, None);
             }
             Plan::Nothing => {}
@@ -550,17 +553,18 @@ impl App {
     fn side_act(&mut self, act: side::Act) {
         match act {
             side::Act::Close => self.fold(),
+            side::Act::Back => self.follow(Plan::Edit(crate::desk::Edit::Device(crate::desk::devices::Step::Back)), None),
             side::Act::Tab(i) => {
                 self.desk.turn(i);
                 self.fetch();
-                self.lay(true);
+                self.lay();
             }
             side::Act::Answer(yes) => {
                 let task = self.side.as_mut().and_then(|s| s.scene.view.answer(yes));
                 match task {
                     Some(task) => self.start(task),
                     // Switches go back to what is true.
-                    None => self.lay(false),
+                    None => self.lay(),
                 }
             }
             side::Act::Do(Plan::Ask(q)) => {
@@ -575,15 +579,20 @@ impl App {
     /// One after another. Of the same kind only the last one matters.
     fn start(&mut self, task: Task) {
         if control::beside(task.name) {
-            if self.desk.busy.iter().any(|t| t.name == task.name) {
+            if self.desk.busy.contains(&task) {
                 return;
             }
             if !task.text.is_empty() {
                 self.say(Some((task.text.clone(), false)));
             }
+            // Two of the same kind could overtake each other.
+            let first = !self.desk.busy.iter().any(|t| t.name == task.name);
             self.desk.busy.push(task.clone());
-            self.lay(false);
-            return self.send(task);
+            self.lay();
+            if first {
+                self.send(task);
+            }
+            return;
         }
         self.tasks.retain(|t| t.name != task.name);
         self.tasks.push_back(task);
@@ -600,7 +609,7 @@ impl App {
         }
         self.desk.busy.retain(|t| control::beside(t.name));
         self.desk.busy.extend(task.clone());
-        self.lay(false);
+        self.lay();
         let Some(task) = task else { return };
         self.running = true;
         self.send(task);
@@ -618,6 +627,9 @@ impl App {
         let beside = control::beside(task.name);
         if beside {
             self.desk.busy.retain(|t| *t != task);
+            if let Some(next) = self.desk.busy.iter().find(|t| t.name == task.name) {
+                self.send(next.clone());
+            }
         } else {
             self.running = false;
             self.next();
@@ -625,9 +637,9 @@ impl App {
                 p.scene.view.settle();
             }
         }
-        self.desk.after(task.name, &result);
+        self.desk.after(&task, &result);
         self.count();
-        self.lay(false);
+        self.lay();
         self.fetch();
         if let Some(outcome) = control::outcome(&task, &result) {
             self.say(Some(outcome));
@@ -639,8 +651,8 @@ impl App {
 
     /// Shows how much there is to see behind the buttons.
     fn count(&mut self) {
-        let updates = self.desk.count();
-        self.panel.iter_mut().for_each(|p| p.scene.view.counts(0, updates));
+        let (devices, updates) = self.desk.counts();
+        self.panel.iter_mut().for_each(|p| p.scene.view.counts(devices, updates));
     }
 
     /// In the panel, or in the pill if nobody would see it there.
@@ -670,9 +682,7 @@ impl App {
             Act::Details => self.turn(Subject::Details)?,
             Act::Lighting => self.turn(Subject::Lighting)?,
             Act::Updates => self.turn(Subject::Updates)?,
-            Act::Devices => {
-                self.say(Some(("This part of the new app is not ready yet.".into(), false)));
-            }
+            Act::Devices => self.turn(Subject::Devices)?,
             act => {
                 let Some(p) = &self.panel else { return Ok(()) };
                 let plan = control::plan(&act, p.scene.view.state());
@@ -734,7 +744,8 @@ impl App {
             Event::News(name, data) => {
                 self.desk.news(name, data);
                 self.count();
-                self.lay(false);
+                self.lay();
+                self.fetch();
             }
             Event::Changed => {}
         }
@@ -766,7 +777,7 @@ impl App {
                     let act = self.side.as_mut().filter(|p| p.open).and_then(|p| p.scene.view.key(key));
                     act.into_iter().for_each(|a| self.side_act(a));
                 } else if let Some(act) = self.panel.as_mut().filter(|p| p.open).and_then(|p| p.scene.view.key(key)) {
-                    let opens = matches!(act, Act::Details | Act::Lighting | Act::Updates);
+                    let opens = matches!(act, Act::Details | Act::Lighting | Act::Updates | Act::Devices);
                     self.act(act)?;
                     // The keyboard goes along.
                     if opens && self.desk.subject.is_some() {
@@ -865,10 +876,10 @@ impl App {
             Post::Event(e) => self.event(e)?,
             Post::State(s) => self.state(s)?,
             Post::Done(task, result) => self.done(task, result),
-            Post::Got(name, value) => {
-                self.desk.got(name, value);
+            Post::Got(name, args, value) => {
+                self.desk.got(name, &args, value);
                 self.count();
-                self.lay(false);
+                self.lay();
                 self.fetch();
             }
             Post::Behind(Slot::Panel, area, b, changed) => {

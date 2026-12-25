@@ -1,4 +1,5 @@
 //! Rows on cards, with whatever controls they need. Scrolls when there are many.
+use super::board::{self, Board, Face};
 use super::chart::{self, Chart};
 use super::panel::Key;
 use crate::control::Plan;
@@ -39,6 +40,9 @@ pub enum Part {
     Dots(Vec<([u8; 3], Feel, Rect)>, Option<usize>),
     Chart(Box<Chart>),
     Go(Go),
+    /// One of many, in as many lines as it takes.
+    Chips(Vec<Button>),
+    Board(Box<Board>),
     /// More about the row above, on the same card.
     Body,
 }
@@ -139,6 +143,19 @@ pub fn go(label: &str, note: &str, value: &str, open: Option<bool>, does: impl F
     let go = Go { icon: None, value: value.into(), open, turn, feel: Feel::default(), area: Rect::default() };
     item(label, note, Part::Go(go), Some(Box::new(move |_| does())))
 }
+pub fn chips(all: &[&str], chosen: Option<usize>, does: impl Fn(usize) -> Plan + 'static) -> Item {
+    let does = move |a| if let Answer::Pick(i) = a { does(i) } else { Plan::Nothing };
+    let all = all.iter().enumerate().map(|(i, l)| {
+        let mut b = button(l);
+        b.on = chosen == Some(i);
+        b
+    });
+    item("", "", Part::Chips(all.collect()), Some(Box::new(does)))
+}
+pub fn board(faces: Vec<Face>, does: impl Fn(usize) -> Plan + 'static) -> Item {
+    let does = move |a| if let Answer::Pick(i) = a { does(i) } else { Plan::Nothing };
+    item("", "", Part::Board(Box::new(Board::new(faces))), Some(Box::new(does)))
+}
 pub fn body(note: &str) -> Item {
     item("", note, Part::Body, None)
 }
@@ -153,6 +170,12 @@ impl Item {
     }
     pub fn trouble(mut self) -> Self {
         self.trouble = true;
+        self
+    }
+    pub fn icon(mut self, icon: &'static Icon) -> Self {
+        if let Part::Go(g) = &mut self.part {
+            g.icon = Some(icon);
+        }
         self
     }
     /// How much of it can be seen while it slides in.
@@ -182,7 +205,7 @@ impl Item {
         match &self.part {
             Part::Fact(v) | Part::Slide(_, v) => v.hash(&mut h),
             Part::Keys(v, ok) => (v, ok).hash(&mut h),
-            Part::Buttons(all) => all.iter().for_each(|b| (&b.label, b.on, b.off, b.busy.is_some()).hash(&mut h)),
+            Part::Buttons(all) | Part::Chips(all) => all.iter().for_each(|b| (&b.label, b.on, b.off, b.busy.is_some()).hash(&mut h)),
             Part::Pick(s) => (s.chosen.is_some(), s.busy.is_some()).hash(&mut h),
             Part::Dots(all, chosen) => (all.len(), chosen).hash(&mut h),
             Part::Go(g) => g.value.hash(&mut h),
@@ -198,7 +221,7 @@ impl Item {
         if self.label.is_empty() {
             self.note.hash(&mut h);
             match &self.part {
-                Part::Buttons(all) => all.iter().for_each(|b| b.label.hash(&mut h)),
+                Part::Buttons(all) | Part::Chips(all) => all.iter().for_each(|b| b.label.hash(&mut h)),
                 Part::Pick(s) => s.choices.iter().for_each(|c| c.label.hash(&mut h)),
                 _ => {}
             }
@@ -219,7 +242,8 @@ impl Item {
                 old.choose(new.chosen);
                 *new = old;
             }
-            (Part::Buttons(new), Part::Buttons(old)) => {
+            (Part::Board(new), Part::Board(old)) => new.after(*old),
+            (Part::Buttons(new), Part::Buttons(old)) | (Part::Chips(new), Part::Chips(old)) => {
                 for (new, old) in new.iter_mut().zip(old) {
                     new.feel = old.feel;
                     new.busy = new.busy.map(|n| old.busy.unwrap_or(n));
@@ -260,6 +284,8 @@ impl Item {
             Part::Chart(_) => chart::TALL + 8.0,
             Part::Go(g) => line(46.0, wide - g.around(text)),
             Part::Body => below(wide, 0.0) + 12.0,
+            Part::Chips(all) => 20.0 + flow(text, all, wide).last().map_or(0.0, |r| r.y + r.h),
+            Part::Board(_) => board::TALL + 24.0,
         };
     }
 
@@ -293,6 +319,12 @@ impl Item {
                 }
             }
             Part::Chart(c) => c.area = rect(x + 8.0, y + 4.0, wide - 16.0, chart::TALL),
+            Part::Chips(all) => {
+                for (b, r) in flow(text, all, wide - 2.0 * IN).into_iter().zip(all) {
+                    r.area = b.shift(x + IN, y + 10.0);
+                }
+            }
+            Part::Board(b) => b.area = rect(x + IN, y + 12.0, wide - 2.0 * IN, board::TALL),
             Part::Go(g) => g.area = rect(x + 4.0, y + 3.0, wide - 8.0, self.tall - 6.0),
             _ => {}
         }
@@ -302,7 +334,8 @@ impl Item {
         match &mut self.part {
             Part::Switch(s) => s.pointer(e).map(Answer::On),
             Part::Pick(s) => s.pointer(e).map(Answer::Pick),
-            Part::Buttons(all) => {
+            Part::Board(b) => b.pointer(e).map(Answer::Pick),
+            Part::Buttons(all) | Part::Chips(all) => {
                 // Every one of them has to hear about it.
                 all.iter_mut().enumerate().fold(None, |a, (i, b)| if b.pointer(e) { Some(Answer::Pick(i)) } else { a })
             }
@@ -332,7 +365,8 @@ impl Item {
                 }
                 see(s.moving(), s.step(t));
             }
-            Part::Buttons(all) => {
+            Part::Board(b) => see(b.moving(), b.step()),
+            Part::Buttons(all) | Part::Chips(all) => {
                 for b in all {
                     if let Some(busy) = &mut b.busy {
                         *busy = time;
@@ -354,8 +388,8 @@ impl Item {
     fn stops(&self) -> usize {
         match &self.part {
             Part::Switch(_) | Part::Pick(_) | Part::Slide(..) | Part::Chart(_) => 1,
-            Part::Dots(..) | Part::Go(_) => 1,
-            Part::Buttons(all) => all.len(),
+            Part::Dots(..) | Part::Go(_) | Part::Board(_) => 1,
+            Part::Buttons(all) | Part::Chips(all) => all.len(),
             _ => 0,
         }
     }
@@ -408,6 +442,8 @@ impl Item {
                 }
             }
             Part::Chart(c) => c.draw(p, theme),
+            Part::Chips(all) => return all.iter().for_each(|b| b.draw(p, theme)),
+            Part::Board(b) => return b.draw(p),
             Part::Body => return p.paragraph(&self.note, NOTE, rect(left, y, room, 0.0), ink, if self.trouble { 1.0 } else { 0.62 }),
             Part::Go(g) => {
                 let cover = 0.05 * g.feel.hover() + if g.feel.down() { 0.05 } else { 0.0 };
@@ -456,6 +492,20 @@ impl Go {
     }
 }
 
+/// Places for chips, line after line.
+fn flow(text: &Text, all: &[Button], room: f32) -> Vec<Rect> {
+    let (mut x, mut y) = (0.0, 0.0);
+    all.iter().map(|b| {
+        let w = b.wish(text, SMALL).max(34.0);
+        if x > 0.0 && x + w > room + 0.5 {
+            (x, y) = (0.0, y + SMALL + 7.0);
+        }
+        let r = rect(x, y, w, SMALL);
+        x += w + 6.0;
+        r
+    }).collect()
+}
+
 /// Width of a few buttons next to each other.
 fn row(text: &Text, all: &[Button]) -> f32 {
     all.iter().map(|b| b.wish(text, SMALL) + 6.0).sum::<f32>() - 6.0
@@ -496,8 +546,8 @@ impl Default for List {
 }
 
 impl List {
-    /// The same things with other values, or something new.
-    pub fn set(&mut self, text: &Text, items: Vec<Item>) {
+    /// The same things with other values, or something new. True when nothing of what was here is left.
+    pub fn set(&mut self, text: &Text, items: Vec<Item>) -> bool {
         let before: Vec<_> = self.items.iter().map(|i| (i.face(), i.top, i.tall)).collect();
         let cards = std::mem::take(&mut self.cards);
         let mut old = std::mem::take(&mut self.items).into_iter().map(Some).collect::<Vec<_>>();
@@ -522,17 +572,21 @@ impl List {
         if self.focus.is_some_and(|f| self.items.get(f.0).is_none_or(|i| i.stops() <= f.1)) {
             self.focus = None;
         }
+        let new = !before.is_empty() && self.items.iter().all(|i| i.was.is_none());
+        self.fresh |= new;
         self.arrange(text);
         self.slide(&cards);
         self.place(text);
         if before.len() != self.items.len() || self.items.iter().zip(&before).any(|(i, b)| (i.top, i.tall) != (b.1, b.2)) {
-            return self.dirty.push(self.view);
+            self.dirty.push(self.view);
+            return new;
         }
         for (i, b) in self.items.iter().zip(before) {
             if i.face() != b.0 {
                 self.dirty.push(rect(self.view.x, self.view.y + i.top - self.at.now, self.view.w, i.tall));
             }
         }
+        new
     }
 
     /// Everything starts where it was, and new rows from under the ones above them.
@@ -553,7 +607,8 @@ impl List {
                 continue;
             }
             let new = self.items[i..].iter().take_while(|i| i.was.is_none()).count();
-            let tall = self.items[i..i + new].iter().map(|i| i.tall).sum::<f32>();
+            // Never from above the list, where nobody would clean up behind it.
+            let tall = self.items[i..i + new].iter().map(|i| i.tall).sum::<f32>().min(56.0).min(self.items[i].top);
             for item in &mut self.items[i..i + new] {
                 item.at.now = item.top - tall;
                 item.rise = tall;
@@ -583,6 +638,11 @@ impl List {
             empty = false;
         }
         self.tall = if empty { 0.0 } else { y + 18.0 };
+        self.fit(text);
+    }
+
+    /// The view got higher or lower.
+    pub fn fit(&mut self, text: &Text) {
         let most = self.most();
         self.at.goal = self.at.goal.clamp(0.0, most);
         self.at.now = self.at.now.min(most);
@@ -598,6 +658,13 @@ impl List {
     /// How far it can go.
     fn most(&self) -> f32 {
         (self.tall - self.view.h).max(0.0)
+    }
+    pub fn empty(&self) -> bool {
+        self.items.is_empty()
+    }
+    /// How high its rows are together.
+    pub fn tall(&self) -> f32 {
+        self.items.last().map_or(0.0, |i| i.top + i.tall)
     }
     pub fn rewind(&mut self) {
         self.at.jump(0.0);
@@ -686,7 +753,12 @@ impl List {
                 s.set((s.value + by as f32 * 0.05).clamp(0.0, 1.0));
                 Answer::Slide(s.value, true)
             }
-            (Part::Buttons(all), Key::Press) if !all[stop].off && all[stop].busy.is_none() => {
+            (Part::Board(b), Key::Left | Key::Right | Key::Up | Key::Down) => {
+                b.go(by, (key == Key::Down) as i32 - (key == Key::Up) as i32);
+                return None;
+            }
+            (Part::Board(b), Key::Press) => Answer::Pick(b.near()?),
+            (Part::Buttons(all) | Part::Chips(all), Key::Press) if !all[stop].off && all[stop].busy.is_none() => {
                 let area = all[stop].area;
                 all[stop].feel.tap(area);
                 Answer::Pick(stop)
@@ -715,7 +787,9 @@ impl List {
             Part::Switch(s) => s.area,
             Part::Pick(s) => s.area,
             Part::Slide(s, _) => s.area,
-            Part::Buttons(all) => all[stop].area,
+            Part::Buttons(all) | Part::Chips(all) => all[stop].area,
+            // It shows the key itself.
+            Part::Board(_) => return None,
             Part::Chart(c) => c.area,
             Part::Go(g) => g.area,
             Part::Dots(all, chosen) => all[chosen.unwrap_or(0)].2.grow(4.0),
@@ -728,9 +802,9 @@ impl List {
         let rows = self.items.iter().map(|i| rect(self.view.x - 6.0, up + i.at.now, self.view.w + 18.0, i.tall));
         rows.filter(|row| row.touches(&r)).fold(r, |all, row| all.join(&row))
     }
-    /// The chart needs up and down for itself.
+    /// The chart and the keys need up and down for themselves.
     pub fn takes_arrows(&self) -> bool {
-        self.focus.is_some_and(|f| matches!(self.items[f.0].part, Part::Chart(_)))
+        self.focus.is_some_and(|f| matches!(self.items[f.0].part, Part::Chart(_) | Part::Board(_)))
     }
 
     pub fn step(&mut self, text: &Text, t: f32) -> bool {
@@ -769,7 +843,7 @@ impl List {
             if was {
                 let row = rect(self.view.x, self.view.y + i.at.now - self.at.now, self.view.w, i.tall);
                 // What is lifted gets larger than its row. A chart stays inside.
-                let more = if matches!(i.part, Part::Chart(_)) { 0.0 } else { 26.0 };
+                let more = if matches!(i.part, Part::Chart(_) | Part::Board(_)) { 0.0 } else { 26.0 };
                 self.dirty.push(row.grow(more));
             }
         }
@@ -792,7 +866,7 @@ impl List {
             let top = self.items[c.first].at.now;
             let r = rect(v.x, up + top, v.w, (c.end.now - top).max(0.0));
             if r.touches(&v.grow(30.0)) {
-                p.fill(r, ROUND.min(r.h / 2.0), WHITE, 0.06);
+                p.fill(r, ROUND.min(r.h / 2.0), WHITE, 0.06 * self.items[c.first].seen());
             }
         }
         for i in &self.items {
@@ -832,6 +906,9 @@ mod tests {
     use std::cell::RefCell;
     use std::rc::Rc;
 
+    fn text_of(t: &str) -> Item {
+        text(t)
+    }
     fn many(on: bool, seen: &Rc<RefCell<Vec<Answer>>>) -> Vec<Item> {
         let tell = |s: &Rc<RefCell<Vec<Answer>>>| {
             let s = s.clone();
@@ -972,12 +1049,20 @@ mod tests {
         l.set(&text, page(true));
         // It starts exactly as it looked before.
         assert_eq!((l.items[5].at.now, l.cards[0].end.now, l.items[2].seen()), (last, end, 0.0));
-        assert!((l.items[3].at.now + l.items[3].tall - end).abs() < 0.01);
         while l.step(&text, 0.01) {}
         assert_eq!((l.items[5].at.now, l.items[2].seen()), (l.items[5].top, 1.0));
         assert_eq!(l.cards[0].end.now, l.items[3].top + l.items[3].tall);
+        // However much there is, nothing is ever above the list.
+        let mut long = page(false);
+        long.splice(1..1, (0..30).map(|i| fact(&format!("Fact {i}"), "")));
+        l.set(&text, long);
+        while l.step(&text, 0.004) {
+            assert!(l.items.iter().all(|i| i.at.now >= -0.5));
+        }
         l.set(&text, page(false));
         while l.step(&text, 0.01) {}
         assert_eq!((l.items[3].at.now, l.cards[0].end.now), (last, end));
+        assert!(l.set(&text, vec![text_of("Something else")]), "another page");
+        assert!(!l.items[0].at.moving());
     }
 }
