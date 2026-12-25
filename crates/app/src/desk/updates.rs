@@ -38,6 +38,8 @@ struct Preferences {
 struct Report {
     checked: Option<u64>,
     checking: bool,
+    nowhere: bool,
+    maker: Option<String>,
     error: Option<String>,
     preferences: Preferences,
     packages: Vec<Package>,
@@ -158,6 +160,15 @@ impl Updates {
                 return all;
             }
         };
+        if report.nowhere {
+            if let Some(maker) = &report.maker {
+                let open = |_| Plan::Run(run("open_support", json!({"page": "maker"}), "", ""));
+                all.push(head("Your computer"));
+                all.push(buttons("BIOS and drivers", &format!("The support page of {maker} has them."), vec![button("Open")], open));
+            }
+            self.drivers(busy, &mut all);
+            return all;
+        }
         if tab == 0 {
             all.push(head("Your laptop"));
         }
@@ -209,6 +220,10 @@ impl Updates {
             ]);
         }
         all
+    }
+
+    pub fn tabs(&self) -> Vec<&'static str> {
+        if matches!(&self.report, Got::Here(r) if r.nowhere) { vec![] } else { TABS.to_vec() }
     }
 
     fn own(&self, busy: &[Task], all: &mut Vec<Item>) {
@@ -374,6 +389,15 @@ mod tests {
         // Being offline does not forget what is known.
         u.got("check_hardware_updates", Err("offline".into()));
         assert_eq!(u.count(), 1);
+    }
+
+    #[test]
+    fn other_makers_get_their_page_and_no_trouble() {
+        let mut u = Updates::default();
+        u.got("hardware_updates", Ok(json!({"nowhere": true, "maker": "Lenovo", "error": null, "packages": []})));
+        assert!(u.tabs().is_empty());
+        let items = u.items(0, &[]);
+        assert!(items.iter().any(|i| i.label == "BIOS and drivers") && !items.iter().any(|i| i.label.contains("ASUS")));
     }
 
     #[test]

@@ -263,7 +263,7 @@ impl Desk {
                 self.devices.wants(&mut all);
                 self.devices.sound.wants(tab, &mut all);
             }
-            (Some(Subject::Details), 0) if self.state.mode_supported && self.state.mode.is_some() => {
+            (Some(Subject::Details), 0) if self.state.curves_supported && self.state.mode.is_some() => {
                 if self.curves.ask() {
                     all.push(("fan_curves", json!({"mode": self.mode})));
                 }
@@ -386,7 +386,7 @@ impl Desk {
                 (self.devices.title(), self.devices.tabs(), self.devices.items(self.tab(), &self.busy))
             }
             Some(Subject::Lighting) => ("Keyboard light".into(), vec![], self.lighting()),
-            Some(Subject::Updates) => ("Updates".into(), updates::TABS.to_vec(), self.updates.items(self.tab(), &self.busy)),
+            Some(Subject::Updates) => ("Updates".into(), self.updates.tabs(), self.updates.items(self.tab(), &self.busy)),
             _ => ("Details".to_string(), TABS.to_vec(), match self.tab() {
                 0 => self.tuning(),
                 1 => self.system(),
@@ -403,12 +403,21 @@ impl Desk {
     fn tuning(&self) -> Vec<Item> {
         let s = &self.state;
         let mut all = vec![];
+        if s.boost.is_some() || s.power_cap_supported && s.mode.is_some() {
+            all.push(head("Power"));
+        }
+        if let Some(on) = s.boost {
+            let note = if on { "It speeds up for short work. Off is cooler, quieter and slower." } else { "It stays at its base speed, which is cooler and quieter." };
+            all.push(switch("Processor boost", note, on, |on| Plan::Run(run("set_boost", json!({"on": on}), "", ""))));
+        }
         let Some(mode) = s.mode.filter(|_| s.mode_supported) else {
-            return vec![text("This laptop has no fan modes that can be changed here.")];
+            if all.is_empty() {
+                all.push(text("This computer has nothing that can be tuned here."));
+            }
+            return all;
         };
         let name = mode_name(mode);
         if s.power_cap_supported {
-            all.push(head("Power"));
             let now = s.power_cap.map_or(0, |w| POWER_CAPS.iter().position(|c| *c == w).map_or(0, |i| i + 1));
             let does = move |i: usize| {
                 let Some(watts) = i.checked_sub(1).map(|i| POWER_CAPS[i]) else {
@@ -427,6 +436,9 @@ impl Desk {
             };
             let note = format!("For long heavy work in {name}.");
             all.push(pick("Power limit", &note, &["Off", "45 W", "35 W", "25 W"], Some(now), does).wait(self.waits("set_power_cap")));
+        }
+        if !s.curves_supported {
+            return all;
         }
         all.push(head(&format!("Fans in {name}")));
         match &self.curves {
@@ -478,12 +490,14 @@ impl Desk {
         let mut all = vec![];
         if let Some(muted) = s.mic_muted {
             all.push(head("Sound"));
-            all.push(switch("Microphone", "The same as the M3 key, for every app.", !muted, |on| {
+            all.push(switch("Microphone", if s.own { "The same as the M3 key, for every app." } else { "For every app." }, !muted, |on| {
                 Plan::Run(run("set_mic_muted", json!({"on": !on}), "", ""))
             }));
         }
-        all.push(head("On battery and plugged in"));
-        if let Some(d) = s.display.as_ref().filter(|d| d.rates.len() > 1) {
+        if s.battery.is_some() {
+            all.push(head("On battery and plugged in"));
+        }
+        if let Some(d) = s.display.as_ref().filter(|d| d.rates.len() > 1 && s.battery.is_some()) {
             let (low, high) = (d.rates[0], d.rates[d.rates.len() - 1]);
             let note = format!("{low} Hz on battery, {high} Hz plugged in.");
             all.push(switch("Refresh rate follows power", &note, s.auto_hz, |on| {
@@ -510,7 +524,9 @@ impl Desk {
                 )
             }));
         }
-        all.push(text("The mode is remembered separately for battery and plugged in."));
+        if s.mode_supported {
+            all.push(text("The mode is remembered separately for battery and plugged in."));
+        }
         self.services(&mut all);
         all
     }
@@ -602,12 +618,14 @@ impl Desk {
                 }
             }
         }
-        all.extend([head("This laptop"), fact("Model", s.model.clone())]);
+        all.extend([head(if s.battery.is_some() { "This laptop" } else { "This computer" }), fact("Model", s.model.clone())]);
         if let Some(bios) = &s.bios {
             let from = s.bios_date.as_deref().and_then(month).map_or(String::new(), |m| format!(" \u{b7} {m}"));
             all.push(fact("BIOS", format!("{bios}{from}")));
         }
-        all.push(fact("Firmware", if s.driver.is_some() { "Not connected" } else { "Connected" }));
+        if s.own || s.driver.is_some() {
+            all.push(fact("Firmware", if s.own { "Connected" } else { "Not connected" }));
+        }
         if let Some(gpu) = s.gpu {
             let later = if s.gpu_restart_pending { " after a restart" } else { "" };
             all.push(fact("Graphics", format!("{gpu:?}{later}")));
@@ -624,7 +642,20 @@ impl Desk {
             let note = format!("The manufacturer's own pages for {code}.");
             all.push(buttons("Official downloads", &note, vec![button("BIOS"), button("Drivers")], open));
         }
+        if let Some(maker) = &s.support {
+            let open = |_| Plan::Run(run("open_support", json!({"page": "maker"}), "", ""));
+            all.push(buttons("BIOS and drivers", &format!("The support page of {maker}."), vec![button("Open")], open));
+        }
         let degrees = |t: Option<u32>, or: &str| t.map_or(or.to_string(), |t| format!("{t} \u{b0}C"));
+        if !s.own {
+            let known = [
+                s.load.map(|l| fact("Processor", format!("{l}% busy"))), s.memory.map(|m| fact("Memory", format!("{m}% used"))),
+                s.gpu_temp.map(|t| fact("Graphics card", degrees(Some(t), ""))), s.gpu_fan.map(|f| fact("Graphics fan", format!("{f} rpm"))),
+            ];
+            all.push(head("Right now"));
+            all.extend(known.into_iter().flatten());
+            return all;
+        }
         let turns = |f: Option<u32>| f.map_or("\u{2014}".to_string(), |f| format!("{f} rpm"));
         let off = if s.gpu == Some(Gpu::Eco) { "Off" } else { "Idle" };
         all.extend([
@@ -673,7 +704,9 @@ impl Desk {
                 let lost = k.listener == "unavailable";
                 let what = if lost { &k.detail } else { "M4 shows or hides the panel. Fn+F5 goes through Balanced, Turbo and Silent." };
                 let laptop = fact("Laptop keys", state).note(what);
-                all.push(if lost { laptop.trouble() } else { laptop });
+                if k.listener != "none" {
+                    all.push(if lost { laptop.trouble() } else { laptop });
+                }
                 all.extend(k.shortcuts.iter().map(|b| keys(&b.action, &b.keys, b.ok)));
             }
             Got::Failed(why) => all.push(text(why).trouble()),
@@ -726,7 +759,7 @@ mod tests {
     fn desk() -> Desk {
         let mut d = Desk::new(Look { black: 0.5, seen: false });
         d.open(Subject::Details);
-        d.set(State { mode: Some(0), mode_supported: true, power_cap_supported: true, ..Default::default() });
+        d.set(State { mode: Some(0), mode_supported: true, curves_supported: true, own: true, power_cap_supported: true, ..Default::default() });
         d
     }
 
@@ -760,6 +793,17 @@ mod tests {
         assert_eq!(d.wants().len(), 1);
         d.got("fan_curves", &Value::Null, serde_json::to_value(curves(0)).map_err(|_| String::new()));
         assert_eq!(d.wants(), [("fan_curves", json!({"mode": 1}))]);
+    }
+
+    #[test]
+    fn a_computer_without_its_own_firmware_shows_only_what_works() {
+        let mut d = desk();
+        d.set(State { mode: Some(0), mode_supported: true, boost: Some(true), support: Some("Lenovo".into()), load: Some(3), ..Default::default() });
+        assert!(d.wants().is_empty(), "it has no curves to ask for");
+        for (tab, name) in TABS.iter().enumerate() {
+            d.turn(tab);
+            assert!(tab == 1 || !d.page().items.is_empty(), "{name}");
+        }
     }
 
     #[test]

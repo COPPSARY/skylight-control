@@ -1,6 +1,7 @@
 # User guide
 
-What you see depends on your laptop. If it cannot do something, the panel does not show it.
+What you see depends on your computer. If it cannot do something, the panel does not show it. Where the maker's own
+fan modes cannot be reached yet, the modes are the power modes of Windows.
 
 ## The panel
 
@@ -33,10 +34,13 @@ The sliders at the top of the panel open it, beside the panel.
 
 | Part | What is there |
 |---|---|
-| Tuning | A limit for sustained power, and the fan curves |
+| Tuning | Processor boost, a limit for sustained power, and the fan curves |
 | System | What happens when you plug in or unplug, and the services of your laptop's maker |
 | Info | Model, battery health, sensors, display modes |
 | Settings | Glass to black, start with Windows, messages when something connects, Skylight, and the state of the keys |
+
+**Processor boost.** Off keeps the processor at its base speed. The laptop gets cooler and quieter, and heavy work
+takes longer.
 
 **Fan curves.** Pick both fans or one, and drag the eight points. The shaded part is what the firmware wants at
 least. A curve belongs to the mode you are in. **Apply** uses it, **Reset** goes back to the one from the factory.

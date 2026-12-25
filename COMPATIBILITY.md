@@ -1,6 +1,6 @@
 # What works on which device
 
-This is about version 0.2.1 on Windows. On any computer, the panel shows what Windows offers by itself: refresh rate, battery level and health, microphone and sound. Everything else depends on the device.
+This is about version 0.2.1 on Windows. On any computer, the panel shows what Windows offers by itself: power mode, processor boost, refresh rate, battery level and health, processor load, memory, graphics card temperature, microphone and sound. Everything else depends on the device.
 
 | Level | Meaning |
 | --- | --- |
@@ -13,7 +13,7 @@ This is about version 0.2.1 on Windows. On any computer, the panel shows what Wi
 | Maker | Level | What |
 | --- | --- | --- |
 | ASUS ROG and TUF | Partial | Fan modes and curves, graphics mode, charge limit, power limit, panel overdrive, keyboard light and laptop keys, through the driver of ASUS (ATKACPI). Which of them appear depends on the firmware. Updates from the ASUS catalog |
-| Other makers | Being built | Acer, Dell and Alienware, Gigabyte, HP, Lenovo, MSI, Razer and more |
+| Other makers | Built | What Windows offers on any computer, and the support page of the maker. Their own fan modes, charge limits and lights are being built: Acer, Dell and Alienware, Gigabyte, HP, Lenovo, MSI, Razer and more |
 
 ## Accessories
 

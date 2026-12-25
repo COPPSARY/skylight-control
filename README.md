@@ -42,7 +42,7 @@ while it is open, and about 9 MB while it waits in the tray.
 
 ## Laptops
 
-| Laptop | Fans, graphics, charge limit, keyboard light | Screen, battery health, microphone, sound |
+| Laptop | Fans, graphics, charge limit, keyboard light | Power mode, processor boost, screen, battery health, microphone, sound |
 |---|---|---|
 | ASUS ROG and TUF | Whatever the firmware offers | Yes |
 | Other makers | Not yet, being built | Yes, where Windows offers it |

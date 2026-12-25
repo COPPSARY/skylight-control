@@ -4,7 +4,6 @@
 #![cfg(windows)]
 
 pub mod accessories;
-mod acpi;
 mod audio;
 pub mod automation;
 mod battery;
@@ -17,6 +16,7 @@ mod keyboard;
 pub mod keys;
 #[cfg(debug_assertions)]
 pub mod keyscan;
+mod laptop;
 mod mic;
 pub mod requests;
 pub mod services;
@@ -25,6 +25,8 @@ mod support;
 
 /// Starts everything that works in the background.
 pub fn start() {
+    // The first look has nothing to compare with.
+    laptop::system::load();
     downloads::start();
     accessories::start();
     std::thread::spawn(device::reapply_saved);

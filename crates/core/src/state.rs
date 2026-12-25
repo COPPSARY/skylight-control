@@ -61,6 +61,9 @@ pub struct Battery {
 #[serde(rename_all = "camelCase", default)]
 pub struct State {
     pub model: String,
+    /// The firmware of the maker answers, and not only Windows.
+    pub own: bool,
+    /// Why it does not, although it should.
     pub driver: Option<String>,
     pub battery: Option<u8>,
     pub ac: Option<bool>,
@@ -68,9 +71,15 @@ pub struct State {
     pub gpu_temp: Option<u32>,
     pub cpu_fan: Option<u32>,
     pub gpu_fan: Option<u32>,
-    /// Write-only in ASUS firmware, so there it is the last value Skylight Control set.
+    /// Write-only in some firmware, so there it is the last value Skylight Control set.
     pub mode: Option<u32>,
     pub mode_supported: bool,
+    pub curves_supported: bool,
+    /// The processor may go faster than its base speed.
+    pub boost: Option<bool>,
+    /// How busy the processor is, and how much memory is used, in percent. Only without own sensors.
+    pub load: Option<u32>,
+    pub memory: Option<u32>,
     pub gpu: Option<Gpu>,
     pub gpu_restart_pending: bool,
     pub charge_limit: Option<u32>,
@@ -97,6 +106,8 @@ pub struct State {
     pub bios: Option<String>,
     pub bios_date: Option<String>,
     pub model_code: Option<String>,
+    /// A maker whose support page can be opened.
+    pub support: Option<String>,
 }
 
 #[cfg(test)]

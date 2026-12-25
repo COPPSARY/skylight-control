@@ -23,6 +23,7 @@ pub fn call(name: &str, args: Value) -> Result<Value, String> {
     match name {
         "get_state" => reply(device::state()),
         "set_mode" => reply(device::set_mode(a.get("mode")?)?),
+        "set_boost" => reply(device::set_boost(a.get("on")?)?),
         "set_charge_limit" => reply(device::set_charge_limit(a.get("limit")?)?),
         "set_overdrive" => reply(device::set_overdrive(a.get("on")?)?),
         "set_autostart" => reply(startup::set(a.get("on")?)?),
@@ -103,6 +104,7 @@ mod tests {
             ("set_mode", json!({ "mode": "1" })),
             ("set_mode", json!({ "mode": 9 })),
             ("set_mode", json!({ "mode": -1 })),
+            ("set_boost", json!({ "on": 1 })),
             ("set_charge_limit", json!({ "limit": 20 })),
             ("set_charge_limit", json!({ "limit": 101 })),
             ("set_gpu", json!({ "mode": "eco", "confirmed": false })),

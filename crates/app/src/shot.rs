@@ -11,7 +11,7 @@ use std::time::Instant;
 
 pub fn sample() -> State {
     State {
-        model: "Gaming Laptop 16".into(), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: Some(47),
+        model: "Gaming Laptop 16".into(), own: true, curves_supported: true, boost: Some(true), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: Some(47),
         cpu_fan: Some(2300), gpu_fan: Some(2100), mode: Some(BALANCED), mode_supported: true, gpu: Some(Gpu::Standard),
         charge_limit: Some(80), charge_supported: true, overdrive: Some(true), keyboard: Some(2), keyboard_supported: true,
         display: Some(Display { hz: 240, rates: vec![60, 240] }),
@@ -23,6 +23,17 @@ pub fn sample() -> State {
         model_code: Some("GL16".into()),
         lighting: Some(Lighting { effect: 0, color: [40, 160, 255], speed: 1 }),
         ..Default::default()
+    }
+}
+
+/// A computer only Windows knows something about.
+fn plain() -> State {
+    let s = sample();
+    State {
+        model: "Everyday Laptop 14".into(), mode: s.mode, mode_supported: true, boost: Some(true), load: Some(12), memory: Some(46),
+        battery: s.battery, ac: Some(false), power: Some(Battery { rate_mw: Some(-9_400), remaining_mwh: Some(41_000), ..s.power.unwrap_or_default() }),
+        display: s.display, skylight: s.skylight, mic_muted: s.mic_muted, bios: s.bios, bios_date: s.bios_date, support: Some("Lenovo".into()),
+        greet: true, ..Default::default()
     }
 }
 
@@ -93,7 +104,7 @@ pub fn desk(view: &str) -> crate::desk::Desk {
     });
     let tab = parts.next().and_then(|t| t.parse().ok()).unwrap_or(0);
     d.turn(tab);
-    d.set(sample());
+    d.set(if view.ends_with(":plain") { plain() } else { sample() });
     // side:devices:<tab>:<id>[:<button or key>]
     let what = parts.next();
     if d.subject == Some(Subject::Devices) {
@@ -202,6 +213,7 @@ pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value,
         "set_greet" => s.greet = args["on"] == true,
         "set_skylight" => s.skylight = Some(args["on"] == true),
         "set_autostart" => s.autostart = args["on"] == true,
+        "set_boost" => s.boost = args["on"].as_bool(),
         "set_auto_hz" => s.auto_hz = args["on"] == true,
         "set_auto_gpu" => s.auto_gpu = args["on"] == true,
         "set_mic_muted" => s.mic_muted = args["on"].as_bool(),
@@ -253,6 +265,12 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), String> {
         let (mode, fan) = match view.as_str() { "panel:silent" => (SILENT, 0), "panel:turbo" => (TURBO, 4600), _ => (BALANCED, 2300) };
         let mut panel = panel::Panel::new(State { mode: Some(mode), cpu_fan: Some(fan), gpu_fan: Some(fan), ..sample() });
         panel.counts(2, 3);
+        if view == "panel:plain" {
+            panel.set(plain());
+            let mut d = crate::desk::Desk::new(crate::desk::Look { black: 1.0, seen: false });
+            d.set(plain());
+            panel.batteries(d.batteries());
+        }
         if view == "panel:levels" {
             let mut d = crate::desk::Desk::new(crate::desk::Look { black: 1.0, seen: false });
             d.got("list_devices", &serde_json::Value::Null, Ok(pretend::devices()));

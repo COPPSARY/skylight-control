@@ -106,7 +106,7 @@ fn on_change(ac: bool) {
     let s = settings::load();
     let mut parts = vec![if ac { "Plugged in" } else { "On battery" }.to_string()];
 
-    if let Some(m) = if ac { s.mode_ac } else { s.mode_battery } {
+    if let Some(m) = device::mode_for(ac) {
         if device::apply_mode(m).is_ok() {
             parts.push(mode_name(m).into());
         }

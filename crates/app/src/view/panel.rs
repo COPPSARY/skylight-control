@@ -704,6 +704,10 @@ impl Panel {
         let Some(r) = self.rows.iter().find(|r| r.set.area.holds(at)) else { return "" };
         let i = (((at.0 - r.set.area.x) / r.set.area.w) * r.set.choices.len() as f32) as usize;
         match (r.what, i) {
+            // The power modes of Windows know nothing about fans.
+            (What::Mode, 0) if !self.state.own => "Lower power. Longest battery life.",
+            (What::Mode, 1) if !self.state.own => "Everyday speed.",
+            (What::Mode, _) if !self.state.own => "Full speed. Best plugged in.",
             (What::Mode, 0) => "Quiet fans and lower power.",
             (What::Mode, 1) => "Everyday power and fans.",
             (What::Mode, _) => "Full power, louder fans. Best plugged in.",
@@ -734,13 +738,25 @@ impl Panel {
         let fans = s.cpu_fan.map(|f| f.max(s.gpu_fan.unwrap_or(0)));
         let fans = fans.map_or("\u{2014}".into(), |f| if f == 0 { "Off".into() } else { f.to_string() });
         let off = if s.gpu == Some(Gpu::Eco) { "Off" } else { "Idle" };
-        let all = [
-            (degrees(s.cpu_temp, "\u{2014}"), "Processor", heat(s.cpu_temp)),
-            (degrees(s.gpu_temp, off), "Graphics", heat(s.gpu_temp)),
-            (fans, "Fans, rpm", WHITE),
-            (watts, "Power", WHITE),
-        ];
-        let w = (WIDTH - 2.0 * PAD) / 4.0;
+        let percent = |v: u32| format!("{v}%");
+        let all: Vec<(String, &str, Colour)> = if s.own || s.cpu_temp.is_some() {
+            vec![
+                (degrees(s.cpu_temp, "\u{2014}"), "Processor", heat(s.cpu_temp)),
+                (degrees(s.gpu_temp, off), "Graphics", heat(s.gpu_temp)),
+                (fans, "Fans, rpm", WHITE),
+                (watts, "Power", WHITE),
+            ]
+        } else {
+            // Only what Windows knows about this computer.
+            [
+                s.load.map(|l| (percent(l), "Processor", WHITE)),
+                s.memory.map(|m| (percent(m), "Memory", WHITE)),
+                s.gpu_temp.map(|t| (degrees(Some(t), ""), "Graphics", heat(s.gpu_temp))),
+                s.gpu_fan.map(|_| (fans, "Fan, rpm", WHITE)),
+                s.power.as_ref().and_then(|p| p.rate_mw).map(|_| (watts, "Power", WHITE)),
+            ].into_iter().flatten().take(4).collect()
+        };
+        let w = (WIDTH - 2.0 * PAD) / all.len().max(1) as f32;
         for (i, (value, name, ink)) in all.iter().enumerate() {
             let x = PAD + i as f32 * w;
             p.write(value, VALUE, rect(x, HEAD, w, 26.0), *ink, 1.0);
@@ -849,7 +865,7 @@ fn draw_battery(p: &mut Painter, (x, y): Point, level: u8, ink: Colour) {
 pub fn sample() -> State {
     use control_core::state::{Battery, Display, Lighting};
     State {
-        model: "Gaming Laptop 16".into(), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: None,
+        model: "Gaming Laptop 16".into(), own: true, curves_supported: true, battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: None,
         cpu_fan: Some(2300), gpu_fan: Some(2100), mode: Some(BALANCED), mode_supported: true, gpu: Some(Gpu::Standard),
         charge_limit: Some(80), charge_supported: true, overdrive: Some(true), keyboard: Some(2), keyboard_supported: true,
         display: Some(Display { hz: 240, rates: vec![60, 240] }),

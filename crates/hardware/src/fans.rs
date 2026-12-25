@@ -1,31 +1,22 @@
 //! Custom fan curves per mode. The firmware restores its factory curve whenever the
 //! mode changes, so they are sent again after every mode change and at startup.
-use crate::acpi::*;
+use crate::laptop::{self, Laptop};
 use control_core::{fans::*, settings};
 
-/// Our modes are 0 Balanced, 1 Turbo, 2 Silent; the firmware's curve table swaps the last two.
-fn firmware_index(mode: u32) -> u32 {
-    match mode { 1 => 2, 2 => 1, _ => 0 }
-}
-
-fn factory(acpi: &Acpi, id: u32, mode: u32) -> Result<[u8; 16], String> {
-    acpi.get_buffer(id, firmware_index(mode)).filter(|b| b[..8].iter().any(|t| *t > 0)).ok_or_else(|| "This laptop doesn't expose fan curves.".into())
-}
-
 pub fn curves(mode: u32) -> Result<Curves, String> {
-    let acpi = Acpi::open()?;
+    let laptop = laptop::open().laptop;
     let saved = settings::load().fan_curves.get(&mode.to_string()).cloned();
-    let fan = |id, custom: Option<[u8; 8]>| -> Result<Fan, String> {
-        Ok(Fan { factory: resample(&factory(&acpi, id, mode)?), min: resample(&factory(&acpi, id, 2)?), custom })
-    };
-    Ok(Curves { mode, grid: GRID, cpu: fan(CPU_CURVE, saved.as_ref().map(|c| c.cpu))?, gpu: fan(GPU_CURVE, saved.map(|c| c.gpu))? })
+    let ([cpu, gpu], quiet) = (laptop.curves(mode)?, laptop.curves(2)?);
+    let fan = |came, quiet, custom| Fan { factory: resample(came), min: resample(quiet), custom };
+    Ok(Curves {
+        mode, grid: GRID, cpu: fan(&cpu, &quiet[0], saved.as_ref().map(|c| c.cpu)), gpu: fan(&gpu, &quiet[1], saved.map(|c| c.gpu)),
+    })
 }
 
 /// Sends the saved custom curve for `mode`, if any. Called right after the mode is applied.
-pub fn apply_saved(acpi: &Acpi, mode: u32) {
+pub fn apply_saved(laptop: &dyn Laptop, mode: u32) {
     if let Some(c) = settings::load().fan_curves.get(&mode.to_string()) {
-        let _ = acpi.set_buffer(CPU_CURVE, &to_buffer(&c.cpu));
-        let _ = acpi.set_buffer(GPU_CURVE, &to_buffer(&c.gpu));
+        let _ = laptop.set_curves(&[to_buffer(&c.cpu), to_buffer(&c.gpu)]);
     }
 }
 
@@ -60,9 +51,9 @@ pub fn reset(mode: u32) -> Result<(), String> {
     Ok(())
 }
 
-pub fn apply_power_cap(acpi: &Acpi, mode: u32) {
+pub fn apply_power_cap(laptop: &dyn Laptop, mode: u32) {
     if let Some(w) = settings::load().power_caps.get(&mode.to_string()) {
-        let _ = acpi.set(PPT_SUSTAINED, *w);
+        let _ = laptop.set_cap(*w);
     }
 }
 
@@ -75,7 +66,7 @@ pub fn set_power_cap(mode: u32, watts: Option<u32>, confirmed: bool) -> Result<(
         Some(_) if !confirmed => return Err("Power caps need confirmation.".into()),
         _ => {}
     }
-    if !present(Acpi::open()?.get(PPT_SUSTAINED)) {
+    if !laptop::open().laptop.has().cap {
         return Err("This laptop doesn't expose a power limit.".into());
     }
     settings::update(|s| match watts {
@@ -87,15 +78,4 @@ pub fn set_power_cap(mode: u32, watts: Option<u32>, confirmed: bool) -> Result<(
         crate::device::apply_mode(mode)?;
     }
     Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    #[test]
-    fn firmware_swaps_turbo_and_silent() {
-        assert_eq!(firmware_index(0), 0);
-        assert_eq!(firmware_index(1), 2);
-        assert_eq!(firmware_index(2), 1);
-    }
 }

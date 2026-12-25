@@ -79,6 +79,9 @@ pub struct Report {
     system: Option<System>,
     checked: Option<u64>,
     checking: bool,
+    /// This maker has no list that can be asked, only a page for people. Its name, if there is one.
+    nowhere: bool,
+    maker: Option<&'static str>,
     error: Option<String>,
     preferences: Preferences,
     packages: Vec<Package>,
@@ -100,14 +103,17 @@ fn due(checked: Option<u64>, now: u64) -> bool {
     checked.is_none_or(|t| t > now || now - t >= 86400)
 }
 pub fn hardware_updates() -> Report {
+    let nowhere = !crate::support::is_asus();
     let system = System::detect();
     let s = state();
     Report {
+        nowhere,
+        maker: crate::support::page().map(|p| p.0),
         system: system.clone().ok(),
         checked: s.cache.as_ref().map(|c| c.checked),
         checking: s.checking,
         preferences: settings::load().hardware_updates,
-        error: s.error.clone().or(system.err()),
+        error: s.error.clone().or(system.err()).filter(|_| !nowhere),
         packages: s
             .cache
             .iter()
@@ -120,7 +126,7 @@ fn emit() {
 }
 
 fn check(manual: bool) {
-    if !state().begin(manual, settings::load().hardware_updates.automatic, now()) {
+    if !crate::support::is_asus() || !state().begin(manual, settings::load().hardware_updates.automatic, now()) {
         return;
     }
     emit();

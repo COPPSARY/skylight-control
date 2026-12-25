@@ -22,7 +22,7 @@ pub struct Binding {
 #[derive(Clone, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Status {
-    /// "starting" | "listening" | "working" | "unavailable"
+    /// "starting" | "listening" | "working" | "unavailable", or "none" for keys nobody can hear yet
     pub listener: String,
     pub detail: String,
     pub shortcuts: Vec<Binding>,
@@ -61,7 +61,7 @@ pub fn perform(action: Action) {
     }
     std::thread::spawn(move || match action {
         Action::NextMode | Action::PrevMode | Action::Mode(_) => {
-            let Some(next) = next_mode(action, settings::load().mode.unwrap_or(0)) else { return };
+            let Some(next) = next_mode(action, device::mode_now()) else { return };
             match device::set_mode(next) {
                 Ok(()) => feedback("mode", mode_name(next), next),
                 Err(e) => failed(e),
@@ -157,6 +157,9 @@ fn vendor_service_running(name: &str) -> bool {
 }
 
 pub fn start() {
+    if !crate::support::is_asus() {
+        return set_listener("none", String::new());
+    }
     std::thread::spawn(move || {
         let model = device::model();
         let result = (|| -> Result<(), String> {

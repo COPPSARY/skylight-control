@@ -23,6 +23,8 @@ pub struct Settings {
     /// Sustained power cap in watts, keyed by mode. Only ever lower than the firmware's own.
     pub power_caps: BTreeMap<String, u32>,
     pub fn_lock: Option<bool>,
+    /// How the processor boosted before it was turned off here.
+    pub boost: Option<u32>,
     pub hardware_updates: Checks,
     pub accessories: BTreeMap<String, Rules>,
     /// From 0, clear glass, to 1, black.
