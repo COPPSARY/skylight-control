@@ -25,6 +25,9 @@ impl Rect {
     pub fn holds(&self, (x, y): (f32, f32)) -> bool {
         x >= self.x && y >= self.y && x < self.x + self.w && y < self.y + self.h
     }
+    pub fn touches(&self, o: &Self) -> bool {
+        self.x < o.x + o.w && o.x < self.x + self.w && self.y < o.y + o.h && o.y < self.y + self.h
+    }
     /// `more` on every side.
     pub fn grow(&self, more: f32) -> Self {
         self.stretch(more, more)
@@ -72,11 +75,13 @@ pub struct Painter<'a> {
     pub alpha: f32,
     /// Makes everything drawn from now on larger, around a point.
     pub zoom: (f32, (f32, f32)),
+    /// The canvas is empty and is put on a pane later.
+    pub loose: bool,
 }
 
 impl<'a> Painter<'a> {
     pub fn new(canvas: &'a mut Pixmap, text: &'a Text, scale: f32, origin: (f32, f32)) -> Self {
-        Self { canvas, text, scale, origin, light: (-0.5, -0.866), alpha: 1.0, zoom: (1.0, (0.0, 0.0)) }
+        Self { canvas, text, scale, origin, light: (-0.5, -0.866), alpha: 1.0, zoom: (1.0, (0.0, 0.0)), loose: false }
     }
 
     /// From DIPs of the window to pixels of the canvas.
@@ -124,6 +129,9 @@ impl<'a> Painter<'a> {
             return;
         }
         let (shape, m) = (self.shape(r, radius), self.pixels(m));
+        if self.loose {
+            return glass::gleam(self.canvas, &shape, &m, self.light);
+        }
         // Light can come from outside when it bends the other way or is blurred.
         let more = m.bend.max(0.0) * 0.2 + blur * self.scale * 2.0 + 2.0;
         let behind = Backdrop::of(self.canvas, shape.bounds(more), blur * self.scale);

@@ -108,11 +108,41 @@ fn smooth(from: f32, to: f32, x: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-/// Pixels below which one thread is quicker than several.
-const ALONE: usize = 120_000;
+/// Hands rows to several threads if there is enough to do. `work` gets one row and its number.
+pub(crate) fn rows(all: &mut [[u8; 4]], wide: usize, area: usize, work: impl Fn(usize, &mut [[u8; 4]]) + Sync) {
+    /// Pixels below which one thread is quicker than several.
+    const ALONE: usize = 60_000;
+    let tall = all.len() / wide.max(1);
+    let threads = if area < ALONE { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get().min(6)) };
+    if threads == 1 {
+        return all.chunks_exact_mut(wide).enumerate().for_each(|(y, row)| work(y, row));
+    }
+    // Small parts, handed out as threads get done, because some cores are slower.
+    let each = tall.div_ceil(threads * 4).max(1);
+    let parts = std::sync::Mutex::new(all.chunks_mut(each * wide).enumerate());
+    let next = || parts.lock().ok()?.next();
+    let run = || {
+        while let Some((n, part)) = next() {
+            part.chunks_exact_mut(wide).enumerate().for_each(|(y, row)| work(n * each + y, row));
+        }
+    };
+    std::thread::scope(|s| {
+        (1..threads).for_each(|_| { s.spawn(run); });
+        run();
+    });
+}
 
 /// Draws a pane. `light` is where the light comes from, about one long.
 pub fn draw(canvas: &mut Pixmap, behind: Option<&Backdrop>, shape: &Shape, m: &Material, light: (f32, f32)) {
+    run(canvas, behind, shape, m, light, false);
+}
+
+/// Only what a pane adds to whatever will be behind it, for a canvas that is still empty.
+pub fn gleam(canvas: &mut Pixmap, shape: &Shape, m: &Material, light: (f32, f32)) {
+    run(canvas, None, shape, m, light, true);
+}
+
+fn run(canvas: &mut Pixmap, behind: Option<&Backdrop>, shape: &Shape, m: &Material, light: (f32, f32), loose: bool) {
     if m.opacity <= 0.0 || shape.half.0 <= 0.0 || shape.half.1 <= 0.0 {
         return;
     }
@@ -124,22 +154,11 @@ pub fn draw(canvas: &mut Pixmap, behind: Option<&Backdrop>, shape: &Shape, m: &M
         return;
     }
     let behind = behind.filter(|b| !b.is_empty());
-    let pane = Pane { behind, shape, m, light, bends: bends(), grains: grains(), falls: falls() };
-    let rows: &mut [[u8; 4]] = canvas.data_mut().as_chunks_mut().0;
-    let rows = &mut rows[(top * w) as usize..(bottom * w) as usize];
+    let pane = Pane { behind, shape, m, light, bends: bends(), grains: grains(), falls: falls(), loose };
+    let all: &mut [[u8; 4]] = canvas.data_mut().as_chunks_mut().0;
     let area = ((right - left) * (bottom - top)) as usize;
-    let threads = if area < ALONE { 1 } else { std::thread::available_parallelism().map_or(1, |n| n.get().min(6)) };
-    let each = ((bottom - top) as usize).div_ceil(threads);
-    std::thread::scope(|s| {
-        for (i, part) in rows.chunks_mut(each * w as usize).enumerate() {
-            let pane = &pane;
-            let mut work = move || {
-                for (n, row) in part.chunks_exact_mut(w as usize).enumerate() {
-                    pane.row(&mut row[left as usize..right as usize], left, top + (i * each + n) as i32);
-                }
-            };
-            if threads == 1 { work() } else { s.spawn(work); }
-        }
+    rows(&mut all[(top * w) as usize..(bottom * w) as usize], w as usize, area, |y, row| {
+        pane.row(&mut row[left as usize..right as usize], left, top + y as i32);
     });
 }
 
@@ -151,6 +170,7 @@ struct Pane<'a> {
     bends: &'static [f32; STEPS + 1],
     grains: &'static [[f32; GRAIN]; GRAIN],
     falls: &'static [f32; 32],
+    loose: bool,
 }
 
 impl Pane<'_> {
@@ -160,7 +180,7 @@ impl Pane<'_> {
             self.shape.edge((left + i as i32) as f32 + 0.5, y as f32 + 0.5).away <= -self.m.bezel
         };
         let still = self.m.zoom == 1.0 && self.m.haze >= 1.0 && self.m.opacity >= 1.0;
-        let plain = self.m.glow.is_none() && (self.behind.is_none() || still);
+        let plain = !self.loose && self.m.glow.is_none() && (self.behind.is_none() || still);
         let from = if plain { (0..row.len()).find(|i| flat(*i)) } else { None };
         let Some(from) = from else { return self.part(row, left, y) };
         let to = (from..row.len()).rfind(|i| flat(*i)).unwrap_or(from) + 1;
@@ -221,16 +241,23 @@ impl Pane<'_> {
                 }
             }
             if solid > 0.0 {
-                let c = self.colour(px, py, edge.away, edge.out);
+                let deep = (-edge.away / self.m.bezel).clamp(0.0, 1.0);
+                let shine = self.shine(px, py, edge, deep);
+                if self.loose {
+                    let c = self.m.tint.map(|v| v + (1.0 - v) * shine);
+                    over(to, c, solid * self.m.opacity * (1.0 - (1.0 - self.m.cover) * (1.0 - shine)), 0.0);
+                    continue;
+                }
+                // Light over light, so it never clips.
+                let c = self.colour(px, py, edge.out, deep).map(|v| v + (1.0 - v).max(0.0) * shine);
                 over(to, c, solid * self.m.opacity, grains[x as usize % GRAIN]);
             }
         }
     }
 
     #[inline]
-    fn colour(&self, x: f32, y: f32, away: f32, out: (f32, f32)) -> Colour {
+    fn colour(&self, x: f32, y: f32, out: (f32, f32), deep: f32) -> Colour {
         let m = self.m;
-        let deep = (-away / m.bezel).clamp(0.0, 1.0);
         let at = deep * STEPS as f32;
         let i = at as usize;
         let part = at - i as f32;
@@ -266,6 +293,13 @@ impl Pane<'_> {
         for (v, tint) in c.iter_mut().zip(m.tint) {
             *v = mix(*v, tint, m.cover * (1.0 - thin * 0.5));
         }
+        c
+    }
+
+    /// Light on the pane itself, from 0 to 1.
+    #[inline]
+    fn shine(&self, x: f32, y: f32, Edge { away, out }: Edge, deep: f32) -> f32 {
+        let m = self.m;
         let mut add = 0.0;
         if deep < 1.0 {
             // Both the edge that faces the light and the one across from it shine.
@@ -282,8 +316,7 @@ impl Pane<'_> {
             let far = ((x - g.at.0).powi(2) + (y - g.at.1).powi(2)) / (g.radius * g.radius);
             add += g.strength * (-far * 2.2).exp();
         }
-        // Light over light, so it never clips.
-        c.map(|v| v + (1.0 - v).max(0.0) * add.min(1.0))
+        add.min(1.0)
     }
 }
 
@@ -379,8 +412,8 @@ mod tests {
         draw(&mut whole, Some(&behind), &shape, &m, (0.0, -1.0));
         // Row by row, each small enough for one thread.
         let mut rows = Pixmap::new(700, 400).unwrap();
-        let pane = Pane { behind: Some(&behind), shape: &shape, m: &m, light: (0.0, -1.0), bends: bends(), grains: grains(), falls: falls() };
-        for (y, row) in rows.data_mut().as_chunks_mut().0.chunks_exact_mut(700).enumerate() {
+        let pane = Pane { behind: Some(&behind), shape: &shape, m: &m, light: (0.0, -1.0), bends: bends(), grains: grains(), falls: falls(), loose: false };
+        for (y, row) in rows.data_mut().as_chunks_mut().0.as_chunks_mut::<700>().0.iter_mut().enumerate() {
             pane.row(row, 0, y as i32);
         }
         assert!(whole.data() == rows.data());

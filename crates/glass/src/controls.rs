@@ -96,6 +96,9 @@ impl Feel {
         self.light.go(0.0, 0.48);
     }
 
+    pub fn moving(&self) -> bool {
+        [self.hold, self.pull.0, self.pull.1].iter().any(Spring::moving) || self.light.moving() || self.hover.moving()
+    }
     pub fn step(&mut self, t: f32) -> bool {
         [self.hold.step(t), self.pull.0.step(t), self.pull.1.step(t), self.light.step(t), self.hover.step(t)]
             .contains(&true)
@@ -188,6 +191,8 @@ pub struct Segments {
     held: Option<f32>,
     light: Feel,
     over: Option<usize>,
+    /// Looks different, though nothing moves.
+    stale: bool,
 }
 
 impl Segments {
@@ -196,7 +201,7 @@ impl Segments {
             area: Rect::default(), choices, chosen, busy: false,
             at: Spring::new(chosen.unwrap_or(0) as f32, 0.001),
             lift: Spring::new(0.0, 0.002).with(PERIOD, 0.7),
-            held: None, light: Feel::default(), over: None,
+            held: None, light: Feel::default(), over: None, stale: false,
         }
     }
 
@@ -235,7 +240,7 @@ impl Segments {
             }
             Pointer::Move(at) => {
                 let along = self.along(at.0);
-                self.over = self.area.holds(at).then(|| along.round().clamp(0.0, self.last()) as usize);
+                self.hover(self.area.holds(at).then(|| along.round().clamp(0.0, self.last()) as usize));
                 if let Some(held) = self.held {
                     let to = along - held;
                     let kept = to.clamp(0.0, self.last());
@@ -254,7 +259,7 @@ impl Segments {
                 }
             }
             Pointer::Leave => {
-                self.over = None;
+                self.hover(None);
                 if self.held.is_some() {
                     self.let_go(self.chosen.unwrap_or(0) as f32);
                 }
@@ -262,6 +267,11 @@ impl Segments {
             _ => {}
         }
         None
+    }
+
+    fn hover(&mut self, over: Option<usize>) {
+        self.stale |= self.over != over;
+        self.over = over;
     }
 
     fn let_go(&mut self, to: f32) {
@@ -284,7 +294,11 @@ impl Segments {
     pub fn over(&self) -> Option<usize> {
         self.over
     }
+    pub fn moving(&self) -> bool {
+        self.stale || self.at.moving() || self.lift.moving() || self.light.moving()
+    }
     pub fn step(&mut self, t: f32) -> bool {
+        self.stale = false;
         [self.at.step(t), self.lift.step(t), self.light.step(t)].contains(&true)
     }
 
@@ -390,6 +404,9 @@ impl Switch {
             _ => {}
         }
         None
+    }
+    pub fn moving(&self) -> bool {
+        self.part.moving() || self.lift.moving()
     }
     pub fn step(&mut self, t: f32) -> bool {
         [self.part.step(t), self.lift.step(t)].contains(&true)

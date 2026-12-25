@@ -52,6 +52,11 @@ impl Backdrop {
         Self::new(sharp, ((right - left) as usize, (bottom - top) as usize), (left as f32, top as f32), blur)
     }
 
+    /// Moves it, for a canvas that is only a part of the window.
+    pub fn place(&mut self, at: (f32, f32)) {
+        self.at = at;
+    }
+
     pub fn is_empty(&self) -> bool {
         self.sharp.is_empty()
     }

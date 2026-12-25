@@ -58,13 +58,15 @@ impl Theme {
         }
     }
 
-    /// Clear glass that was lifted off the pane. `lift` runs from 0 to 1.
+    /// Clear glass that was lifted off the pane. `lift` runs from 0 to 1. It starts as
+    /// nothing at all rather than see-through, or things behind it would show twice.
     pub fn lens(&self, lift: f32) -> Material {
         let on = lift.clamp(0.0, 1.2);
+        let light = on.min(1.0);
         Material {
-            tint: WHITE, cover: 0.03, haze: 0.0, vivid: 1.1, bezel: 13.0, bend: 9.0 * on, fringe: 0.06,
-            zoom: 1.0 + 0.07 * on, rim: 0.95, pen: 0.9, sheen: 0.16, opacity: on.min(1.0),
-            shadow: Some(Shadow { down: 3.0, soft: 6.0, strength: 0.34 }),
+            tint: WHITE, cover: 0.03 * light, haze: 0.0, vivid: 1.0 + 0.1 * light, bezel: 13.0, bend: 9.0 * on,
+            fringe: 0.06, zoom: 1.0 + 0.07 * on, rim: 0.95 * light, pen: 0.9, sheen: 0.16 * light,
+            shadow: Some(Shadow { down: 3.0, soft: 6.0, strength: 0.34 * light }),
             ..Default::default()
         }
     }

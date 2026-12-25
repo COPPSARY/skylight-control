@@ -11,17 +11,18 @@ static FONT: &[u8] = include_bytes!("../assets/ui.ttf");
 
 /// Tried in this order for characters the bundled font lacks.
 #[cfg(windows)]
-const OTHERS: &[&str] = &[
-    "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/LeelawUI.ttf", "C:/Windows/Fonts/msyh.ttc",
-    "C:/Windows/Fonts/YuGothM.ttc", "C:/Windows/Fonts/malgun.ttf", "C:/Windows/Fonts/Nirmala.ttc",
-    "C:/Windows/Fonts/seguisym.ttf",
+const OTHERS: [&str; 9] = [
+    "C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/LeelawUI.ttf", "C:/Windows/Fonts/seguisym.ttf",
+    "C:/Windows/Fonts/msyh.ttc", "C:/Windows/Fonts/malgun.ttf", "C:/Windows/Fonts/YuGothM.ttc",
+    "C:/Windows/Fonts/Nirmala.ttc", "C:/Windows/Fonts/Nirmala.ttf", "C:/Windows/Fonts/ebrima.ttf",
 ];
 #[cfg(not(windows))]
-const OTHERS: &[&str] = &[
+const OTHERS: [&str; 9] = [
     "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf", "/usr/share/fonts/noto/NotoSans-Regular.ttf",
     "/usr/share/fonts/google-noto/NotoSans-Regular.ttf", "/usr/share/fonts/truetype/noto/NotoSansKhmer-Regular.ttf",
     "/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
     "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/TTF/DejaVuSans.ttf",
+    "/usr/share/fonts/khmeros/KhmerOS.ttf",
 ];
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -53,7 +54,7 @@ type Key = (String, u32, u32);
 
 pub struct Text {
     main: Face<'static>,
-    others: OnceCell<Vec<Face<'static>>>,
+    others: [OnceCell<Option<Face<'static>>>; OTHERS.len()],
     known: RefCell<HashMap<Key, Rc<Line>>>,
 }
 
@@ -73,27 +74,30 @@ fn variations(s: Style) -> [Variation; 2] {
 impl Text {
     pub fn new() -> Self {
         let main = Face::from_slice(FONT, 0).expect("the bundled font is valid");
-        Self { main, others: OnceCell::new(), known: RefCell::default() }
+        Self { main, others: Default::default(), known: RefCell::default() }
     }
 
-    fn others(&self) -> &[Face<'static>] {
-        // Few files, and only for whoever needs them, so they stay.
-        self.others.get_or_init(|| {
-            let load = |path: &&str| Face::from_slice(std::fs::read(path).ok()?.leak(), 0);
-            OTHERS.iter().filter_map(load).collect()
-        })
+    /// Opened by the first text that needs it. Only the parts in use take memory.
+    fn other(&self, at: usize) -> Option<&Face<'static>> {
+        let open = || {
+            let file = std::fs::File::open(OTHERS[at]).ok()?;
+            // SAFETY: fonts of the system are not changed while they are installed.
+            let data: &'static memmap2::Mmap = Box::leak(Box::new(unsafe { memmap2::Mmap::map(&file) }.ok()?));
+            Face::from_slice(data, 0)
+        };
+        self.others[at].get_or_init(open).as_ref()
     }
 
     /// 0 is the bundled font.
     fn face(&self, at: usize) -> &Face<'static> {
-        if at == 0 { &self.main } else { &self.others()[at - 1] }
+        at.checked_sub(1).and_then(|at| self.other(at)).unwrap_or(&self.main)
     }
 
     fn face_for(&self, c: char) -> usize {
         if c.is_ascii() || self.main.glyph_index(c).is_some() {
             return 0;
         }
-        self.others().iter().position(|f| f.glyph_index(c).is_some()).map_or(0, |i| i + 1)
+        (0..OTHERS.len()).find(|i| self.other(*i).is_some_and(|f| f.glyph_index(c).is_some())).map_or(0, |i| i + 1)
     }
 
     /// Panels draw the same few lines again and again.
