@@ -1,0 +1,8 @@
+Parts of this crate come from Skylight (https://github.com/COPPSARY/skylight),
+which is under the MIT License in the file LICENSE next to this one:
+
+- src/icons.rs: the icon format, how it is drawn, and most of the icons
+- src/text.rs: shaping and filling text
+- src/motion.rs: the spring, its period and damping, and the timings
+- assets/ui.ttf: a subset of Inter, under the SIL Open Font License in
+  assets/ui-font-license.txt

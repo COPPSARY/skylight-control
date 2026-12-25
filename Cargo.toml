@@ -17,3 +17,20 @@ lto = true
 codegen-units = 1
 panic = "abort"
 strip = true
+
+# Draws in software and has to keep up with the screen, so speed comes first here.
+[profile.release.package.armourless-glass]
+opt-level = 3
+
+[profile.release.package.tiny-skia]
+opt-level = 3
+
+[profile.release.package.tiny-skia-path]
+opt-level = 3
+
+# Tests and the picture sheet are not worth waiting for either.
+[profile.dev.package.armourless-glass]
+opt-level = 2
+
+[profile.dev.package.tiny-skia]
+opt-level = 2
