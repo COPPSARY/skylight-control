@@ -5,7 +5,10 @@ use crate::layer::{self, Layer};
 use crate::shape::Shape;
 use crate::soft::{Backdrop, Colour};
 use crate::text::{Style, Text};
-use tiny_skia::{Color, LineCap, Paint, PathBuilder, Pixmap, Stroke, Transform};
+use tiny_skia::{
+    Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Paint, Path, PathBuilder, Pixmap, Point, SpreadMode, Stroke,
+    StrokeDash, Transform,
+};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Rect {
@@ -62,6 +65,24 @@ pub fn ink(c: Colour, alpha: f32) -> Paint<'static> {
     let one = |v: f32| v.clamp(0.0, 1.0);
     p.set_color(Color::from_rgba(one(c[0]), one(c[1]), one(c[2]), one(alpha)).unwrap_or(Color::TRANSPARENT));
     p
+}
+
+/// A part of a canvas as it was.
+pub struct Kept {
+    at: (usize, usize),
+    wide: usize,
+    pixels: Vec<[u8; 4]>,
+}
+
+fn through(points: &[(f32, f32)], close: bool) -> Option<Path> {
+    let mut path = PathBuilder::new();
+    let (first, rest) = points.split_first()?;
+    path.move_to(first.0, first.1);
+    rest.iter().for_each(|p| path.line_to(p.0, p.1));
+    if close {
+        path.close();
+    }
+    path.finish()
 }
 
 pub struct Painter<'a> {
@@ -149,6 +170,24 @@ impl<'a> Painter<'a> {
         glass::draw(self.canvas, None, &shape, &m, self.light);
     }
 
+    /// A capsule with every colour, from red to red. It starts and ends `inset` from the edges.
+    pub fn rainbow(&mut self, r: Rect, inset: f32) {
+        let steps = [[1.0, 0.0, 0.0], [1.0, 1.0, 0.0], [0.0, 1.0, 0.0], [0.0, 1.0, 1.0], [0.0, 0.0, 1.0], [1.0, 0.0, 1.0], [1.0, 0.0, 0.0]];
+        let alpha = self.alpha;
+        let stop = |(i, c): (usize, [f32; 3])| {
+            GradientStop::new(i as f32 / 6.0, Color::from_rgba(c[0], c[1], c[2], alpha).unwrap_or(Color::TRANSPARENT))
+        };
+        let (y, half) = (r.center().1, r.h / 2.0);
+        let (from, to) = (Point::from_xy(r.x + inset, y), Point::from_xy(r.x + r.w - inset, y));
+        let stops = steps.into_iter().enumerate().map(stop).collect();
+        let Some(shader) = LinearGradient::new(from, to, stops, SpreadMode::Pad, Transform::identity()) else { return };
+        let paint = Paint { shader, anti_alias: true, ..Default::default() };
+        let pen = Stroke { width: r.h, line_cap: LineCap::Round, ..Default::default() };
+        if let Some(line) = through(&[(r.x + half, y), (r.x + r.w - half, y)], false) {
+            self.canvas.stroke_path(&line, &paint, &pen, self.by(), None);
+        }
+    }
+
     /// Around whatever the keyboard is on.
     pub fn ring(&mut self, r: Rect, radius: f32, c: Colour, alpha: f32) {
         if self.sees(r.grow(3.0)) {
@@ -158,7 +197,11 @@ impl<'a> Painter<'a> {
     }
 
     /// Eight strokes that take turns, for something that is on its way. `time` is in seconds.
-    pub fn spinner(&mut self, (x, y): (f32, f32), size: f32, time: f32, alpha: f32) {
+    pub fn spinner(&mut self, at: (f32, f32), size: f32, time: f32, alpha: f32) {
+        self.spinner_of(at, size, time, WHITE, alpha);
+    }
+
+    pub fn spinner_of(&mut self, (x, y): (f32, f32), size: f32, time: f32, c: Colour, alpha: f32) {
         if !self.sees(rect(x - size / 2.0, y - size / 2.0, size, size)) {
             return;
         }
@@ -169,9 +212,60 @@ impl<'a> Painter<'a> {
             line.move_to(x + sin * size * 0.24, y - cos * size * 0.24);
             line.line_to(x + sin * size * 0.43, y - cos * size * 0.43);
             let ago = (time * 1.25 - i as f32 / 8.0).rem_euclid(1.0);
-            let ink = ink(WHITE, alpha * self.alpha * (1.0 - ago * 0.78));
+            let ink = ink(c, alpha * self.alpha * (1.0 - ago * 0.78));
             if let Some(line) = line.finish() {
                 self.canvas.stroke_path(&line, &ink, &pen, self.by(), None);
+            }
+        }
+    }
+
+    /// A line through points with round corners, in parts of `dash` if there is one.
+    pub fn line(&mut self, points: &[(f32, f32)], wide: f32, dash: Option<f32>, c: Colour, alpha: f32) {
+        let Some(path) = through(points, false) else { return };
+        let pen = Stroke {
+            width: wide, line_cap: LineCap::Round, line_join: LineJoin::Round,
+            dash: dash.and_then(|d| StrokeDash::new(vec![d, d + wide], 0.0)), ..Default::default()
+        };
+        self.canvas.stroke_path(&path, &ink(c, alpha * self.alpha), &pen, self.by(), None);
+    }
+
+    /// Everything inside a line through points.
+    pub fn inside(&mut self, points: &[(f32, f32)], c: Colour, alpha: f32) {
+        if let Some(path) = through(points, true) {
+            self.canvas.fill_path(&path, &ink(c, alpha * self.alpha), FillRule::Winding, self.by(), None);
+        }
+    }
+
+    /// Remembers a part of what was drawn so far, for `fade`.
+    pub fn keep(&self, r: Rect) -> Kept {
+        let t = self.by();
+        let (w, h) = (self.canvas.width() as f32, self.canvas.height() as f32);
+        let at = |v: f32, s: f32, t: f32, most: f32| (v * s + t).clamp(0.0, most) as usize;
+        let (left, right) = (at(r.x, t.sx, t.tx, w), at(r.x + r.w, t.sx, t.tx, w));
+        let (top, bottom) = (at(r.y, t.sy, t.ty, h), at(r.y + r.h, t.sy, t.ty, h));
+        let all: &[[u8; 4]] = self.canvas.data().as_chunks().0;
+        let rows = (top..bottom).flat_map(|y| &all[y * w as usize + left..y * w as usize + right]);
+        Kept { at: (left, top), wide: right - left, pixels: rows.copied().collect() }
+    }
+
+    /// Brings back what was kept, all of it from `solid` on and nothing from `clear` on.
+    pub fn fade(&mut self, kept: Kept, solid: f32, clear: f32, strength: f32) {
+        if kept.wide == 0 {
+            return;
+        }
+        let (t, w) = (self.by(), self.canvas.width() as usize);
+        let all: &mut [[u8; 4]] = self.canvas.data_mut().as_chunks_mut().0;
+        for (n, row) in kept.pixels.chunks_exact(kept.wide).enumerate() {
+            let y = (kept.at.1 + n) as f32 + 0.5;
+            let part = (((y - t.ty) / t.sy - clear) / (solid - clear)).clamp(0.0, 1.0);
+            // Slow at both ends.
+            let on = if part >= 1.0 { 256 } else { (part * part * (3.0 - 2.0 * part) * strength.clamp(0.0, 1.0) * 256.0) as u32 };
+            if on == 0 {
+                continue;
+            }
+            let start = (kept.at.1 + n) * w + kept.at.0;
+            for (to, from) in all[start..start + kept.wide].iter_mut().zip(row) {
+                *to = std::array::from_fn(|i| ((from[i] as u32 * on + to[i] as u32 * (256 - on) + 128) >> 8) as u8);
             }
         }
     }
@@ -232,5 +326,25 @@ impl<'a> Painter<'a> {
     pub fn paragraph(&mut self, text: &str, s: Style, r: Rect, c: Colour, alpha: f32) {
         let by = self.by();
         self.text.wrap(&mut self.canvas.as_mut(), text, s, (r.x, r.y, r.w), &ink(c, alpha * self.alpha), by);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn what_was_kept_comes_back_softly() {
+        let (mut page, text) = (Pixmap::new(20, 100).unwrap(), Text::new());
+        page.fill(Color::from_rgba8(200, 0, 0, 255));
+        // The canvas is the lower part of a window.
+        let mut p = Painter::new(&mut page, &text, 2.0, (0.0, 20.0));
+        let kept = p.keep(rect(0.0, 0.0, 10.0, 30.0));
+        p.fill(rect(0.0, 0.0, 10.0, 60.0), 0.0, [0.0, 1.0, 0.0], 1.0);
+        p.fade(kept, 20.0, 30.0, 1.0);
+        let red = |y: f32| p.canvas.pixel(10, (y * 2.0) as u32 - 20).unwrap().red();
+        assert_eq!((red(12.0), red(19.5)), (200, 200));
+        assert!((60..140).contains(&red(25.0)), "{}", red(25.0));
+        assert_eq!(red(31.0), 0);
     }
 }

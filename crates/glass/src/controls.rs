@@ -128,40 +128,72 @@ pub struct Button {
     /// Small number behind the label.
     pub count: usize,
     pub on: bool,
+    /// Cannot be used right now.
+    pub off: bool,
+    /// Doing its work for so many seconds.
+    pub busy: Option<f32>,
     pub feel: Feel,
 }
 
 impl Button {
     pub fn new(icon: Option<&'static Icon>, label: &str) -> Self {
-        Self { area: Rect::default(), icon, label: label.into(), count: 0, on: false, feel: Feel::default() }
+        Self { area: Rect::default(), icon, label: label.into(), count: 0, on: false, off: false, busy: None, feel: Feel::default() }
     }
 
     pub fn pointer(&mut self, e: Pointer) -> bool {
+        if self.off || self.busy.is_some() {
+            self.feel.pointer(self.area, Pointer::Leave);
+            return false;
+        }
         self.feel.pointer(self.area, e)
     }
     pub fn step(&mut self, t: f32) -> bool {
         self.feel.step(t)
     }
 
+    /// How wide it wants to be next to others, for how high it is.
+    pub fn wish(&self, text: &crate::text::Text, tall: f32) -> f32 {
+        let words = text.width(&self.label, self.style(tall));
+        let icon = if self.icon.is_some() || self.busy.is_some() { 24.0 } else { 0.0 };
+        (words + icon + tall * 0.82).max(tall)
+    }
+    fn style(&self, tall: f32) -> crate::text::Style {
+        style(if tall < 32.0 { 12.5 } else { 13.0 }, 580.0, Align::Left)
+    }
+
     pub fn draw(&self, p: &mut Painter, theme: &Theme) {
+        let before = p.alpha;
+        if self.off {
+            p.alpha *= 0.4;
+        }
+        self.draw_all(p, theme);
+        p.alpha = before;
+    }
+
+    fn draw_all(&self, p: &mut Painter, theme: &Theme) {
         let r = self.feel.shape(self.area);
         let cover = if self.on { 0.92 } else { 0.10 + 0.06 * self.feel.hover() };
         let m = Material { cover, glow: self.feel.glow(r, 0.34), ..theme.button() };
         p.lens(r, r.h / 2.0, &m, 0.0);
         let ink = if self.on { [0.0; 3] } else { WHITE };
-        let text = style(13.0, 580.0, Align::Left);
+        let text = self.style(self.area.h);
         let (cx, cy) = r.center();
         let size = if self.label.is_empty() { r.h * 0.56 } else { 17.0 };
-        let gap = if self.icon.is_some() && !self.label.is_empty() { 7.0 } else { 0.0 };
+        let glyph = self.icon.is_some() || self.busy.is_some();
+        let gap = if glyph && !self.label.is_empty() { 7.0 } else { 0.0 };
         let words = p.text.width(&self.label, text);
         let count = if self.count > 0 { self.count.to_string() } else { String::new() };
         let small = style(11.5, 640.0, Align::Center);
         let badge = if self.count > 0 { (p.text.width(&count, small) + 10.0).max(18.0) } else { 0.0 };
         let room = if badge > 0.0 { badge + 7.0 } else { 0.0 };
-        let icon = if self.icon.is_some() { size } else { 0.0 };
+        let icon = if glyph { size } else { 0.0 };
         let mut x = cx - (icon + gap + words + room) / 2.0;
-        if let Some(i) = self.icon {
+        if let Some(time) = self.busy {
+            p.spinner_of((x + size / 2.0, cy), size, time, ink, 0.95);
+        } else if let Some(i) = self.icon {
             p.icon(i, (x + size / 2.0, cy), size, ink, 0.95);
+        }
+        if glyph {
             x += size + gap;
         }
         p.write(&self.label, text, rect(x, r.y, words + 1.0, r.h), ink, 0.95);
@@ -434,6 +466,8 @@ impl Switch {
 pub struct Slider {
     pub area: Rect,
     pub value: f32,
+    /// Its track shows every colour, from red to red.
+    pub rainbow: bool,
     at: Spring,
     lift: Spring,
     held: Option<f32>,
@@ -444,13 +478,19 @@ const TRACK: f32 = 6.0;
 impl Slider {
     pub fn new(value: f32) -> Self {
         Self {
-            area: Rect::default(), value, at: Spring::new(value, 0.0005),
+            area: Rect::default(), value, rainbow: false, at: Spring::new(value, 0.0005),
             lift: Spring::new(0.0, 0.002).with(PERIOD, 0.7), held: None,
         }
     }
     pub fn set(&mut self, value: f32) {
         self.value = value;
         self.at.goal = value;
+    }
+    pub fn held(&self) -> bool {
+        self.held.is_some()
+    }
+    pub fn moving(&self) -> bool {
+        self.at.moving() || self.lift.moving()
     }
     fn way(&self) -> f32 {
         (self.area.w - KNOB.0).max(1.0)
@@ -489,9 +529,13 @@ impl Slider {
         let thick = TRACK * (1.0 + 0.5 * lift);
         let middle = self.area.center().1;
         let track = rect(self.area.x, middle - thick / 2.0, self.area.w, thick);
-        p.fill(track, thick / 2.0, WHITE, 0.22);
         let x = self.area.x + self.way() * self.at.now;
-        p.fill(Rect { w: x + KNOB.0 / 2.0 - self.area.x, ..track }, thick / 2.0, WHITE, 0.92);
+        if self.rainbow {
+            p.rainbow(track, KNOB.0 / 2.0);
+        } else {
+            p.fill(track, thick / 2.0, WHITE, 0.22);
+            p.fill(Rect { w: x + KNOB.0 / 2.0 - self.area.x, ..track }, thick / 2.0, WHITE, 0.92);
+        }
         let fast = (self.at.speed.abs() * self.way() / 2600.0).min(0.2);
         let knob = rect(x, middle - KNOB.1 / 2.0, KNOB.0, KNOB.1);
         let knob = knob.stretch(lift * 5.0 + knob.w * fast * 0.5, lift * 5.0 - knob.h * fast * 0.3);
