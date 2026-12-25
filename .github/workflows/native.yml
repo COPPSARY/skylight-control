@@ -26,3 +26,25 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libudev-dev
       - run: rustup default stable
       - run: cargo test --locked --workspace
+
+  # The setup people download, tried on a computer without Skylight.
+  setup:
+    runs-on: windows-2022
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup default stable
+      - run: node scripts/setup.mjs
+      - name: Update, start and remove it
+        shell: pwsh
+        run: packaging/windows/test.ps1 target/setup/SkylightControlSetup.exe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SkylightControlSetup
+          if-no-files-found: error
+          path: target/setup/SkylightControlSetup.exe
