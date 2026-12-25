@@ -288,6 +288,23 @@ mod tests {
         assert!(left.try_recv().is_err(), "nothing is shown twice");
     }
 
+    /// To look at it: SKYLIGHT_PIPE names a Skylight that was started for this.
+    #[test]
+    #[ignore = "needs a Skylight that runs"]
+    fn a_real_island_shows_them() {
+        let name = std::env::var("SKYLIGHT_PIPE").expect("the name of the pipe");
+        for (kind, label, value) in [
+            ("mode", "Turbo", 1), ("mic", "Muted", 1), ("brightness", "60%", 60), ("power", "Silent · 60 Hz", 0),
+            ("low", "Battery 20%", 20), ("display", "165 Hz", 165), ("error", "The fan did not answer.", 0),
+        ] {
+            let n = Notice { kind: kind.into(), label: label.into(), value };
+            let start = Instant::now();
+            assert!(shown(&name, &alert(&n)), "{kind}");
+            println!("{kind} {:?}", start.elapsed());
+            std::thread::sleep(Duration::from_millis(2600));
+        }
+    }
+
     #[test]
     fn the_pill_shows_what_the_island_does_not() {
         let quiet = std::sync::Mutex::new(vec![]);
