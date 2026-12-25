@@ -4,6 +4,7 @@ use crate::icons::{self, Icon};
 use crate::layer::{self, Layer};
 use crate::shape::Shape;
 use crate::soft::{Backdrop, Colour};
+use crate::stamp::Stamp;
 use crate::text::{Style, Text};
 use tiny_skia::{
     Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Paint, Path, PathBuilder, Pixmap, Point, SpreadMode, Stroke,
@@ -99,17 +100,21 @@ pub struct Painter<'a> {
     pub zoom: (f32, (f32, f32)),
     /// The canvas is empty and is put on a pane later.
     pub loose: bool,
+    /// Something was drawn that would bend or blur what lies under it, and could not.
+    pub bent: bool,
+    /// Moves everything drawn from now on down by a part of a pixel.
+    pub nudge: f32,
 }
 
 impl<'a> Painter<'a> {
     pub fn new(canvas: &'a mut Pixmap, text: &'a Text, scale: f32, origin: (f32, f32)) -> Self {
-        Self { canvas, text, scale, origin, light: (-0.5, -0.866), alpha: 1.0, zoom: (1.0, (0.0, 0.0)), loose: false }
+        Self { canvas, text, scale, origin, light: (-0.5, -0.866), alpha: 1.0, zoom: (1.0, (0.0, 0.0)), loose: false, bent: false, nudge: 0.0 }
     }
 
     /// From DIPs of the window to pixels of the canvas.
     fn by(&self) -> Transform {
         let (z, (cx, cy)) = self.zoom;
-        Transform::from_translate(-self.origin.0, -self.origin.1)
+        Transform::from_translate(-self.origin.0, self.nudge - self.origin.1)
             .pre_scale(self.scale, self.scale)
             .pre_translate(cx * (1.0 - z), cy * (1.0 - z))
             .pre_scale(z, z)
@@ -133,7 +138,7 @@ impl<'a> Painter<'a> {
         let s = t.sx;
         Material {
             bezel: (m.bezel * s).max(1.0), bend: m.bend * s, pen: m.pen * s, opacity: m.opacity * self.alpha,
-            glow: m.glow.map(|g| glass::Glow { at: (g.at.0 * s + t.tx, g.at.1 * s + t.ty), radius: g.radius * s, ..g }),
+            glow: m.glow.filter(|g| g.strength > 0.001).map(|g| glass::Glow { at: (g.at.0 * s + t.tx, g.at.1 * s + t.ty), radius: g.radius * s, ..g }),
             shadow: m.shadow.map(|g| glass::Shadow { down: g.down * s, soft: g.soft * s, ..g }),
             ..*m
         }
@@ -152,12 +157,13 @@ impl<'a> Painter<'a> {
         }
         let (shape, m) = (self.shape(r, radius), self.pixels(m));
         if self.loose {
+            self.bent |= m.zoom != 1.0 || blur > 0.0;
             return glass::gleam(self.canvas, &shape, &m, self.light);
         }
         // Light can come from outside when it bends the other way or is blurred.
         let more = m.bend.max(0.0) * 0.2 + blur * self.scale * 2.0 + 2.0;
         let behind = Backdrop::of(self.canvas, shape.bounds(more), blur * self.scale);
-        glass::draw(self.canvas, Some(&behind), &shape, &m, self.light);
+        glass::draw_over(self.canvas, &behind, &shape, &m, self.light);
     }
 
     /// Plain colour.
@@ -298,6 +304,7 @@ impl<'a> Painter<'a> {
         let mut p = Painter::new(&mut page, self.text, t.sx, (area.x * t.sx, area.y * t.sx));
         (p.light, p.loose) = (self.light, true);
         draw(&mut p);
+        self.bent |= p.bent;
         let soft = layer::softened(&page, layer.blur() * t.sx * 0.6);
         let (soft, less) = soft.as_ref().map_or((&page, 1.0), |s| (&s.0, s.1));
         // The page is a little larger than the area, to the right and below.
@@ -311,7 +318,8 @@ impl<'a> Painter<'a> {
             return;
         }
         let by = self.by().pre_translate(at.0 - size / 2.0, at.1 - size / 2.0);
-        icons::draw(&mut self.canvas.as_mut(), icon, size, &ink(c, alpha * self.alpha), by);
+        let make = |by| Stamp::drawn(size, by, |on, by| icons::draw(&mut on.as_mut(), icon, size, &ink(WHITE, 1.0), by));
+        self.text.icons.put(self.canvas, icon.key(size), by, c, alpha * self.alpha, make);
     }
 
     /// One line, vertically centred.
@@ -320,12 +328,12 @@ impl<'a> Painter<'a> {
             return;
         }
         let by = self.by();
-        self.text.draw(&mut self.canvas.as_mut(), text, s, (r.x, r.y, r.w, r.h), &ink(c, alpha * self.alpha), by);
+        self.text.draw(self.canvas, text, s, (r.x, r.y, r.w, r.h), (c, alpha * self.alpha), by);
     }
 
     pub fn paragraph(&mut self, text: &str, s: Style, r: Rect, c: Colour, alpha: f32) {
         let by = self.by();
-        self.text.wrap(&mut self.canvas.as_mut(), text, s, (r.x, r.y, r.w), &ink(c, alpha * self.alpha), by);
+        self.text.wrap(self.canvas, text, s, (r.x, r.y, r.w), (c, alpha * self.alpha), by);
     }
 }
 

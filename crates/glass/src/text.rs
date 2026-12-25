@@ -1,10 +1,12 @@
 //! Text shaped with `rustybuzz` and filled as outlines. The bundled font is Inter;
 //! other scripts come from the fonts of the system.
+use crate::stamp::{Stamp, Stamps};
+use crate::soft::Colour;
 use rustybuzz::{Face, Feature, UnicodeBuffer, Variation};
 use std::cell::{OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
-use tiny_skia::{FillRule, Paint, Path, PathBuilder, PixmapMut, Transform};
+use tiny_skia::{Path, PathBuilder, Pixmap, Transform};
 use ttf_parser::{GlyphId, Tag};
 
 static FONT: &[u8] = include_bytes!("../assets/ui.ttf");
@@ -48,6 +50,7 @@ pub const fn style(size: f32, weight: f32, align: Align) -> Style {
 struct Line {
     path: Option<Path>,
     width: f32,
+    stamps: Stamps<()>,
 }
 
 type Key = (String, u32, u32);
@@ -56,6 +59,8 @@ pub struct Text {
     main: Face<'static>,
     others: [OnceCell<Option<Face<'static>>>; OTHERS.len()],
     known: RefCell<HashMap<Key, Rc<Line>>>,
+    /// Icons that were drawn before, by where their outline is and their size.
+    pub(crate) icons: Stamps<(usize, usize, u32)>,
 }
 
 impl Default for Text {
@@ -74,7 +79,7 @@ fn variations(s: Style) -> [Variation; 2] {
 impl Text {
     pub fn new() -> Self {
         let main = Face::from_slice(FONT, 0).expect("the bundled font is valid");
-        Self { main, others: Default::default(), known: RefCell::default() }
+        Self { main, others: Default::default(), known: RefCell::default(), icons: Stamps::default() }
     }
 
     /// Opened by the first text that needs it. Only the parts in use take memory.
@@ -148,7 +153,7 @@ impl Text {
                 width += p.x_advance as f32 * scale;
             }
         }
-        Line { path: out.finish(), width }
+        Line { path: out.finish(), width, stamps: Stamps::default() }
     }
 
     /// Ascent and full height of a line.
@@ -208,14 +213,14 @@ impl Text {
     }
 
     /// Fills one line. `(x, y)` is the start of its baseline.
-    fn paint(on: &mut PixmapMut, line: &Line, (x, y): (f32, f32), ink: &Paint, by: Transform) {
+    fn paint(on: &mut Pixmap, line: &Line, (x, y): (f32, f32), (c, alpha): (Colour, f32), by: Transform) {
         if let Some(path) = &line.path {
-            on.fill_path(path, ink, FillRule::Winding, by.pre_translate(x, y), None);
+            line.stamps.put(on, (), by.pre_translate(x, y), c, alpha, |by| Stamp::filled(path, by));
         }
     }
 
     /// One line, vertically centred in the box `(x, y, width, height)`.
-    pub fn draw(&self, on: &mut PixmapMut, text: &str, s: Style, (x, y, w, h): (f32, f32, f32, f32), ink: &Paint, by: Transform) {
+    pub fn draw(&self, on: &mut Pixmap, text: &str, s: Style, (x, y, w, h): (f32, f32, f32, f32), ink: (Colour, f32), by: Transform) {
         if w <= 0.0 || text.is_empty() {
             return;
         }
@@ -225,7 +230,7 @@ impl Text {
     }
 
     /// Over several lines from the top of the box.
-    pub fn wrap(&self, on: &mut PixmapMut, text: &str, s: Style, (x, y, w): (f32, f32, f32), ink: &Paint, by: Transform) {
+    pub fn wrap(&self, on: &mut Pixmap, text: &str, s: Style, (x, y, w): (f32, f32, f32), ink: (Colour, f32), by: Transform) {
         let (ascent, height) = self.metrics(s);
         for (i, text) in self.lines(text, s, w).into_iter().enumerate() {
             let line = self.shape(text, s);

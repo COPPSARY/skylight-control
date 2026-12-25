@@ -880,6 +880,9 @@ impl List {
             (top > 0.0).then(|| p.keep(above)),
             (bottom > 0.0).then(|| p.keep(below)),
         );
+        // By whole pixels, or letters would change their shape with every step.
+        let past = self.at.now * p.scale;
+        p.nudge = past - past.round();
         for c in &self.cards {
             let top = self.items[c.first].at.now;
             let r = rect(v.x, up + top, v.w, (c.end.now - top).max(0.0));
@@ -903,6 +906,7 @@ impl List {
         if let Some(r) = self.spot() {
             p.ring(r, (r.h / 2.0).min(17.0), WHITE, 0.85);
         }
+        p.nudge = 0.0;
         if let Some(k) = kept.0 {
             p.fade(k, v.y, v.y + SOFT, top / 10.0);
         }

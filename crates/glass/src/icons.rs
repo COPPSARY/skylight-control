@@ -11,6 +11,13 @@ pub struct Icon {
     pen: (f32, f32),
 }
 
+impl Icon {
+    /// The same for the same icon in the same size.
+    pub(crate) fn key(&self, size: f32) -> (usize, usize, u32) {
+        (self.fill.as_ptr() as usize, self.line.as_ptr() as usize, size.to_bits())
+    }
+}
+
 /// Draws into a square of `size` at the origin of `by`.
 pub fn draw(on: &mut PixmapMut, icon: &Icon, size: f32, ink: &Paint, by: Transform) {
     let by = by.pre_scale(size / 24.0, size / 24.0);

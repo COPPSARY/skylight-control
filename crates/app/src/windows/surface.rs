@@ -26,16 +26,16 @@ unsafe extern "system" fn plain(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
 }
 
 /// Memory the window is painted from. It only exists while the window is shown.
-struct Sheet {
-    dc: HDC,
+pub struct Sheet {
+    pub dc: HDC,
     bitmap: HBITMAP,
     before: HGDIOBJ,
     bits: *mut [u8; 4],
-    size: (i32, i32),
+    pub size: (i32, i32),
 }
 
 impl Sheet {
-    fn new(size: (i32, i32)) -> Result<Self> {
+    pub fn new(size: (i32, i32)) -> Result<Self> {
         let info = BITMAPINFO {
             bmiHeader: BITMAPINFOHEADER {
                 biSize: size_of::<BITMAPINFOHEADER>() as u32,
@@ -63,7 +63,7 @@ impl Sheet {
         }
     }
 
-    fn row(&mut self, x: i32, y: i32, wide: i32) -> &mut [[u8; 4]] {
+    pub fn row(&mut self, x: i32, y: i32, wide: i32) -> &mut [[u8; 4]] {
         assert!(x >= 0 && y >= 0 && wide >= 0 && x + wide <= self.size.0 && y < self.size.1);
         // SAFETY: inside the bitmap, which lives as long as `self`.
         unsafe { std::slice::from_raw_parts_mut(self.bits.offset((y * self.size.0 + x) as isize), wide as usize) }
@@ -115,9 +115,7 @@ impl Surface {
             let (wide, tall) = (patch.page.width() as i32, patch.page.height() as i32);
             let from: &[[u8; 4]] = patch.page.data().as_chunks().0;
             for (n, row) in from.chunks_exact(wide as usize).enumerate() {
-                for (to, p) in sheet.row(x, y + n as i32, wide).iter_mut().zip(row) {
-                    *to = [p[2], p[1], p[0], p[3]];
-                }
+                armourless_glass::layer::swapped(sheet.row(x, y + n as i32, wide), row);
             }
             dirty = RECT {
                 left: dirty.left.min(x), top: dirty.top.min(y),

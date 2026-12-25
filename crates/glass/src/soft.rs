@@ -49,7 +49,11 @@ impl Backdrop {
         for y in top..bottom {
             sharp.extend_from_slice(&all[(y * w + left) as usize..(y * w + right) as usize]);
         }
-        Self::new(sharp, ((right - left) as usize, (bottom - top) as usize), (left as f32, top as f32), blur)
+        let (size, at) = (((right - left) as usize, (bottom - top) as usize), (left as f32, top as f32));
+        if blur <= 0.0 {
+            return Self { sharp, size, at, soft: vec![], less: (0, 0), light: 0.0 };
+        }
+        Self::new(sharp, size, at, blur)
     }
 
     /// Moves it, for a canvas that is only a part of the window.
@@ -69,8 +73,29 @@ impl Backdrop {
         std::array::from_fn(|i| mix(mix(a[i], b[i], part.0), mix(c[i], d[i], part.0), part.1) / 255.0)
     }
 
+    /// One of its three colours, between sharp (0) and soft (1).
+    #[inline]
+    pub fn one(&self, i: usize, x: f32, y: f32, haze: f32) -> f32 {
+        let of = |v: [f32; 4], part: (f32, f32)| mix(mix(v[0], v[1], part.0), mix(v[2], v[3], part.0), part.1);
+        let sharp = || {
+            let (at, part) = place(x - self.at.0 - 0.5, y - self.at.1 - 0.5, self.size);
+            of(at.map(|n| self.sharp[n][i] as f32), part) / 255.0
+        };
+        if haze <= 0.0 || self.soft.is_empty() {
+            return sharp();
+        }
+        let less = LESS as f32;
+        let (at, part) = place((x - self.at.0) / less - 0.5, (y - self.at.1) / less - 0.5, self.less);
+        let soft = of(at.map(|n| self.soft[n][i]), part);
+        // A part this small cannot be seen.
+        if haze > 0.985 { soft } else { mix(sharp(), soft, haze) }
+    }
+
     #[inline]
     pub fn soft(&self, x: f32, y: f32) -> Colour {
+        if self.soft.is_empty() {
+            return self.sharp(x, y);
+        }
         let less = LESS as f32;
         let (at, part) = place((x - self.at.0) / less - 0.5, (y - self.at.1) / less - 0.5, self.less);
         let (a, b, c, d) = (self.soft[at[0]], self.soft[at[1]], self.soft[at[2]], self.soft[at[3]]);

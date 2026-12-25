@@ -81,7 +81,7 @@ fn missing(any: bool) -> serde_json::Value {
 }
 
 /// Fills a desk with everything it asks for.
-fn desk(view: &str) -> crate::desk::Desk {
+pub fn desk(view: &str) -> crate::desk::Desk {
     use crate::desk::{Desk, Look, Subject};
     let mut d = Desk::new(Look { black: 0.5, seen: false });
     let mut parts = view.split(':').skip(1);

@@ -9,6 +9,7 @@ pub mod motion;
 pub mod paint;
 pub mod shape;
 pub mod soft;
+mod stamp;
 pub mod text;
 pub mod theme;
 

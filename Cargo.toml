@@ -22,11 +22,22 @@ strip = true
 [profile.release.package.armourless-glass]
 opt-level = 3
 
+# What it calls ends up inside its own functions, and would be made small there.
+[profile.release.package.armourless-app]
+opt-level = 3
+
 [profile.release.package.tiny-skia]
 opt-level = 3
 
 [profile.release.package.tiny-skia-path]
 opt-level = 3
+
+# For trying things: nearly as fast as a release, and quick to build again.
+[profile.lab]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
 
 # Tests and the picture sheet are not worth waiting for either.
 [profile.dev.package.armourless-glass]

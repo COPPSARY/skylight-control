@@ -134,15 +134,20 @@ pub(crate) fn rows(all: &mut [[u8; 4]], wide: usize, area: usize, work: impl Fn(
 
 /// Draws a pane. `light` is where the light comes from, about one long.
 pub fn draw(canvas: &mut Pixmap, behind: Option<&Backdrop>, shape: &Shape, m: &Material, light: (f32, f32)) {
-    run(canvas, behind, shape, m, light, false);
+    run(canvas, behind, shape, m, light, (false, false));
+}
+
+/// Draws a pane in front of what is on the canvas already, of which `behind` is a copy.
+pub fn draw_over(canvas: &mut Pixmap, behind: &Backdrop, shape: &Shape, m: &Material, light: (f32, f32)) {
+    run(canvas, Some(behind), shape, m, light, (false, true));
 }
 
 /// Only what a pane adds to whatever will be behind it, for a canvas that is still empty.
 pub fn gleam(canvas: &mut Pixmap, shape: &Shape, m: &Material, light: (f32, f32)) {
-    run(canvas, None, shape, m, light, true);
+    run(canvas, None, shape, m, light, (true, false));
 }
 
-fn run(canvas: &mut Pixmap, behind: Option<&Backdrop>, shape: &Shape, m: &Material, light: (f32, f32), loose: bool) {
+fn run(canvas: &mut Pixmap, behind: Option<&Backdrop>, shape: &Shape, m: &Material, light: (f32, f32), (loose, over): (bool, bool)) {
     if m.opacity <= 0.0 || shape.half.0 <= 0.0 || shape.half.1 <= 0.0 {
         return;
     }
@@ -154,9 +159,11 @@ fn run(canvas: &mut Pixmap, behind: Option<&Backdrop>, shape: &Shape, m: &Materi
         return;
     }
     let behind = behind.filter(|b| !b.is_empty());
-    let pane = Pane { behind, shape, m, light, bends: bends(), grains: grains(), falls: falls(), loose };
+    let pane = Pane { behind, shape, m, light, bends: bends(), grains: grains(), falls: falls(), loose, over };
     let all: &mut [[u8; 4]] = canvas.data_mut().as_chunks_mut().0;
-    let area = ((right - left) * (bottom - top)) as usize;
+    // One plain colour is hardly any work.
+    let ease = if behind.is_none() && m.shadow.is_none() { 8 } else { 1 };
+    let area = ((right - left) * (bottom - top)) as usize / ease;
     rows(&mut all[(top * w) as usize..(bottom * w) as usize], w as usize, area, |y, row| {
         pane.row(&mut row[left as usize..right as usize], left, top + y as i32);
     });
@@ -188,7 +195,10 @@ struct Pane<'a> {
     bends: &'static [f32; STEPS + 1],
     grains: &'static [[f32; GRAIN]; GRAIN],
     falls: &'static [f32; 32],
+    /// Only what it adds, for a canvas that is put on something later.
     loose: bool,
+    /// What is behind it is what the canvas shows.
+    over: bool,
 }
 
 impl Pane<'_> {
@@ -198,7 +208,8 @@ impl Pane<'_> {
             self.shape.edge((left + i as i32) as f32 + 0.5, y as f32 + 0.5).away <= -self.m.bezel
         };
         let still = self.m.zoom == 1.0 && self.m.haze >= 1.0 && self.m.opacity >= 1.0;
-        let plain = !self.loose && self.m.glow.is_none() && (self.behind.is_none() || still);
+        let tint = self.tint().is_some();
+        let plain = self.m.glow.is_none() && (tint || !self.loose && (self.behind.is_none() || still));
         let from = if plain { (0..row.len()).find(|i| flat(*i)) } else { None };
         let Some(from) = from else { return self.part(row, left, y) };
         let to = (from..row.len()).rfind(|i| flat(*i)).unwrap_or(from) + 1;
@@ -207,14 +218,24 @@ impl Pane<'_> {
         self.part(&mut row[to..], left + to as i32, y);
     }
 
+    /// How much of its colour the flat part puts over what is there, if that is all it does.
+    fn tint(&self) -> Option<f32> {
+        let clear = self.over && self.m.haze <= 0.0 && self.m.zoom == 1.0 && self.m.vivid == 1.0;
+        (self.loose || clear).then_some(self.m.cover * self.m.opacity)
+    }
+
     /// The flat part, where neighbours are so alike that most of the work is shared.
     fn middle(&self, row: &mut [[u8; 4]], left: i32, y: i32) {
-        let grains = self.grains[y as usize % GRAIN].map(|g| (g * 65500.0) as i32);
+        let grains = &self.grains[y as usize % GRAIN];
         let tone = |c: Colour| -> Colour {
             let grey = brightness(c);
             let c: Colour = c.map(|v| (grey + (v - grey) * self.m.vivid).max(0.0));
             std::array::from_fn(|i| (mix(c[i], self.m.tint[i], self.m.cover) * 255.0).clamp(0.0, 254.9) + 0.5)
         };
+        if let Some(alpha) = self.tint() {
+            let c = self.m.tint.map(|v| (v * 255.0 + 0.5) as u8);
+            return blend(row, [c[0], c[1], c[2], 255], alpha);
+        }
         let Some(b) = self.behind else {
             let c = tone([0.0; 3]).map(|v| v as u8);
             return blend(row, [c[0], c[1], c[2], 255], self.m.opacity);
@@ -227,10 +248,15 @@ impl Pane<'_> {
         for (n, part) in row.chunks_mut(STEP).enumerate() {
             let next = see((n + 1) * STEP);
             let by: [i32; 3] = std::array::from_fn(|c| (next[c] - now[c]) / STEP as i32);
-            for (i, to) in part.iter_mut().enumerate() {
-                let grain = grains[(left as usize + n * STEP + i) % GRAIN];
-                let c: [i32; 3] = std::array::from_fn(|c| (now[c] + by[c] * i as i32 + grain) >> 16);
-                *to = [c[0] as u8, c[1] as u8, c[2] as u8, 255];
+            let first = left as usize + n * STEP;
+            let grain: [i32; STEP] = std::array::from_fn(|i| (grains[(first + i) % GRAIN] * 65500.0) as i32);
+            let line = |c: usize| -> [u32; STEP] {
+                std::array::from_fn(|i| ((now[c] + by[c] * i as i32 + grain[i]) >> 16) as u32)
+            };
+            let (r, g, b) = (line(0), line(1), line(2));
+            let done: [u32; STEP] = std::array::from_fn(|i| r[i] | g[i] << 8 | b[i] << 16 | 0xff000000);
+            for (to, c) in part.iter_mut().zip(done) {
+                *to = c.to_le_bytes();
             }
             now = next;
         }
@@ -287,22 +313,10 @@ impl Pane<'_> {
             // The flat part only makes things larger.
             let (cx, cy) = self.shape.center;
             let (zx, zy) = (cx + (x - cx) / m.zoom, cy + (y - cy) / m.zoom);
-            let see = |bend: f32| {
-                let (sx, sy) = (zx - out.0 * bend, zy - out.1 * bend);
-                match haze {
-                    h if h >= 1.0 => b.soft(sx, sy),
-                    h if h <= 0.0 => b.sharp(sx, sy),
-                    h => {
-                        let (sharp, soft) = (b.sharp(sx, sy), b.soft(sx, sy));
-                        std::array::from_fn(|i| mix(sharp[i], soft[i], h))
-                    }
-                }
-            };
-            c = see(bend);
-            if bend > 0.25 && m.fringe > 0.0 {
-                c[0] = see(bend * (1.0 - m.fringe))[0];
-                c[2] = see(bend * (1.0 + m.fringe))[2];
-            }
+            let see = |i: usize, bend: f32| b.one(i, zx - out.0 * bend, zy - out.1 * bend, haze);
+            // Red bends less than blue.
+            let apart = if bend > 0.25 { m.fringe * bend } else { 0.0 };
+            c = [see(0, bend - apart), see(1, bend), see(2, bend + apart)];
             if m.vivid != 1.0 {
                 let grey = brightness(c);
                 c = c.map(|v| (grey + (v - grey) * m.vivid).max(0.0));
@@ -349,9 +363,13 @@ fn blend(row: &mut [[u8; 4]], c: [u8; 4], alpha: f32) {
     if part >= 256 {
         return row.fill(c);
     }
-    let (add, stay) = (c.map(|v| v as u32 * part + 128), 256 - part);
+    // Two of the four at a time.
+    let (c, stay) = (u32::from_le_bytes(c), 256 - part);
+    let (even, odd) = ((c & 0xff00ff) * part + 0x800080, (c >> 8 & 0xff00ff) * part + 0x800080);
     for to in row {
-        *to = std::array::from_fn(|i| ((add[i] + to[i] as u32 * stay) >> 8) as u8);
+        let old = u32::from_le_bytes(*to);
+        let (even, odd) = (even + (old & 0xff00ff) * stay, odd + (old >> 8 & 0xff00ff) * stay);
+        *to = ((even >> 8 & 0xff00ff) | (odd & 0xff00ff00)).to_le_bytes();
     }
 }
 
@@ -422,6 +440,21 @@ mod tests {
     }
 
     #[test]
+    fn a_tint_is_the_same_the_quick_way() {
+        let mut quick = Pixmap::new(200, 90).unwrap();
+        let all: &mut [[u8; 4]] = quick.data_mut().as_chunks_mut().0;
+        all.iter_mut().enumerate().for_each(|(i, p)| *p = [(i % 200) as u8, (i / 200 * 2) as u8, 90, 255]);
+        let mut slow = quick.clone();
+        let behind = Backdrop::of(&quick, (0, 0, 200, 90), 0.0);
+        let shape = Shape::new((20.0, 15.0, 160.0, 57.0), 28.0);
+        let m = Material { tint: [1.0; 3], cover: 0.1, haze: 0.0, bezel: 13.0, bend: 7.0, rim: 0.3, sheen: 0.1, ..Default::default() };
+        draw_over(&mut quick, &behind, &shape, &m, (-0.5, -0.8));
+        draw(&mut slow, Some(&behind), &shape, &m, (-0.5, -0.8));
+        let most = quick.data().iter().zip(slow.data()).map(|(a, b)| a.abs_diff(*b)).max().unwrap();
+        assert!(most <= 1, "{most}");
+    }
+
+    #[test]
     fn several_threads_draw_the_same() {
         let behind = stripes(700, 400);
         let shape = Shape::new((10.0, 10.0, 680.0, 380.0), 40.0);
@@ -430,7 +463,7 @@ mod tests {
         draw(&mut whole, Some(&behind), &shape, &m, (0.0, -1.0));
         // Row by row, each small enough for one thread.
         let mut rows = Pixmap::new(700, 400).unwrap();
-        let pane = Pane { behind: Some(&behind), shape: &shape, m: &m, light: (0.0, -1.0), bends: bends(), grains: grains(), falls: falls(), loose: false };
+        let pane = Pane { behind: Some(&behind), shape: &shape, m: &m, light: (0.0, -1.0), bends: bends(), grains: grains(), falls: falls(), loose: false, over: false };
         for (y, row) in rows.data_mut().as_chunks_mut().0.as_chunks_mut::<700>().0.iter_mut().enumerate() {
             pane.row(row, 0, y as i32);
         }

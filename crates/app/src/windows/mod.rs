@@ -1,11 +1,13 @@
 //! Armourless on Windows: one thread draws, and only while something moves.
 mod behind;
+#[cfg(feature = "preview")]
+pub mod pace;
 mod surface;
 mod tray;
 
 use crate::control::{self, Plan, Task};
 use crate::desk::{Desk, Look, Subject};
-use crate::scene::{pixels, Area, Behind, PillScene, Scene, View};
+use crate::scene::{pixels, PillScene, Scene, View};
 use crate::view::panel::{Act, Key, Panel, AIR};
 use crate::view::pill::Pill;
 use crate::view::side::{self, Side};
@@ -14,7 +16,7 @@ use armourless_core::state::State;
 use armourless_glass::controls::{Point, Pointer};
 use armourless_glass::text::Text;
 use armourless_glass::Theme;
-use behind::Watch;
+use behind::{Sight, Spot, Watch};
 use serde_json::Value;
 use std::cell::RefCell;
 use std::collections::VecDeque;
@@ -79,7 +81,7 @@ thread_local! {
 /// From other threads.
 enum Post {
     Event(Event),
-    Behind(Slot, RECT, Behind, Option<Area>),
+    Behind(Slot, Sight),
     Got(&'static str, Value, std::result::Result<Value, String>),
     State(std::result::Result<Box<State>, String>),
     Done(Task, std::result::Result<Value, String>),
@@ -201,16 +203,16 @@ impl<V: View> Pane<V> {
     }
 
     /// Looks at what is behind it now, and from now on whenever that changes.
-    fn look(&mut self, text: &Text, theme: Theme, seen: bool, watch: &mut Option<Watch>, mail: &Mail, slot: Slot) {
+    fn look(&mut self, theme: Theme, seen: bool, watch: &mut Option<Watch>, mail: &Mail, slot: Slot) {
         let follow = !theme.solid() && !seen;
         if theme.solid() {
-            self.scene.look(text, None, None);
+            self.scene.look(None);
         } else if self.surface.exclude(true) {
             if self.open && unsafe { IsWindowVisible(self.surface.window) }.as_bool() {
                 // It is left out of the picture as soon as the screen was drawn once more.
                 let _ = unsafe { DwmFlush() };
             }
-            self.scene.look(text, behind::grab(self.area()), None);
+            self.scene.look(behind::grab(self.area(), self.scene.scale));
         }
         if !follow {
             self.surface.exclude(false);
@@ -218,8 +220,20 @@ impl<V: View> Pane<V> {
             return;
         }
         let mail = mail.clone();
-        let watch = watch.get_or_insert_with(|| Watch::start(move |r, b, c| mail.send(Post::Behind(slot, r, b, c))));
-        watch.set(Some(self.area()));
+        let watch = watch.get_or_insert_with(|| Watch::start(move |s| mail.send(Post::Behind(slot, s))));
+        watch.set(Some(self.spot()));
+    }
+
+    fn spot(&self) -> Spot {
+        Spot { area: self.area(), scale: self.scene.scale, glass: Some(self.scene.glass()) }
+    }
+
+    /// Glass from the watch. While the pane is carried it is a little behind.
+    fn see(&mut self, s: Sight) {
+        match s {
+            Sight::Glass(glass, part) if glass == self.scene.glass() => self.scene.take(part),
+            _ => {}
+        }
     }
 
     fn raise(&mut self, text: &Text) -> Result<()> {
@@ -240,7 +254,7 @@ impl<V: View> Pane<V> {
     fn carry(&mut self, at: (i32, i32), watch: &Option<Watch>) {
         self.surface.place(at);
         self.fit();
-        watch.iter().for_each(|w| w.set(Some(self.area())));
+        watch.iter().for_each(|w| w.set(Some(self.spot())));
     }
 }
 
@@ -256,6 +270,8 @@ fn advance<V: View>(pane: &mut Option<Pane<V>>, watch: &Option<Watch>, text: &Te
     }
     let (patches, size) = (p.scene.frame(text), p.size());
     p.surface.paint(&patches, size)?;
+    p.scene.reuse(patches);
+    watch.iter().for_each(|w| w.hold(moving && p.scene.busy));
     Ok(moving)
 }
 
@@ -313,7 +329,7 @@ impl App {
         let (w, h) = p.size();
         let air = ((AIR - GAP) * scale) as i32;
         p.surface.at = self.place.unwrap_or((work.right - w + air, work.bottom - h + air));
-        p.look(&self.text, self.theme, self.desk.look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
+        p.look(self.theme, self.desk.look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
         p.raise(&self.text)?;
         self.panel = Some(p);
         self.count();
@@ -351,7 +367,7 @@ impl App {
             let view = Side::new(self.text.clone(), self.desk.page(), height, left);
             let mut p = Pane::new(view, self.theme, scale, w!("Armourless details"), self.side_input)?;
             p.surface.at = at;
-            p.look(&self.text, self.theme, self.desk.look.seen, &mut self.side_watch, &self.mail, Slot::Side);
+            p.look(self.theme, self.desk.look.seen, &mut self.side_watch, &self.mail, Slot::Side);
             p.raise(&self.text)?;
             let _ = unsafe { ShowWindow(self.side_input, SW_SHOWNA) };
             self.side = Some(p);
@@ -414,10 +430,10 @@ impl App {
             return self.keep(end);
         }
         if let Some(p) = &mut self.panel {
-            p.look(&self.text, self.theme, look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
+            p.look(self.theme, look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
         }
         if let Some(p) = &mut self.side {
-            p.look(&self.text, self.theme, look.seen, &mut self.side_watch, &self.mail, Slot::Side);
+            p.look(self.theme, look.seen, &mut self.side_watch, &self.mail, Slot::Side);
         }
         self.keep(true);
     }
@@ -501,13 +517,13 @@ impl App {
                 // It stands on its lower edge.
                 p.surface.at.1 += before.1 - after.1;
                 p.fit();
-                p.look(&self.text, self.theme, self.desk.look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
+                p.look(self.theme, self.desk.look.seen, &mut self.panel_watch, &self.mail, Slot::Panel);
                 let (at, height) = (p.surface.at, p.scene.view.height);
                 if let Some(s) = &mut self.side {
                     s.scene.view.resize(height);
                     s.surface.at.1 = at.1;
                     s.fit();
-                    s.look(&self.text, self.theme, self.desk.look.seen, &mut self.side_watch, &self.mail, Slot::Side);
+                    s.look(self.theme, self.desk.look.seen, &mut self.side_watch, &self.mail, Slot::Side);
                 }
             }
         }
@@ -720,11 +736,11 @@ impl App {
         let (x, y) = surface.at;
         let area = RECT { left: x, top: y, right: x + w as i32, bottom: y + h as i32 };
         if scene.pill.gone() && !self.theme.solid() {
-            scene.look(behind::grab(area));
+            scene.look(behind::grab(area, scene.scale));
             if !self.desk.look.seen && surface.exclude(true) {
                 let mail = self.mail.clone();
-                let watch = self.pill_watch.get_or_insert_with(|| Watch::start(move |r, b, c| mail.send(Post::Behind(Slot::Pill, r, b, c))));
-                watch.set(Some(area));
+                let watch = self.pill_watch.get_or_insert_with(|| Watch::start(move |s| mail.send(Post::Behind(Slot::Pill, s))));
+                watch.set(Some(Spot { area, scale: scene.scale, glass: None }));
             }
         }
         scene.pill.show(&self.text, n);
@@ -891,18 +907,21 @@ impl App {
                 self.lay();
                 self.fetch();
             }
-            Post::Behind(Slot::Panel, area, b, changed) => {
-                if let Some(p) = self.panel.as_mut().filter(|p| p.area() == area) {
-                    p.scene.look(&self.text, Some(b), changed);
+            Post::Behind(Slot::Panel, s) => {
+                self.panel_watch.iter().for_each(Watch::done);
+                if let Some(p) = &mut self.panel {
+                    p.see(s);
                 }
             }
-            Post::Behind(Slot::Side, area, b, changed) => {
-                if let Some(p) = self.side.as_mut().filter(|p| p.area() == area) {
-                    p.scene.look(&self.text, Some(b), changed);
+            Post::Behind(Slot::Side, s) => {
+                self.side_watch.iter().for_each(Watch::done);
+                if let Some(p) = &mut self.side {
+                    p.see(s);
                 }
             }
-            Post::Behind(Slot::Pill, _, b, _) => {
-                if let Some((scene, surface)) = &mut self.pill {
+            Post::Behind(Slot::Pill, s) => {
+                self.pill_watch.iter().for_each(Watch::done);
+                if let (Some((scene, surface)), Sight::Behind(b)) = (&mut self.pill, s) {
                     scene.look(Some(b));
                     if let Some(patch) = scene.frame(&self.text) {
                         let size = (patch.page.width() as i32, patch.page.height() as i32);
@@ -1021,6 +1040,8 @@ pub fn run(args: &[String]) -> Result<()> {
                 DispatchMessageW(&m);
             }
         }
+        #[cfg(feature = "preview")]
+        let woken = Instant::now();
         for (from, i) in INBOX.take() {
             app.input(from, i)?;
         }
@@ -1031,9 +1052,14 @@ pub fn run(args: &[String]) -> Result<()> {
             return Ok(());
         }
         let now = Instant::now();
-        // After a rest, or a very long frame, motion goes on where it was.
-        let t = last.map_or(1.0 / 120.0, |l| (now - l).as_secs_f32().min(0.04));
-        if app.frame(t)? {
+        // After a rest, or a very long frame, motion goes on where it was and skips nothing.
+        let t = last.map_or(1.0 / 120.0, |l| (now - l).as_secs_f32().min(0.022));
+        let moving = app.frame(t)?;
+        #[cfg(feature = "preview")]
+        if has("--pace") {
+            pace::frame(now, woken);
+        }
+        if moving {
             last = Some(now);
             // Until the screen shows it.
             let _ = unsafe { DwmFlush() };

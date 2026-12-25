@@ -31,6 +31,10 @@ fn main() {
         eprintln!("This build has no preview. Build it with --features preview.");
         std::process::exit(2);
     }
+    #[cfg(all(windows, feature = "preview"))]
+    if args.first().is_some_and(|a| a == "--pace") {
+        return windows::pace::run();
+    }
     #[cfg(windows)]
     if let Err(why) = windows::run(&args) {
         eprintln!("{why}");
