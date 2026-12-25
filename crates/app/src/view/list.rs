@@ -552,7 +552,7 @@ pub struct List {
 
 impl Default for List {
     fn default() -> Self {
-        let at = Spring::new(0.0, 0.2).with(0.085, 1.0);
+        let at = Spring::new(0.0, 0.2);
         let (items, cards, dirty) = (vec![], vec![], vec![]);
         Self { items, cards, fresh: true, view: Rect::default(), tall: 0.0, at, bar: Ease::new(0.0), rest: 0.0, time: 0.0, focus: None, dirty }
     }
@@ -690,7 +690,7 @@ impl List {
     fn scroll(&mut self, to: f32) {
         self.at.goal = to.clamp(0.0, self.most());
         if self.at.moving() {
-            self.bar.go(1.0, 0.1);
+            self.bar = Ease::new(1.0);
             self.rest = 0.0;
         }
     }
@@ -828,8 +828,10 @@ impl List {
     pub fn step(&mut self, text: &Text, t: f32) -> bool {
         self.time += t;
         let scrolling = self.at.moving();
-        let mut on = self.at.step(t);
+        let mut on = scrolling;
         if scrolling {
+            // Right where the wheel is, without gliding there.
+            self.at.jump(self.at.goal);
             self.place(text);
             self.rest = 0.0;
         } else if self.bar.goal() > 0.0 {
@@ -995,9 +997,9 @@ mod tests {
         let mut l = list(&seen, &text);
         while l.step(&text, 0.02) {}
         l.wheel(-100.0);
-        assert!(l.step(&text, 0.01));
+        assert!(l.step(&text, 0.001));
+        assert_eq!(l.at.now, l.most(), "there with the next frame");
         while l.step(&text, 0.02) {}
-        assert_eq!(l.at.now, l.most());
         let last = l.items.last().unwrap();
         assert!(l.view.y + last.top + last.tall - l.at.now <= l.view.y + l.view.h);
         // What scrolled away cannot be pressed any more.
