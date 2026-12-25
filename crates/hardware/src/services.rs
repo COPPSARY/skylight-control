@@ -11,15 +11,15 @@ const CATALOG: &[(&str, &str, &str, bool)] = &[
     ("ASUSLinkNear", "Nearby-device connection", "Stopping can break nearby-device linking and transfer features until restarted.", true),
     ("ASUSLinkRemote", "Remote-device connection", "Stopping can break remote-device linking features until restarted.", true),
     ("ASUSSwitch", "Device migration utility", "Stopping can interrupt the vendor's device migration feature. Finish transfers first.", true),
-    ("ASUSOptimization", "Hotkeys and optimization", "Handles the laptop's special keys alongside Armourless, so a press can act twice.", false),
+    ("ASUSOptimization", "Hotkeys and optimization", "Handles the laptop's special keys alongside Skylight Control, so a press can act twice.", false),
     ("AsHidService", "Hardware input support", "Protected: input and keyboard integration may depend on this service.", false),
     ("AsusAppService", "Vendor app integration", "Protected: shared vendor app features may depend on this service.", false),
-    ("AsusCertService", "Certificate support", "Protected: vendor certificate functionality is not replaced by Armourless.", false),
+    ("AsusCertService", "Certificate support", "Protected: vendor certificate functionality is not replaced by Skylight Control.", false),
     ("ArmouryCrateControlInterface", "Existing control-app interface", "Protected until replacement controls and hotkeys are validated. No automatic removal.", false),
     ("ArmouryCrateService", "Existing control-app service", "Protected until replacement controls and hotkeys are validated. No automatic removal.", false),
 ];
 
-/// Services that fight Armourless over the same keys, and what Armourless takes over when
+/// Services that fight Skylight Control over the same keys, and what Skylight Control takes over when
 /// they are replaced. Replacing stops them and keeps them off after restarts; Restore undoes it.
 const REPLACEABLE: &[(&str, &str)] = &[
     ("ASUSOptimization", "M3, M4, Fn+F4, Fn+F5, the keyboard backlight keys and the screen brightness keys"),
@@ -73,7 +73,7 @@ pub fn validate(id: &str, action: &str, confirmed: bool) -> Result<(), String> {
         return Err("A fresh confirmation is required.".into());
     }
     if matches!(action, "replace" | "restore") {
-        return if REPLACEABLE.iter().any(|(n, _)| *n == id) { Ok(()) } else { Err("Only services that conflict with Armourless can be replaced.".into()) };
+        return if REPLACEABLE.iter().any(|(n, _)| *n == id) { Ok(()) } else { Err("Only services that conflict with Skylight Control can be replaced.".into()) };
     }
     if !matches!(action, "start" | "stop") {
         return Err(

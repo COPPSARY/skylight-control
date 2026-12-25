@@ -1,8 +1,8 @@
-//! Downloads from the maker of the laptop, and devices Windows has no driver for.
+//! New versions of Skylight Control, downloads from the maker of the laptop, and devices Windows has no driver for.
 use super::{run, waits, Edit, Got};
 use crate::control::{ask, Plan, Task};
 use crate::view::list::{body, button, buttons, fact, go, head, switch, text, Item};
-use armourless_glass::icons;
+use control_glass::icons;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::time::SystemTime;
@@ -42,6 +42,14 @@ struct Report {
     preferences: Preferences,
     packages: Vec<Package>,
 }
+/// Skylight Control itself.
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(default)]
+struct App {
+    version: String,
+    new: Option<String>,
+    checked: bool,
+}
 /// A device without a driver.
 #[derive(Clone, Debug, Default, Deserialize)]
 #[serde(default)]
@@ -62,6 +70,7 @@ struct Driver {
 
 #[derive(Default)]
 pub struct Updates {
+    app: Got<App>,
     report: Got<Report>,
     missing: Got<Vec<Missing>>,
     /// What Windows Update has for them.
@@ -85,7 +94,7 @@ fn ago(checked: u64, now: u64) -> String {
 impl Updates {
     /// It may be different since it was last looked at.
     pub fn open(&mut self) {
-        (self.report, self.unfolded) = (Got::Nothing, None);
+        (self.app, self.report, self.unfolded) = (Got::Nothing, Got::Nothing, None);
         // Searching for a driver took a while, so what was found stays.
         if !matches!(self.found, Got::Here(_)) {
             self.missing = Got::Nothing;
@@ -95,6 +104,9 @@ impl Updates {
         if self.report.ask() {
             all.push(("hardware_updates", Value::Null));
         }
+        if self.app.ask() {
+            all.push(("app_update", Value::Null));
+        }
         // Takes seconds, so not before someone looks.
         if self.missing.ask() {
             all.push(("missing_drivers", Value::Null));
@@ -102,6 +114,7 @@ impl Updates {
     }
     pub fn got(&mut self, name: &str, value: Result<Value, String>) {
         match name {
+            "app_update" | "check_app_update" => self.app.take(value),
             "missing_drivers" => self.missing.take(value),
             "search_drivers" => self.found.take(value),
             "install_driver" => {
@@ -119,6 +132,10 @@ impl Updates {
         self.unfolded = (self.unfolded.as_ref() != Some(&id)).then_some(id);
     }
     pub fn count(&self) -> usize {
+        let own = matches!(&self.app, Got::Here(App { new: Some(_), .. })) as usize;
+        own + self.recommended()
+    }
+    fn recommended(&self) -> usize {
         match &self.report {
             Got::Here(r) => r.packages.iter().filter(|p| p.recommended).count(),
             _ => 0,
@@ -127,11 +144,23 @@ impl Updates {
 
     pub fn items(&self, tab: usize, busy: &[Task]) -> Vec<Item> {
         let mut all = vec![];
+        if tab == 0 {
+            self.own(busy, &mut all);
+        }
         let report = match &self.report {
             Got::Here(r) => r,
-            Got::Failed(why) => return vec![text(why).trouble()],
-            _ => return vec![text("Looking\u{2026}")],
+            Got::Failed(why) => {
+                all.push(text(why).trouble());
+                return all;
+            }
+            _ => {
+                all.push(text("Looking\u{2026}"));
+                return all;
+            }
         };
+        if tab == 0 {
+            all.push(head("Your laptop"));
+        }
         self.summary(report, busy, &mut all);
         let mut seen: Vec<&str> = vec![];
         let shown: Vec<&Package> = report.packages.iter().filter(|p| match tab {
@@ -182,10 +211,29 @@ impl Updates {
         all
     }
 
+    fn own(&self, busy: &[Task], all: &mut Vec<Item>) {
+        all.push(head("Skylight Control"));
+        let check = |_| Plan::Run(run("check_app_update", Value::Null, "", ""));
+        let again = |label: &str, note: &str| buttons(label, note, vec![button("Check now")], check).wait(waits(busy, "check_app_update"));
+        all.push(match &self.app {
+            Got::Here(App { version, new: Some(new), .. }) => {
+                let to = new.clone();
+                let mut get = button("Update");
+                get.icon = Some(&icons::DOWNLOAD);
+                buttons(&format!("Version {new}"), &format!("You have {version}. Skylight Control closes and opens again."), vec![get], move |_| {
+                    Plan::Run(run("install_app_update", json!({"version": to}), "Downloading the update\u{2026}", ""))
+                }).wait(waits(busy, "install_app_update"))
+            }
+            Got::Here(a) => again(&format!("Version {}", a.version), if a.checked { "Up to date" } else { "" }),
+            Got::Failed(why) => again("Not checked", why),
+            _ => again("Checking\u{2026}", ""),
+        });
+    }
+
     fn summary(&self, r: &Report, busy: &[Task], all: &mut Vec<Item>) {
         let checking = r.checking || waits(busy, "check_hardware_updates");
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).unwrap_or_default().as_secs();
-        let what = match (checking, r.checked, self.count()) {
+        let what = match (checking, r.checked, self.recommended()) {
             (true, ..) => "Asking ASUS\u{2026}".to_string(),
             (_, None, _) => "Not checked yet".into(),
             (.., 0) => "Up to date".into(),
@@ -310,7 +358,7 @@ mod tests {
         let mut asked = vec![];
         u.wants(&mut asked);
         u.wants(&mut asked);
-        assert_eq!(asked.len(), 2, "each of them once");
+        assert_eq!(asked.len(), 3, "each of them once");
         u.got("hardware_updates", Ok(report()));
         assert_eq!(u.count(), 1);
         let has = |u: &Updates, tab, label: &str| u.items(tab, &[]).iter().filter(|i| i.label == label).count();
@@ -326,6 +374,20 @@ mod tests {
         // Being offline does not forget what is known.
         u.got("check_hardware_updates", Err("offline".into()));
         assert_eq!(u.count(), 1);
+    }
+
+    #[test]
+    fn a_new_version_is_counted_and_installed_as_offered() {
+        use crate::view::list::Answer;
+        let mut u = Updates::default();
+        u.got("app_update", Ok(json!({"version": "0.2.0", "new": null, "checked": true})));
+        assert_eq!(u.count(), 0);
+        u.got("check_app_update", Ok(json!({"version": "0.2.0", "new": "0.3.0", "checked": true})));
+        assert_eq!(u.count(), 1);
+        // Also while nothing is known about the laptop.
+        let items = u.items(0, &[]);
+        let Some(Plan::Run(t)) = items.iter().find(|i| i.label == "Version 0.3.0").unwrap().does(Answer::Pick(0)) else { panic!() };
+        assert_eq!((t.name, t.args), ("install_app_update", json!({"version": "0.3.0"})));
     }
 
     #[test]

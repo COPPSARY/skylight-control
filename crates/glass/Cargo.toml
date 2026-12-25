@@ -1,5 +1,5 @@
 [package]
-name = "armourless-glass"
+name = "control-glass"
 version.workspace = true
 edition.workspace = true
 # Unlike the rest, so that Skylight can use it too.

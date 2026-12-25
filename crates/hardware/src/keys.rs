@@ -1,6 +1,6 @@
 //! Listens for the laptop's own keys (ASUS WMI key events) and does what a key asks for.
 use crate::{brightness, device, display, keyboard, mic};
-use armourless_core::{
+use control_core::{
     action::{asus_key, next_mode, Action},
     event::{self, failed, feedback, Event},
     settings,

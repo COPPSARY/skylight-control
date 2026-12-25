@@ -1,6 +1,6 @@
 //! Everything that touches the laptop, its accessories or the system. It has no
 //! window of its own: requests come in through `requests::call`, and news goes
-//! out through `armourless_core::event`.
+//! out through `control_core::event`.
 #![cfg(windows)]
 
 pub mod accessories;
@@ -28,6 +28,7 @@ pub fn start() {
     downloads::start();
     accessories::start();
     std::thread::spawn(device::reapply_saved);
+    std::thread::spawn(control_core::skylight::renew);
     keys::start();
     automation::start();
 }

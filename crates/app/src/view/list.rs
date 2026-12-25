@@ -4,13 +4,13 @@ use super::board::{self, Board, Face};
 use super::chart::{self, Chart};
 use super::panel::Key;
 use crate::control::Plan;
-use armourless_glass::controls::{Button, Choice, Feel, Pointer, Segments, Slider, Switch, SWITCH};
-use armourless_glass::motion::{Ease, Spring};
-use armourless_glass::paint::{rect, WHITE};
-use armourless_glass::text::{style, Align, Style, Text};
-use armourless_glass::icons::Icon;
-use armourless_glass::theme::ORANGE;
-use armourless_glass::{Colour, Painter, Rect, Theme};
+use control_glass::controls::{Button, Choice, Feel, Pointer, Segments, Slider, Switch, SWITCH};
+use control_glass::motion::{Ease, Spring};
+use control_glass::paint::{rect, WHITE};
+use control_glass::text::{style, Align, Style, Text};
+use control_glass::icons::Icon;
+use control_glass::theme::ORANGE;
+use control_glass::{Colour, Painter, Rect, Theme};
 use std::hash::{Hash, Hasher};
 
 /// Something was done to a row.

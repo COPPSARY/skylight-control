@@ -170,7 +170,7 @@ const MIC_BODY: &str = "M12 3.5 C10.3 3.5 9 4.8 9 6.5 L9 11.5 C9 13.2 10.3 14.5 
     C13.7 14.5 15 13.2 15 11.5 L15 6.5 C15 4.8 13.7 3.5 12 3.5 Z";
 const MIC_STAND: &str = "M6 11.5 C6 15 8.7 17.5 12 17.5 C15.3 17.5 18 15 18 11.5 M12 17.5 L12 20.5";
 
-// ---------- drawn for Armourless, with the same pen ----------
+// ---------- drawn for Skylight Control, with the same pen ----------
 
 /// Three blades around a hub.
 pub const FAN: Icon = Icon {
@@ -218,10 +218,10 @@ pub const SUN: Icon = Icon {
 };
 pub const DOWNLOAD: Icon = Icon { fill: "", line: "M12 4 L12 14.6 M7.2 10.2 L12 15 L16.8 10.2 M5 19.4 L19 19.4", pen: (0.0, 2.2) };
 pub const POWER: Icon = Icon { fill: "", line: "M12 3.6 L12 11.4 M7.4 6.4 C2.6 10 4.4 19.4 12 19.4 C19.6 19.4 21.4 10 16.6 6.4", pen: (0.0, 2.1) };
-/// Armourless: a shield with an A in it.
-pub const SHIELD: Icon = Icon {
-    fill: "", pen: (0.0, 1.8),
-    line: "M12 3 L19.6 5.6 L19.6 11.4 C19.6 16 16.6 19.4 12 21.2 C7.4 19.4 4.4 16 4.4 11.4 L4.4 5.6 Z M8.8 15.4 L12 8 L15.2 15.4 M10 13 L14 13",
+/// Skylight Control: the two leaves of Skylight, as two switches.
+pub const MARK: Icon = Icon {
+    line: "", pen: (0.0, 0.0),
+    fill: "M21 3 L21 7.26 C21 9.62 19.09 11.53 16.74 11.53 L3 11.53 C3 6.82 6.82 3 11.53 3 Z M18.99 7.26 C18.99 6.02 17.98 5.01 16.74 5.01 C15.49 5.01 14.49 6.02 14.49 7.26 C14.49 8.51 15.49 9.51 16.74 9.51 C17.98 9.51 18.99 8.51 18.99 7.26 Z M3 21 L3 16.74 C3 14.38 4.91 12.47 7.26 12.47 L21 12.47 C21 17.18 17.18 21 12.47 21 Z M9.51 16.74 C9.51 15.49 8.51 14.49 7.26 14.49 C6.02 14.49 5.01 15.49 5.01 16.74 C5.01 17.98 6.02 18.99 7.26 18.99 C8.51 18.99 9.51 17.98 9.51 16.74 Z",
 };
 
 pub const ALL: &[(&str, &Icon)] = &[
@@ -269,7 +269,7 @@ pub const ALL: &[(&str, &Icon)] = &[
     ("SUN", &SUN),
     ("DOWNLOAD", &DOWNLOAD),
     ("POWER", &POWER),
-    ("SHIELD", &SHIELD),
+    ("MARK", &MARK),
 ];
 
 #[cfg(test)]

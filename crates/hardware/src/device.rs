@@ -1,10 +1,10 @@
 //! Laptop state and controls. Every write goes through here, serialized by LOCK.
 use crate::acpi::*;
-use armourless_core::{settings, state::{Gpu, State, SILENT, TURBO}};
+use control_core::{settings, state::{Gpu, State, SILENT, TURBO}};
 use std::sync::{Mutex, OnceLock};
 
 static LOCK: Mutex<()> = Mutex::new(());
-/// MUX value seen when Armourless started; a different current value means a restart is pending.
+/// MUX value seen when Skylight Control started; a different current value means a restart is pending.
 static BOOT_MUX: OnceLock<Option<u32>> = OnceLock::new();
 
 pub fn model() -> String {
@@ -53,7 +53,7 @@ pub fn state() -> State {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
     let saved = settings::load();
     let (battery, ac) = power();
-    let mut s = State { model: model(), battery, ac, display: crate::display::current(), power: crate::battery::read(), autostart: crate::startup::enabled(), skylight: armourless_core::skylight::added(), ..Default::default() };
+    let mut s = State { model: model(), battery, ac, display: crate::display::current(), power: crate::battery::read(), autostart: crate::startup::enabled(), skylight: control_core::skylight::added(), ..Default::default() };
     s.auto_hz = saved.auto_hz;
     s.auto_gpu = saved.auto_gpu;
     s.custom_fans = saved.mode.is_some_and(|m| saved.fan_curves.contains_key(&m.to_string()));

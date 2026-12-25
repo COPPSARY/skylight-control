@@ -1,7 +1,7 @@
 //! What a touch leads to: do it, ask first, or say why not.
 use crate::desk::Edit;
 use crate::view::panel::{Act, What};
-use armourless_core::state::{mode_name, Gpu, State};
+use control_core::state::{mode_name, Gpu, State};
 use serde_json::{json, Value};
 
 /// A request for the hardware, and what to show meanwhile.
@@ -122,7 +122,7 @@ pub fn asked(name: &str, data: &Value, s: &State) -> Plan {
 pub fn beside(name: &str) -> bool {
     matches!(
         name,
-        "check_hardware_updates" | "set_hardware_preferences" | "download_hardware_update" | "search_drivers"
+        "check_app_update" | "install_app_update" | "check_hardware_updates" | "set_hardware_preferences" | "download_hardware_update" | "search_drivers"
             | "install_driver" | "open_support" | "apply_device" | "set_device_rules" | "backup_profile" | "load_profile"
             | "set_audio" | "apply_q45"
     )

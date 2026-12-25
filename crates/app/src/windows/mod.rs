@@ -1,4 +1,4 @@
-//! Armourless on Windows: one thread draws, and only while something moves.
+//! Skylight Control on Windows: one thread draws, and only while something moves.
 mod behind;
 mod link;
 #[cfg(feature = "preview")]
@@ -12,11 +12,11 @@ use crate::scene::{pixels, PillScene, Scene, View};
 use crate::view::panel::{Act, Key, Panel, AIR};
 use crate::view::pill::Pill;
 use crate::view::side::{self, Side};
-use armourless_core::event::{Event, Notice};
-use armourless_core::state::State;
-use armourless_glass::controls::{Point, Pointer};
-use armourless_glass::text::Text;
-use armourless_glass::Theme;
+use control_core::event::{Event, Notice};
+use control_core::state::State;
+use control_glass::controls::{Point, Pointer};
+use control_glass::text::Text;
+use control_glass::Theme;
 use behind::{Sight, Spot, Watch};
 use serde_json::Value;
 use std::cell::RefCell;
@@ -67,6 +67,10 @@ enum Input {
     /// The taskbar is new and knows no icons.
     Taskbar,
     Again,
+    /// Alt and F4.
+    Close,
+    /// Windows or the setup ends the program.
+    End,
     Shortcut(usize),
 }
 
@@ -143,6 +147,12 @@ unsafe extern "system" fn input(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESUL
             WM_SETTINGCHANGE => tell(Input::Settings),
             WM_TRAY => tell(Input::Tray(l.0 as u32)),
             WM_AGAIN => tell(Input::Again),
+            WM_CLOSE => tell(Input::Close),
+            WM_ENDSESSION if w.0 != 0 => {
+                tell(Input::End);
+                // This one is not in the queue, so it wakes nobody.
+                let _ = PostMessageW(Some(h), WM_WAKE, WPARAM(0), LPARAM(0));
+            }
             WM_HOTKEY => tell(Input::Shortcut(w.0)),
             _ if Some(&m) == TASKBAR.get() => tell(Input::Taskbar),
             WM_DISPLAYCHANGE | WM_DPICHANGED => tell(Input::Screen),
@@ -326,7 +336,7 @@ impl App {
         // The answer opens it when there was none before.
         let Some(state) = self.state.clone() else { return Ok(()) };
         let panel = Panel::new(state);
-        let mut p = Pane::new(panel, self.theme, scale, w!("Armourless"), self.input)?;
+        let mut p = Pane::new(panel, self.theme, scale, w!("Skylight Control"), self.input)?;
         let (w, h) = p.size();
         let air = ((AIR - GAP) * scale) as i32;
         p.surface.at = self.place.unwrap_or((work.right - w + air, work.bottom - h + air));
@@ -366,7 +376,7 @@ impl App {
             let (Some(panel), Some((at, left))) = (&self.panel, self.beside()) else { return Ok(()) };
             let (height, scale) = (panel.scene.view.height, panel.scene.scale);
             let view = Side::new(self.text.clone(), self.desk.page(), height, left);
-            let mut p = Pane::new(view, self.theme, scale, w!("Armourless details"), self.side_input)?;
+            let mut p = Pane::new(view, self.theme, scale, w!("Skylight Control details"), self.side_input)?;
             p.surface.at = at;
             p.look(self.theme, self.desk.look.seen, &mut self.side_watch, &self.mail, Slot::Side);
             p.raise(&self.text)?;
@@ -443,7 +453,7 @@ impl App {
         if end && !self.play {
             let look = self.desk.look;
             std::thread::spawn(move || {
-                armourless_core::settings::update(|s| (s.black, s.seen) = (Some(look.black), look.seen));
+                control_core::settings::update(|s| (s.black, s.seen) = (Some(look.black), look.seen));
             });
         }
     }
@@ -687,7 +697,7 @@ impl App {
                 }
                 p.scene.view.say(what);
             }
-            (_, Some((why, true))) => armourless_core::event::failed(why),
+            (_, Some((why, true))) => control_core::event::failed(why),
             _ => {}
         }
     }
@@ -726,7 +736,7 @@ impl App {
     fn notice(&mut self, n: &Notice) -> Result<()> {
         let (whole, _, scale) = screen();
         if self.pill.is_none() {
-            let mut surface = Surface::new(w!("Armourless indicator"))?;
+            let mut surface = Surface::new(w!("Skylight Control indicator"))?;
             let (w, _) = pixels(Pill::size(), scale);
             let below = if island() { (44.0 * scale) as i32 } else { 0 };
             surface.at = ((whole.left + whole.right - w as i32) / 2, whole.top + below);
@@ -758,6 +768,7 @@ impl App {
             Event::Notice(n) => self.notice(&n)?,
             Event::Show => self.show()?,
             Event::Toggle => self.toggle()?,
+            Event::Quit => self.quit = true,
             Event::Changed if self.panel.is_some() => self.read(),
             Event::Ask(name, data) => {
                 self.asked.push((name, data));
@@ -811,6 +822,8 @@ impl App {
             Input::Settings => self.tray.iter().for_each(Tray::update),
             Input::Taskbar => self.tray.iter().for_each(Tray::again),
             Input::Again => self.show()?,
+            Input::Close => self.close(),
+            Input::End => self.quit = true,
             Input::Shortcut(id) => tray::pressed(id),
             Input::Tray(WM_LBUTTONUP) => self.toggle()?,
             Input::Tray(WM_RBUTTONUP) => match self.tray.as_ref().and_then(Tray::menu) {
@@ -957,7 +970,7 @@ impl App {
 
 /// Things the program is started for that need no window. The code it ends with.
 fn errand(args: &[String]) -> Option<i32> {
-    use armourless_hardware::{device, downloads, services};
+    use control_hardware::{device, downloads, services};
     let is = |name: &str| args.first().is_some_and(|a| a == name);
     if is("--missing-driver") {
         // The rest counts from the name of the program.
@@ -968,6 +981,10 @@ fn errand(args: &[String]) -> Option<i32> {
     if is("--service-action") {
         let ok = args.len() == 4 && args[3] == "--confirmed" && services::change(&args[2], &args[1], true).is_ok();
         return Some(!ok as i32);
+    }
+    if is("--leave") {
+        control_core::skylight::leave();
+        return Some(0);
     }
     if is("--probe") {
         device::probe();
@@ -990,29 +1007,33 @@ pub fn run(args: &[String]) -> Result<()> {
         return Ok(());
     }
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
-    register(w!("ArmourlessInput"), Some(input));
+    register(w!("SkylightControlInput"), Some(input));
     let style = WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW;
     let make = || unsafe {
         let h = CreateWindowExW(
-            style, w!("ArmourlessInput"), w!("Armourless"), WS_POPUP, 0, 0, 1, 1, None, None, Some(instance()), None,
+            style, w!("SkylightControlInput"), w!("Skylight Control"), WS_POPUP, 0, 0, 1, 1, None, None, Some(instance()), None,
         )?;
         // Invisible, but it still receives the mouse.
         SetLayeredWindowAttributes(h, COLORREF(0), 1, LWA_ALPHA)?;
         Ok::<_, windows::core::Error>(h)
     };
     let (window, side_input) = (make()?, make()?);
-    let saved = if play { Default::default() } else { armourless_core::settings::load() };
+    if !play {
+        control_core::paths::adopt();
+        control_core::skylight::renew();
+    }
+    let saved = if play { Default::default() } else { control_core::settings::load() };
     let black = saved.black.unwrap_or(Theme::default().black).clamp(0.0, 1.0);
     let look = Look { black, seen: saved.seen || has("--seen") };
     let (send, post) = channel();
     let mail = Mail(send, window.0 as isize);
     let events = mail.clone();
-    armourless_core::event::listen(move |e| events.send(Post::Event(e)));
+    control_core::event::listen(move |e| events.send(Post::Event(e)));
     #[cfg(feature = "preview")]
     let pretend: Ask = if has("--real") { crate::shot::look } else { crate::shot::pretend };
     #[cfg(not(feature = "preview"))]
     let pretend: Ask = |_, _| Err(String::new());
-    let real: Ask = armourless_hardware::requests::call;
+    let real: Ask = control_hardware::requests::call;
     let mut app = App {
         text: Rc::new(Text::new()), theme: Theme { black }, mail, post, input: window, panel: None, panel_watch: None, side_input, side: None, side_watch: None,
         desk: Desk::new(look), drag: None, pill: None,
@@ -1029,8 +1050,8 @@ pub fn run(args: &[String]) -> Result<()> {
         let _ = TASKBAR.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
         app.tray = Some(Tray::new(window));
         tray::shortcuts(window);
-        armourless_hardware::start();
-        link::listen(armourless_hardware::requests::call);
+        control_hardware::start();
+        link::listen(control_hardware::requests::call);
     }
     app.show()?;
     let mut last: Option<Instant> = None;

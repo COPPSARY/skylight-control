@@ -2,7 +2,7 @@
 use super::{index, run, waits, Edit, Got};
 use crate::control::{ask, Plan, Task};
 use crate::view::list::{self, body, button, buttons, fact, go, head, pick, slide, switch, text, Item};
-use armourless_glass::icons::{self, Icon};
+use control_glass::icons::{self, Icon};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 

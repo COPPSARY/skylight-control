@@ -11,12 +11,12 @@ const run = (...args) => {
   if (status !== 0) process.exit(status ?? 1);
 };
 const command = process.argv.slice(2);
-run("build", "-q", "-t", "armourless-linux", `${root}/docker`);
+run("build", "-q", "-t", "skylight-control-linux", `${root}/docker`);
 run(
   "run", "--rm",
   "-v", `${root}:/src:ro`,
-  "-v", "armourless-target:/target",
-  "-v", "armourless-registry:/home/dev/.cargo/registry",
-  "armourless-linux",
+  "-v", "skylight-control-target:/target",
+  "-v", "skylight-control-registry:/home/dev/.cargo/registry",
+  "skylight-control-linux",
   ...(command.length ? command : ["cargo", "test", "--locked", "--workspace"]),
 );

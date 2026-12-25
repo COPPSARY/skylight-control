@@ -1,4 +1,4 @@
-//! What Armourless knows without asking the computer: settings, limits, key
+//! What Skylight Control knows without asking the computer: settings, limits, key
 //! actions and the messages its parts send each other. Builds everywhere.
 pub mod action;
 pub mod command;

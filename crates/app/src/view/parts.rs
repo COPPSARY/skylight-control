@@ -1,12 +1,12 @@
 //! Small parts that several views use.
 use crate::control::{Question, Task};
-use armourless_glass::controls::{Button, Pointer};
-use armourless_glass::layer::Layer;
-use armourless_glass::motion::{Spring, SWAP};
-use armourless_glass::paint::{rect, WHITE};
-use armourless_glass::text::{style, Align, Style, Text};
-use armourless_glass::theme::{CORNER, ORANGE};
-use armourless_glass::{Colour, Material, Painter, Rect, Shadow, Theme};
+use control_glass::controls::{Button, Pointer};
+use control_glass::layer::Layer;
+use control_glass::motion::{Spring, SWAP};
+use control_glass::paint::{rect, WHITE};
+use control_glass::text::{style, Align, Style, Text};
+use control_glass::theme::{CORNER, ORANGE};
+use control_glass::{Colour, Material, Painter, Rect, Shadow, Theme};
 
 /// Text that turns into other text.
 #[derive(Default)]
@@ -194,7 +194,7 @@ mod tests {
     use super::*;
     use crate::control::{plan, Plan};
     use crate::view::panel::Act;
-    use armourless_core::state::{Gpu, State};
+    use control_core::state::{Gpu, State};
 
     #[test]
     fn a_question_opens_answers_and_goes() {

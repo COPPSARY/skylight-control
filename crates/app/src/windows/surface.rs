@@ -88,10 +88,10 @@ pub struct Surface {
 
 impl Surface {
     pub fn new(title: PCWSTR) -> Result<Self> {
-        register(w!("ArmourlessGlass"), Some(plain));
+        register(w!("SkylightControlGlass"), Some(plain));
         let style = WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
         let window = unsafe {
-            CreateWindowExW(style, w!("ArmourlessGlass"), title, WS_POPUP, 0, 0, 0, 0, None, None, Some(instance()), None)?
+            CreateWindowExW(style, w!("SkylightControlGlass"), title, WS_POPUP, 0, 0, 0, 0, None, None, Some(instance()), None)?
         };
         Ok(Self { window, sheet: None, at: (0, 0) })
     }
@@ -115,7 +115,7 @@ impl Surface {
             let (wide, tall) = (patch.page.width() as i32, patch.page.height() as i32);
             let from: &[[u8; 4]] = patch.page.data().as_chunks().0;
             for (n, row) in from.chunks_exact(wide as usize).enumerate() {
-                armourless_glass::layer::swapped(sheet.row(x, y + n as i32, wide), row);
+                control_glass::layer::swapped(sheet.row(x, y + n as i32, wide), row);
             }
             dirty = RECT {
                 left: dirty.left.min(x), top: dirty.top.min(y),

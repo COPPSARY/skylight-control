@@ -1,4 +1,4 @@
-//! What others can ask of a running Armourless: `armourless set mode silent`, or a
+//! What others can ask of a running Skylight Control: `skylight-control set mode silent`, or a
 //! button on its card in Skylight.
 use crate::action::Action;
 use crate::state::{mode_name, Gpu, State, BALANCED, SILENT, TURBO};
@@ -14,12 +14,12 @@ pub enum Command {
     Do(Action),
 }
 
-pub const USAGE: &str = "armourless                                    opens the panel
-armourless show                               the same, if it is running
-armourless set mode silent|balanced|turbo
-armourless set gpu eco|standard|ultimate      asks in the panel first
-armourless status                             prints all readings as JSON
-armourless card                               prints a card for Skylight";
+pub const USAGE: &str = "skylight-control                                    opens the panel
+skylight-control show                               the same, if it is running
+skylight-control set mode silent|balanced|turbo
+skylight-control set gpu eco|standard|ultimate      asks in the panel first
+skylight-control status                             prints all readings as JSON
+skylight-control card                               prints a card for Skylight";
 
 impl Command {
     /// None if it is none of these.
@@ -61,7 +61,7 @@ pub fn card(s: &State) -> Value {
     });
     let fans = both(s.cpu_fan, s.gpu_fan, " rpm").map(|f| format!("Fans {f}"));
     let mode = s.mode.filter(|_| s.mode_supported);
-    let title = mode.map_or("Armourless", mode_name);
+    let title = mode.map_or("Skylight Control", mode_name);
     let icon = match mode {
         Some(SILENT) => "leaf",
         Some(TURBO) => "bolt",
@@ -101,12 +101,12 @@ mod tests {
         assert_eq!(c["lines"], json!(["Fans 2400 rpm and 2600 rpm", "Battery 80%, not plugged in"]));
         let ids: Vec<&str> = c["actions"].as_array().unwrap().iter().map(|a| a["id"].as_str().unwrap()).collect();
         assert_eq!(ids, ["set mode silent", "set mode turbo", "show"]);
-        // Every button is something Armourless understands.
+        // Every button is something Skylight Control understands.
         for id in ids {
             assert!(Command::read(&id.split(' ').collect::<Vec<_>>()).is_some(), "{id}");
         }
         // A laptop that tells nothing still has a card.
         let c = card(&State::default());
-        assert_eq!((&c["title"], c["actions"].as_array().unwrap().len()), (&"Armourless".into(), 1));
+        assert_eq!((&c["title"], c["actions"].as_array().unwrap().len()), (&"Skylight Control".into(), 1));
     }
 }

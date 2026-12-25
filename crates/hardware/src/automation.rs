@@ -1,6 +1,6 @@
 //! Plugged in / on battery rules: per-source mode, auto refresh rate, Optimized GPU.
 use crate::{device, display};
-use armourless_core::{event::{self, Event}, settings, state::{mode_name, Gpu}};
+use control_core::{event::{self, Event}, settings, state::{mode_name, Gpu}};
 use serde_json::Value;
 use std::{sync::{mpsc::{channel, Receiver, Sender}, OnceLock}, time::Duration};
 

@@ -1,11 +1,11 @@
-//! How `armourless set mode silent` or a card in Skylight reaches the Armourless that
+//! How `skylight-control set mode silent` or a card in Skylight reaches the Skylight Control that
 //! runs. It waits on a pipe that only this user can write to, which costs nothing.
 use super::Ask;
-use armourless_core::action::Action;
-use armourless_core::command::{card, Command, USAGE};
-use armourless_core::event::{failed, post, Event};
-use armourless_core::state::State;
-use armourless_hardware::keys;
+use control_core::action::Action;
+use control_core::command::{card, Command, USAGE};
+use control_core::event::{failed, post, Event};
+use control_core::state::State;
+use control_hardware::keys;
 use serde_json::{json, Value};
 use std::fs::File;
 use std::io::{Read, Write};
@@ -27,7 +27,7 @@ const LONGEST: usize = 200;
 fn name() -> String {
     let mut session = 0;
     let _ = unsafe { ProcessIdToSessionId(std::process::id(), &mut session) };
-    format!(r"\\.\pipe\armourless-{session}")
+    format!(r"\\.\pipe\skylight-control-{session}")
 }
 
 fn open(name: &str, first: bool) -> windows::core::Result<File> {
@@ -78,7 +78,7 @@ fn state(ask: Ask) -> Result<State, String> {
 fn answer(ask: Ask, text: &str) -> Value {
     let words: Vec<&str> = text.split_whitespace().collect();
     match Command::read(&words) {
-        Some(Command::Card) => state(ask).map_or_else(|why| json!({"title": "Armourless", "text": why, "icon": "alert"}), |s| card(&s)),
+        Some(Command::Card) => state(ask).map_or_else(|why| json!({"title": "Skylight Control", "text": why, "icon": "alert"}), |s| card(&s)),
         Some(Command::Status) => state(ask).map_or_else(|why| json!({"error": why}), |s| json!(s)),
         Some(Command::Show) => {
             post(Event::Show);
@@ -104,7 +104,7 @@ fn answer(ask: Ask, text: &str) -> Value {
     }
 }
 
-/// None if Armourless does not run.
+/// None if Skylight Control does not run.
 fn ask(name: &str, text: &str) -> Option<String> {
     let mut pipe = None;
     for _ in 0..20 {
@@ -155,7 +155,7 @@ pub fn command(args: &[String]) -> Option<i32> {
             println!("{}", json!({"hidden": true}));
             return Some(0);
         }
-        eprintln!("Armourless is not running.");
+        eprintln!("Skylight Control is not running.");
         return Some(1);
     };
     let read = serde_json::from_str::<Value>(&reply).unwrap_or_default();
@@ -176,7 +176,7 @@ mod tests {
 
     #[test]
     fn questions_get_answers_one_and_many() {
-        let name = format!(r"\\.\pipe\armourless-test-{}", std::process::id());
+        let name = format!(r"\\.\pipe\skylight-control-test-{}", std::process::id());
         assert_eq!(ask(&name, "card"), None, "nobody is there yet");
         serve(name.clone(), |text| json!({"heard": text, "long": "x".repeat(20_000)}));
         std::thread::sleep(Duration::from_millis(100));

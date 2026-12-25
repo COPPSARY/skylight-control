@@ -1,8 +1,8 @@
 //! What is on the screen behind a window, for glass. It never leaves memory.
 use crate::scene::{backdrop, Area, Behind, Glass, Patch};
 use super::surface::Sheet;
-use armourless_glass::text::Text;
-use armourless_glass::Backdrop;
+use control_glass::text::Text;
+use control_glass::Backdrop;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
@@ -202,7 +202,7 @@ impl Eye {
         }
         let mut pixels = vec![[0u8; 4]; (w * h) as usize];
         for (y, row) in pixels.chunks_exact_mut(w as usize).enumerate() {
-            armourless_glass::layer::opaque(row, sheet.row(0, y as i32, w));
+            control_glass::layer::opaque(row, sheet.row(0, y as i32, w));
         }
         Some((pixels, (w as usize, h as usize)))
     }

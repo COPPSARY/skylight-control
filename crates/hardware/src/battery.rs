@@ -1,6 +1,6 @@
 //! Battery details straight from the Windows battery driver (same source as `powercfg /batteryreport`).
 mod imp {
-    use armourless_core::state::Battery;
+    use control_core::state::Battery;
     use std::ffi::c_void;
     use windows::core::{GUID, PCWSTR};
     use windows::Win32::Devices::DeviceAndDriverInstallation::*;

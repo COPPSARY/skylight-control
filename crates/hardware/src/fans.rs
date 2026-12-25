@@ -1,7 +1,7 @@
 //! Custom fan curves per mode. The firmware restores its factory curve whenever the
 //! mode changes, so they are sent again after every mode change and at startup.
 use crate::acpi::*;
-use armourless_core::{fans::*, settings};
+use control_core::{fans::*, settings};
 
 /// Our modes are 0 Balanced, 1 Turbo, 2 Silent; the firmware's curve table swaps the last two.
 fn firmware_index(mode: u32) -> u32 {

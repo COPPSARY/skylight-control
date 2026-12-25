@@ -1,8 +1,8 @@
 //! The keys of a keyboard, to choose some of them. Going over more with the button down takes them along.
-use armourless_glass::controls::Pointer;
-use armourless_glass::paint::{rect, WHITE};
-use armourless_glass::text::{style, Align};
-use armourless_glass::{Painter, Rect};
+use control_glass::controls::Pointer;
+use control_glass::paint::{rect, WHITE};
+use control_glass::text::{style, Align};
+use control_glass::{Painter, Rect};
 
 const ROWS: [&str; 6] = [
     "Esc F1 F2 F3 F4 F5 F6 F7 F8 F9 F10 F11 F12",
@@ -156,7 +156,7 @@ impl Board {
                 p.fill(rect(r.x + 5.0, r.y + r.h - 4.6, r.w - 10.0, 2.0), 1.0, c.map(|v| v as f32 / 255.0), 1.0);
             }
             if face.changed {
-                p.fill(rect(r.x + r.w - 6.5, r.y + 2.8, 3.6, 3.6), 1.8, armourless_glass::theme::BLUE, 1.0);
+                p.fill(rect(r.x + r.w - 6.5, r.y + 2.8, 3.6, 3.6), 1.8, control_glass::theme::BLUE, 1.0);
             }
             if near && self.by_keys {
                 p.ring(r, 6.0, WHITE, 0.85);

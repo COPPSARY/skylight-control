@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $missing = @(Get-CimInstance -Query 'SELECT Name, HardwareID, CompatibleID FROM Win32_PnPEntity WHERE Present = TRUE AND ConfigManagerErrorCode = 28')
 if (!$missing.Count) { if ($install) {exit 10}; '[]'; exit 0 }
 $session = New-Object -ComObject Microsoft.Update.Session
-$session.ClientApplicationID = 'Armourless'
+$session.ClientApplicationID = 'Skylight Control'
 $searcher = $session.CreateUpdateSearcher()
 $search = $searcher.Search("IsInstalled=0 and IsHidden=0 and Type='Driver'")
 if ($search.ResultCode -ne 2) { exit 11 }

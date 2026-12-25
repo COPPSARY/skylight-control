@@ -1,9 +1,9 @@
 //! An equaliser. Every band is a point that goes up and down.
-use armourless_glass::controls::Pointer;
-use armourless_glass::motion::{Ease, Spring};
-use armourless_glass::paint::{rect, WHITE};
-use armourless_glass::text::{style, Align};
-use armourless_glass::{Painter, Rect};
+use control_glass::controls::Pointer;
+use control_glass::motion::{Ease, Spring};
+use control_glass::paint::{rect, WHITE};
+use control_glass::text::{style, Align};
+use control_glass::{Painter, Rect};
 
 pub const TALL: f32 = 196.0;
 const NAMES: [&str; 8] = ["100", "200", "400", "800", "1.6k", "3.2k", "6.4k", "12.8k"];

@@ -2,8 +2,9 @@
 mod catalog;
 pub mod drivers;
 mod network;
+pub mod upgrade;
 
-use armourless_core::{
+use control_core::{
     event, paths,
     settings::{self, Checks as Preferences},
 };

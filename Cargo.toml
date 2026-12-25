@@ -5,10 +5,10 @@ members = ["crates/*"]
 exclude = ["src-tauri"]
 
 [workspace.package]
-version = "0.1.2"
+version = "0.2.0"
 edition = "2021"
 license = "GPL-3.0-only"
-repository = "https://github.com/nithkidd/Armourless"
+repository = "https://github.com/COPPSARY/skylight-control"
 publish = false
 
 [profile.release]
@@ -19,11 +19,11 @@ panic = "abort"
 strip = true
 
 # Draws in software and has to keep up with the screen, so speed comes first here.
-[profile.release.package.armourless-glass]
+[profile.release.package.control-glass]
 opt-level = 3
 
 # What it calls ends up inside its own functions, and would be made small there.
-[profile.release.package.armourless-app]
+[profile.release.package.control-app]
 opt-level = 3
 
 [profile.release.package.tiny-skia]
@@ -40,7 +40,7 @@ codegen-units = 16
 incremental = true
 
 # Tests and the picture sheet are not worth waiting for either.
-[profile.dev.package.armourless-glass]
+[profile.dev.package.control-glass]
 opt-level = 2
 
 [profile.dev.package.tiny-skia]

@@ -1,11 +1,11 @@
 //! Fan speed over temperature. Points can be dragged, and never below what is safe.
-use armourless_core::fans::Curves;
-use armourless_glass::controls::Pointer;
-use armourless_glass::motion::{Ease, Spring};
-use armourless_glass::paint::{rect, WHITE};
-use armourless_glass::text::{style, Align, Style};
-use armourless_glass::theme::{BLUE, ORANGE};
-use armourless_glass::{Colour, Material, Painter, Rect, Shadow, Theme};
+use control_core::fans::Curves;
+use control_glass::controls::Pointer;
+use control_glass::motion::{Ease, Spring};
+use control_glass::paint::{rect, WHITE};
+use control_glass::text::{style, Align, Style};
+use control_glass::theme::{BLUE, ORANGE};
+use control_glass::{Colour, Material, Painter, Rect, Shadow, Theme};
 
 pub const TALL: f32 = 172.0;
 const AXIS: Style = style(10.5, 480.0, Align::Center);

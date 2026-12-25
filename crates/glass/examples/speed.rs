@@ -1,8 +1,8 @@
-//! How long drawing takes: cargo run --release -p armourless-glass --example speed
-use armourless_glass::controls::{Choice, Segments};
-use armourless_glass::paint::{rect, WHITE};
-use armourless_glass::text::{style, Align, Text};
-use armourless_glass::{icons, theme, Backdrop, Material, Painter, Pixmap, Theme};
+//! How long drawing takes: cargo run --release -p control-glass --example speed
+use control_glass::controls::{Choice, Segments};
+use control_glass::paint::{rect, WHITE};
+use control_glass::text::{style, Align, Text};
+use control_glass::{icons, theme, Backdrop, Material, Painter, Pixmap, Theme};
 use std::time::Instant;
 
 fn time(name: &str, mut what: impl FnMut()) {

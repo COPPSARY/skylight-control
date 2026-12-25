@@ -1,14 +1,14 @@
 //! Says for a moment what a key just did, at the top of the screen.
-use armourless_core::event::Notice;
-use armourless_core::state::{SILENT, TURBO};
-use armourless_glass::controls::Point;
-use armourless_glass::icons::{self, Icon};
-use armourless_glass::layer::{self, Layer};
-use armourless_glass::motion::{Spring, SWAP};
-use armourless_glass::paint::{rect, WHITE};
-use armourless_glass::text::{style, Align, Style, Text};
-use armourless_glass::theme::{GREEN, ORANGE, RED};
-use armourless_glass::{Backdrop, Colour, Painter, Pixmap, Rect, Theme};
+use control_core::event::Notice;
+use control_core::state::{SILENT, TURBO};
+use control_glass::controls::Point;
+use control_glass::icons::{self, Icon};
+use control_glass::layer::{self, Layer};
+use control_glass::motion::{Spring, SWAP};
+use control_glass::paint::{rect, WHITE};
+use control_glass::text::{style, Align, Style, Text};
+use control_glass::theme::{GREEN, ORANGE, RED};
+use control_glass::{Backdrop, Colour, Painter, Pixmap, Rect, Theme};
 
 const HEIGHT: f32 = 46.0;
 const SIDE: f32 = 17.0;

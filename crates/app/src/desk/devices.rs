@@ -4,8 +4,8 @@ use super::{hue, hue_of, index, run, waits, Edit, Got, COLOURS};
 use crate::control::{Plan, Task};
 use crate::view::board::{self, Face};
 use crate::view::list::{self, button, buttons, chips, dots, fact, go, head, pick, slide, switch, text, Item};
-use armourless_core::settings::Rules;
-use armourless_glass::icons::{self, Icon};
+use control_core::settings::Rules;
+use control_glass::icons::{self, Icon};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
@@ -546,7 +546,7 @@ impl Devices {
             all.push(pick("Speed", "", &["Slow", "Medium", "Fast"], Some(l.speed as usize), move |i| set.light(|l| l.speed = i as u8)));
         }
         if !l.keys.is_empty() {
-            all.push(text("Colours of single keys need Armourless running. It sets them again whenever the keyboard connects."));
+            all.push(text("Colours of single keys need Skylight Control running. It sets them again whenever the keyboard connects."));
         }
         all.push(head("By itself"));
         all.push(self.rule(d, busy, "Follow the laptop's lighting", "", d.rules.sync, |r, on| r.sync = on));
@@ -570,7 +570,7 @@ impl Devices {
         buttons(&what, "", vec![button("Clear")], |_| Plan::Edit(Edit::Device(Step::Clear)))
     }
 
-    /// Kept by Armourless and not on the device, so it applies at once.
+    /// Kept by Skylight Control and not on the device, so it applies at once.
     fn rule(&self, d: &Accessory, busy: &[Task], label: &str, note: &str, on: bool, set: fn(&mut Rules, bool)) -> Item {
         let (id, rules) = (d.id.clone(), d.rules.clone());
         let blocked = self.edited || waits(busy, "apply_device");

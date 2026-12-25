@@ -1,9 +1,9 @@
 //! The icon next to the clock, its menu, and shortcuts that work everywhere.
-use armourless_core::action::SHORTCUTS;
-use armourless_glass::icons;
-use armourless_glass::paint::ink;
-use armourless_glass::Pixmap;
-use armourless_hardware::{keys, startup};
+use control_core::action::SHORTCUTS;
+use control_glass::icons;
+use control_glass::paint::ink;
+use control_glass::Pixmap;
+use control_hardware::{keys, startup};
 use windows::core::{w, Result, PCSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
@@ -40,7 +40,7 @@ fn icon() -> Option<HICON> {
     let side = unsafe { GetSystemMetrics(SM_CXSMICON) }.max(16);
     let mut p = Pixmap::new(side as u32, side as u32)?;
     let c = if light() { [0.0; 3] } else { [1.0; 3] };
-    icons::draw(&mut p.as_mut(), &icons::SHIELD, side as f32, &ink(c, 1.0), Default::default());
+    icons::draw(&mut p.as_mut(), &icons::MARK, side as f32, &ink(c, 1.0), Default::default());
     let mut pixels: Vec<[u8; 4]> = p.data().as_chunks().0.to_vec();
     for p in &mut pixels {
         // Icons want colours that are not dimmed by their alpha yet.
@@ -73,7 +73,7 @@ impl Tray {
         let mut data = self.data();
         data.uFlags = NIF_ICON | NIF_TIP | NIF_MESSAGE | NIF_SHOWTIP;
         data.uCallbackMessage = WM_TRAY;
-        for (to, c) in data.szTip.iter_mut().zip("Armourless".encode_utf16()) {
+        for (to, c) in data.szTip.iter_mut().zip("Skylight Control".encode_utf16()) {
             *to = c;
         }
         let icon = icon();
@@ -100,7 +100,7 @@ impl Tray {
         let chosen = unsafe {
             let menu = CreatePopupMenu().ok()?;
             let on = startup::enabled();
-            let _ = AppendMenuW(menu, MF_STRING, 1, w!("Show Armourless"));
+            let _ = AppendMenuW(menu, MF_STRING, 1, w!("Show Skylight Control"));
             let _ = AppendMenuW(menu, if on { MF_STRING | MF_CHECKED } else { MF_STRING }, 2, w!("Run on startup"));
             let _ = AppendMenuW(menu, MF_SEPARATOR, 0, None);
             let _ = AppendMenuW(menu, MF_STRING, 3, w!("Quit"));
@@ -116,7 +116,7 @@ impl Tray {
             1 => Some(Choice::Show),
             2 => {
                 if let Err(why) = startup::set(!startup::enabled()) {
-                    armourless_core::event::failed(why);
+                    control_core::event::failed(why);
                 }
                 None
             }
@@ -176,28 +176,30 @@ pub fn pressed(id: usize) {
     }
 }
 
-/// The web version of Armourless would set the same hardware at the same time.
+/// Versions called Armourless would set the same hardware at the same time.
 fn older() -> bool {
     use windows::Win32::System::Threading::{OpenMutexW, SYNCHRONIZATION_SYNCHRONIZE};
-    let theirs = unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, w!("com.nithkidd.armourless-sim")) };
-    theirs.map(|h| unsafe { CloseHandle(h) }).is_ok()
+    [w!("com.nithkidd.armourless-sim"), w!("Local\\com.nithkidd.armourless.native")].into_iter().any(|name| {
+        let theirs = unsafe { OpenMutexW(SYNCHRONIZATION_SYNCHRONIZE, false, name) };
+        theirs.map(|h| unsafe { CloseHandle(h) }).is_ok()
+    })
 }
 
 /// True for the first one. A second start brings the first one forward and ends.
 pub fn alone() -> Result<bool> {
     use windows::Win32::System::Threading::CreateMutexW;
     if older() {
-        let text = w!("The installed Armourless is still running. Quit it from its icon next to the clock, then start this one again.");
+        let text = w!("Armourless, the older version, is still running. Quit it from its icon next to the clock, then start this one again.");
         unsafe { MessageBoxW(None, text, w!("Armourless"), MB_OK | MB_ICONINFORMATION | MB_SETFOREGROUND) };
         return Ok(false);
     }
     unsafe {
         // Kept until the program ends.
-        let _mine = CreateMutexW(None, false, w!("Local\\com.nithkidd.armourless.native"))?;
+        let _mine = CreateMutexW(None, false, w!("Local\\com.nithkidd.skylight-control"))?;
         if GetLastError() != ERROR_ALREADY_EXISTS {
             return Ok(true);
         }
-        if let Ok(other) = FindWindowW(w!("ArmourlessInput"), None) {
+        if let Ok(other) = FindWindowW(w!("SkylightControlInput"), None) {
             let mut pid = 0;
             GetWindowThreadProcessId(other, Some(&mut pid));
             let _ = AllowSetForegroundWindow(pid);

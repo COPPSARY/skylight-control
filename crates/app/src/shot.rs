@@ -2,11 +2,11 @@
 //! draws a screen from made-up data.
 use crate::pretend;
 use crate::view::{panel, pill, side};
-use armourless_core::event::Notice;
-use armourless_core::state::*;
-use armourless_glass::controls::Pointer;
-use armourless_glass::text::Text;
-use armourless_glass::{theme, Backdrop, Painter, Pixmap, Theme};
+use control_core::event::Notice;
+use control_core::state::*;
+use control_glass::controls::Pointer;
+use control_glass::text::Text;
+use control_glass::{theme, Backdrop, Painter, Pixmap, Theme};
 use std::time::Instant;
 
 pub fn sample() -> State {
@@ -31,7 +31,7 @@ fn curves(mode: &serde_json::Value, own: Option<&(serde_json::Value, serde_json:
     let mode = mode.as_u64().unwrap_or(0) as usize % 3;
     let fan = |own: Option<&serde_json::Value>| serde_json::json!({"factory": came[mode], "min": came[2], "custom": own});
     serde_json::json!({
-        "mode": mode, "grid": armourless_core::fans::GRID, "cpu": fan(own.map(|o| &o.0)), "gpu": fan(own.map(|o| &o.1)),
+        "mode": mode, "grid": control_core::fans::GRID, "cpu": fan(own.map(|o| &o.0)), "gpu": fan(own.map(|o| &o.1)),
     })
 }
 
@@ -52,7 +52,7 @@ fn services(stopped: Option<&str>) -> serde_json::Value {
 }
 
 fn hotkeys() -> serde_json::Value {
-    let all = armourless_core::action::SHORTCUTS.iter().enumerate();
+    let all = control_core::action::SHORTCUTS.iter().enumerate();
     let all: Vec<_> = all.map(|(i, s)| serde_json::json!({"keys": s.0, "action": s.2, "ok": i != 1})).collect();
     serde_json::json!({"listener": "working", "detail": "", "shortcuts": all})
 }
@@ -126,6 +126,7 @@ pub fn desk(view: &str) -> crate::desk::Desk {
             "fan_curves" => curves(&args["mode"], None),
             "list_services" => services(None),
             "hardware_updates" => updates(false, true),
+            "app_update" => serde_json::json!({"version": "0.2.0", "new": "0.3.0", "checked": true}),
             "missing_drivers" => missing(true),
             _ => hotkeys(),
         }));
@@ -140,8 +141,8 @@ pub fn desk(view: &str) -> crate::desk::Desk {
 #[cfg(windows)]
 pub fn look(name: &str, args: serde_json::Value) -> Result<serde_json::Value, String> {
     match name {
-        "get_state" | "fan_curves" | "list_services" | "hotkey_status" | "hardware_updates" | "missing_drivers" | "list_devices"
-        | "read_device" | "list_audio" | "read_q45" => armourless_hardware::requests::call(name, args),
+        "get_state" | "fan_curves" | "list_services" | "hotkey_status" | "hardware_updates" | "app_update" | "missing_drivers" | "list_devices"
+        | "read_device" | "list_audio" | "read_q45" => control_hardware::requests::call(name, args),
         _ => Err("This only looks, so nothing was changed.".into()),
     }
 }
@@ -170,6 +171,9 @@ pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value,
         "set_hardware_preferences" => {
             return Ok(updates(args["preferences"]["automatic"] == true, args["preferences"]["notify"] == true));
         }
+        "app_update" => return Ok(json!({"version": "0.2.0", "new": null, "checked": true})),
+        "check_app_update" => return Ok(json!({"version": "0.2.0", "new": "0.3.0", "checked": true})),
+        "install_app_update" => return Err("Nothing is installed in a preview.".into()),
         "download_hardware_update" => return Ok(json!("nothing, this is a preview")),
         "missing_drivers" => return Ok(missing(!DONE.load(std::sync::atomic::Ordering::Relaxed))),
         "search_drivers" => {

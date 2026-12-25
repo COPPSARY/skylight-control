@@ -1,14 +1,18 @@
-//! Armourless as a plugin of Skylight: a folder with one file, which names the
-//! command that prints the card. Skylight asks its user before it runs that.
+//! Skylight Control as a plugin of Skylight: a folder with its logo, and a file that names
+//! the command that prints the card. Skylight asks its user before it runs that.
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
 use std::{fs, io};
 
-const NAME: &str = "armourless";
+const NAME: &str = "skylight-control";
+/// What it was called before.
+const OLD: &str = "armourless";
 /// Seconds between two cards.
 const EVERY: u32 = 10;
 /// Skylight takes no command that does not fit in its settings.
 const LONGEST: usize = 60;
+/// Skylight shows it beside the name.
+const LOGO: &[u8] = include_bytes!("../assets/logo.png");
 
 /// Where Skylight keeps its settings, if it is there.
 fn home() -> Option<PathBuf> {
@@ -20,7 +24,7 @@ fn home() -> Option<PathBuf> {
     base.map(|b| b.join("Skylight")).filter(|p| p.is_dir())
 }
 
-/// Whether Armourless is one of the plugins. None without Skylight.
+/// Whether Skylight Control is one of the plugins. None without Skylight.
 pub fn added() -> Option<bool> {
     home().map(|h| ours(&h.join("plugins").join(NAME)))
 }
@@ -28,7 +32,38 @@ pub fn added() -> Option<bool> {
 pub fn set(on: bool) -> Result<(), String> {
     let home = home().ok_or("Skylight is not installed.")?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    change(&home.join("plugins").join(NAME), &exe, on)
+    change(&home.join("plugins").join(NAME), &exe, on)?;
+    let old = home.join("plugins").join(OLD);
+    if ours(&old) { change(&old, &exe, false) } else { Ok(()) }
+}
+
+/// At the start, as the plugin may be from an older version. The command stays the
+/// same, so it stays switched on in Skylight.
+pub fn renew() {
+    // Skylight asks once more, as the command has another name now.
+    if home().is_some_and(|h| ours(&h.join("plugins").join(OLD))) {
+        let _ = set(true);
+    }
+    let Some(folder) = home().map(|h| h.join("plugins").join(NAME)) else { return };
+    let (Ok(exe), true) = (std::env::current_exe(), ours(&folder)) else { return };
+    if starts(&folder, &exe) {
+        let _ = change(&folder, &exe, true);
+    }
+}
+
+/// Before this program is removed. A plugin that starts another copy stays.
+pub fn leave() {
+    let Some(folder) = home().map(|h| h.join("plugins").join(NAME)) else { return };
+    let (Ok(exe), true) = (std::env::current_exe(), ours(&folder)) else { return };
+    if starts(&folder, &exe) {
+        let _ = change(&folder, &exe, false);
+    }
+}
+
+fn starts(folder: &Path, exe: &Path) -> bool {
+    let read = fs::read(folder.join("plugin.json")).ok().and_then(|t| serde_json::from_slice::<Value>(&t).ok());
+    let program = read.as_ref().and_then(|v| v["command"][0].as_str()).map(|p| folder.join(p));
+    program.and_then(|p| p.canonicalize().ok()).is_some_and(|p| exe.canonicalize().is_ok_and(|e| e == p))
 }
 
 /// Somebody else could have a plugin with the same name.
@@ -37,26 +72,40 @@ fn ours(folder: &Path) -> bool {
     let command = read.as_ref().and_then(|v| v["command"].as_array());
     command.is_some_and(|c| {
         let program = c.first().and_then(Value::as_str).unwrap_or_default().to_lowercase();
-        program.contains(NAME) && c.get(1).is_some_and(|w| w == "card")
+        (program.contains(NAME) || program.contains(OLD)) && c.get(1).is_some_and(|w| w == "card")
     })
 }
 
 fn change(folder: &Path, exe: &Path, on: bool) -> Result<(), String> {
-    let file = folder.join("plugin.json");
+    let (file, logo) = (folder.join("plugin.json"), folder.join("logo.png"));
     if file.exists() && !ours(folder) {
         return Err("Skylight has another plugin with this name.".into());
     }
     let done = if on {
-        let program = way(folder, exe).ok_or("Armourless is in a folder whose name is too long for Skylight.")?;
-        let plugin = json!({"name": "Armourless", "command": [program, "card"], "interval": EVERY});
-        fs::create_dir_all(folder).and_then(|_| fs::write(&file, serde_json::to_vec_pretty(&plugin)?))
+        let program = way(folder, exe).ok_or("Skylight Control is in a folder whose name is too long for Skylight.")?;
+        let plugin = json!({
+            "name": "Skylight Control", "command": [program, "card"], "interval": EVERY, "author": "Skylight",
+            "description": "Fan modes, temperatures and battery of your laptop",
+            "version": env!("CARGO_PKG_VERSION"), "website": "https://github.com/COPPSARY/skylight-control",
+        });
+        fs::create_dir_all(folder)
+            .and_then(|_| put(&logo, LOGO))
+            .and_then(|_| put(&file, &serde_json::to_vec_pretty(&plugin)?))
     } else {
         // Anything the user put there as well stays.
         let gone = fs::remove_file(&file);
+        if fs::read(&logo).is_ok_and(|l| l == LOGO) {
+            let _ = fs::remove_file(&logo);
+        }
         let _ = fs::remove_dir(folder);
         gone.or_else(|e| if e.kind() == io::ErrorKind::NotFound { Ok(()) } else { Err(e) })
     };
     done.map_err(|e| format!("Could not change the plugin: {e}"))
+}
+
+/// Writes only what is new.
+fn put(file: &Path, what: &[u8]) -> io::Result<()> {
+    if fs::read(file).is_ok_and(|old| old == what) { Ok(()) } else { fs::write(file, what) }
 }
 
 /// The program as seen from the folder, which is the same for every user, or else in full.
@@ -85,28 +134,39 @@ mod tests {
         #[cfg(windows)]
         for user in ["ASUS", "Somebody With A Very Long Name"] {
             let data = PathBuf::from(format!("C:/Users/{user}/AppData"));
-            let folder = data.join("Roaming/Skylight/plugins/armourless");
-            let way = way(&folder, &data.join("Local/Armourless/armourless.exe"));
-            assert_eq!(way.as_deref(), Some("../../../../Local/Armourless/armourless.exe"));
+            let folder = data.join("Roaming/Skylight/plugins/skylight-control");
+            let way = way(&folder, &data.join("Local/SkylightControl/skylight-control.exe"));
+            assert_eq!(way.as_deref(), Some("../../../../Local/SkylightControl/skylight-control.exe"));
         }
-        let folder = Path::new("/home/somebody/.config/Skylight/plugins/armourless");
-        assert_eq!(way(folder, Path::new("/usr/bin/armourless")).as_deref(), Some("../../../../../../usr/bin/armourless"));
-        let deep = format!("/{}/armourless", "long/".repeat(20));
+        let folder = Path::new("/home/somebody/.config/Skylight/plugins/skylight-control");
+        assert_eq!(way(folder, Path::new("/usr/bin/skylight-control")).as_deref(), Some("../../../../../../usr/bin/skylight-control"));
+        let deep = format!("/{}/skylight-control", "long/".repeat(20));
         assert_eq!(way(folder, Path::new(&deep)), None);
     }
 
     #[test]
     fn it_comes_and_goes_and_leaves_others_alone() {
-        let base = std::env::temp_dir().join(format!("armourless-skylight-{}", std::process::id()));
-        let folder = base.join("plugins/armourless");
-        let exe = base.join("armourless");
+        let base = std::env::temp_dir().join(format!("skylight-control-skylight-{}", std::process::id()));
+        let folder = base.join("plugins/skylight-control");
+        let exe = base.join("skylight-control");
         change(&folder, &exe, true).unwrap();
         assert!(ours(&folder));
         let v: Value = serde_json::from_slice(&fs::read(folder.join("plugin.json")).unwrap()).unwrap();
-        assert_eq!(v["command"], json!(["../../armourless", "card"]));
+        assert_eq!(v["command"], json!(["../../skylight-control", "card"]));
+        assert_eq!((v["version"].as_str(), v["author"].as_str()), (Some(env!("CARGO_PKG_VERSION")), Some("Skylight")));
+        assert!(v["website"].as_str().unwrap().starts_with("https://"), "Skylight opens no other");
+        assert_eq!(fs::read(folder.join("logo.png")).unwrap(), LOGO);
+        assert!(!starts(&folder, &exe), "there is no such program");
+        fs::write(&exe, "").unwrap();
+        assert!(starts(&folder, &exe) && !starts(&folder, &folder.join("plugin.json")));
         change(&folder, &exe, false).unwrap();
         change(&folder, &exe, false).unwrap();
         assert!(!folder.exists());
+        // A logo of the user's own stays.
+        change(&folder, &exe, true).unwrap();
+        fs::write(folder.join("logo.png"), "mine").unwrap();
+        change(&folder, &exe, false).unwrap();
+        assert_eq!(fs::read(folder.join("logo.png")).unwrap(), b"mine");
         fs::create_dir_all(&folder).unwrap();
         fs::write(folder.join("plugin.json"), r#"{"command": ["python", "main.py"]}"#).unwrap();
         assert!(change(&folder, &exe, true).is_err() && change(&folder, &exe, false).is_err());

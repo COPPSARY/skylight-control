@@ -2,13 +2,13 @@
 use super::parts::{Line, Sheet, Tone, Words};
 use crate::control::{Question, Task};
 use crate::scene::View;
-use armourless_core::state::{Gpu, State, BACKLIGHT, BALANCED, EFFECTS, SILENT, TURBO};
-use armourless_glass::controls::{Button, Choice, Feel, Point, Pointer, Segments, Switch, SWITCH};
-use armourless_glass::icons::{self, Icon};
-use armourless_glass::paint::{rect, WHITE};
-use armourless_glass::text::{style, Align, Style, Text};
-use armourless_glass::theme::{GREEN, ORANGE, RED};
-use armourless_glass::{Colour, Painter, Rect, Theme};
+use control_core::state::{Gpu, State, BACKLIGHT, BALANCED, EFFECTS, SILENT, TURBO};
+use control_glass::controls::{Button, Choice, Feel, Point, Pointer, Segments, Switch, SWITCH};
+use control_glass::icons::{self, Icon};
+use control_glass::paint::{rect, WHITE};
+use control_glass::text::{style, Align, Style, Text};
+use control_glass::theme::{GREEN, ORANGE, RED};
+use control_glass::{Colour, Painter, Rect, Theme};
 
 pub const WIDTH: f32 = 364.0;
 /// Room for the shadow and for springs that go too far.
@@ -235,8 +235,8 @@ impl View for Panel {
 
     /// Only the glass, which changes with what is behind it.
     fn draw(&self, p: &mut Painter, theme: &Theme) {
-        p.icon(&icons::SHIELD, (PAD + 11.0, 30.0), 22.0, WHITE, 1.0);
-        p.write("Armourless", TITLE, rect(PAD + 30.0, 15.0, 200.0, 30.0), WHITE, 1.0);
+        p.icon(&icons::MARK, (PAD + 11.0, 30.0), 22.0, WHITE, 1.0);
+        p.write("Skylight Control", TITLE, rect(PAD + 30.0, 15.0, 200.0, 30.0), WHITE, 1.0);
         self.details.draw(p, theme);
         self.close.draw(p, theme);
         self.draw_stats(p);
@@ -755,7 +755,7 @@ fn draw_battery(p: &mut Painter, (x, y): Point, level: u8, ink: Colour) {
 
 #[cfg(test)]
 pub fn sample() -> State {
-    use armourless_core::state::{Battery, Display, Lighting};
+    use control_core::state::{Battery, Display, Lighting};
     State {
         model: "ROG Zephyrus M16".into(), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: None,
         cpu_fan: Some(2300), gpu_fan: Some(2100), mode: Some(BALANCED), mode_supported: true, gpu: Some(Gpu::Standard),
@@ -908,7 +908,7 @@ mod tests {
 
     #[test]
     fn time_left_is_readable() {
-        use armourless_core::state::Battery;
+        use control_core::state::Battery;
         let mut s = sample();
         s.ac = Some(false);
         s.power = Some(Battery { rate_mw: Some(-15_000), remaining_mwh: Some(61_250), ..Default::default() });

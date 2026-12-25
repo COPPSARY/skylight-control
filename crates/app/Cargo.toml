@@ -1,30 +1,33 @@
 [package]
-name = "armourless-app"
+name = "control-app"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Tray, keys, indicator and panel of Armourless."
+description = "Tray, keys, indicator and panel of Skylight Control."
 
 [[bin]]
-name = "armourless"
+name = "skylight-control"
 path = "src/main.rs"
 
 [features]
-# `armourless --shot`, which draws any screen into a file, and `--try`, which
+# `skylight-control --shot`, which draws any screen into a file, and `--try`, which
 # shows the panel with made-up data and changes nothing.
 preview = ["dep:tiny-skia"]
 
 [dependencies]
-armourless-core = { path = "../core" }
-armourless-glass = { path = "../glass" }
+control-core = { path = "../core" }
+control-glass = { path = "../glass" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tiny-skia = { version = "0.11", features = ["png-format"], optional = true }
 
+[target.'cfg(windows)'.build-dependencies]
+embed-resource = "3"
+
 [target.'cfg(windows)'.dependencies]
-armourless-hardware = { path = "../hardware" }
+control-hardware = { path = "../hardware" }
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.101"

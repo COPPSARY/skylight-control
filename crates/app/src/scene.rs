@@ -1,12 +1,12 @@
 //! Turns views into pictures for a window, and only the parts that changed.
 use crate::view::panel::AIR;
 use crate::view::pill::Pill;
-use armourless_glass::controls::Point;
-use armourless_glass::layer::{self, Layer};
-use armourless_glass::text::Text;
-use armourless_glass::paint::rect;
-use armourless_glass::theme::{BLUR, CORNER};
-use armourless_glass::{Backdrop, Painter, Pixmap, Rect, Theme};
+use control_glass::controls::Point;
+use control_glass::layer::{self, Layer};
+use control_glass::text::Text;
+use control_glass::paint::rect;
+use control_glass::theme::{BLUR, CORNER};
+use control_glass::{Backdrop, Painter, Pixmap, Rect, Theme};
 
 /// A new part of a window, in pixels from its top left.
 pub struct Patch {
@@ -350,7 +350,7 @@ impl PillScene {
 mod tests {
     use super::*;
     use crate::view::panel::{sample, Panel};
-    use armourless_glass::controls::Pointer;
+    use control_glass::controls::Pointer;
 
     /// Puts patches where a window would have them.
     struct Window(Pixmap);

@@ -1,11 +1,11 @@
 [package]
-name = "armourless-core"
+name = "control-core"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
 repository.workspace = true
 publish.workspace = true
-description = "Settings, rules and messages of Armourless, without any system code."
+description = "Settings, rules and messages of Skylight Control, without any system code."
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

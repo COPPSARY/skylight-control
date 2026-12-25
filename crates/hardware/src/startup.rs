@@ -3,7 +3,7 @@ use windows::core::{w, PCWSTR};
 use windows::Win32::System::Registry::*;
 
 const RUN: PCWSTR = w!("Software\\Microsoft\\Windows\\CurrentVersion\\Run");
-const NAME: PCWSTR = w!("Armourless");
+const NAME: PCWSTR = w!("SkylightControl");
 
 pub fn enabled() -> bool {
     unsafe { RegGetValueW(HKEY_CURRENT_USER, RUN, NAME, RRF_RT_REG_SZ, None, None, None) }.is_ok()

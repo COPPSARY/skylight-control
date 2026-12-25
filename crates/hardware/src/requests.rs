@@ -1,7 +1,7 @@
 //! Every request the panel can make. Values are checked here or in what is called,
 //! never trusted: the panel runs in a process of its own.
 use crate::{accessories, audio, automation, device, display, downloads, fans, keyboard, keys, mic, services, startup, support};
-use armourless_core::settings;
+use control_core::settings;
 use serde::{de::DeserializeOwned, Serialize};
 use serde_json::Value;
 
@@ -26,7 +26,7 @@ pub fn call(name: &str, args: Value) -> Result<Value, String> {
         "set_charge_limit" => reply(device::set_charge_limit(a.get("limit")?)?),
         "set_overdrive" => reply(device::set_overdrive(a.get("on")?)?),
         "set_autostart" => reply(startup::set(a.get("on")?)?),
-        "set_skylight" => reply(armourless_core::skylight::set(a.get("on")?)?),
+        "set_skylight" => reply(control_core::skylight::set(a.get("on")?)?),
         "set_mic_muted" => reply(mic::set_muted(a.get("on")?)?),
         "set_gpu" => {
             let restart = device::set_gpu(a.get("mode")?, a.get("confirmed")?)?;
@@ -63,6 +63,9 @@ pub fn call(name: &str, args: Value) -> Result<Value, String> {
         "check_hardware_updates" => reply(downloads::check_hardware_updates()),
         "set_hardware_preferences" => reply(downloads::set_hardware_preferences(a.get("preferences")?)?),
         "download_hardware_update" => reply(downloads::download_hardware_update(a.get("id")?)?),
+        "app_update" => reply(downloads::upgrade::check(false)?),
+        "check_app_update" => reply(downloads::upgrade::check(true)?),
+        "install_app_update" => reply(downloads::upgrade::install(a.get("version")?)?),
         "missing_drivers" => reply(downloads::drivers::missing_drivers()?),
         "search_drivers" => reply(downloads::drivers::search_drivers()?),
         "install_driver" => reply(downloads::drivers::install_driver(a.get("id")?, a.get("revision")?, a.get("confirmed")?)?),

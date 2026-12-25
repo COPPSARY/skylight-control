@@ -3,9 +3,9 @@ use super::behind;
 use super::surface::Surface;
 use crate::scene::{backdrop, pixels, Behind, Scene, View};
 use crate::view::{panel, side::Side};
-use armourless_glass::controls::Pointer;
-use armourless_glass::text::Text;
-use armourless_glass::Theme;
+use control_glass::controls::Pointer;
+use control_glass::text::Text;
+use control_glass::Theme;
 use std::rc::Rc;
 use std::time::Instant;
 use windows::core::w;
@@ -34,7 +34,7 @@ fn scene<V: View>(what: &str, view: V, text: &Text, scale: f32, then: impl FnOnc
     let mut s = Scene::new(view, Theme::default(), scale);
     let size = pixels(s.view.size(), scale);
     let px = (size.0 as i32, size.1 as i32);
-    let mut surface = Surface::new(w!("Armourless pace")).ok();
+    let mut surface = Surface::new(w!("Skylight Control pace")).ok();
     if let Some(f) = &mut surface {
         f.at = (40, 40);
     }

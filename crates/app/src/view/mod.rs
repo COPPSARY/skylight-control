@@ -1,4 +1,4 @@
-//! What Armourless looks like. Nothing in here knows which system it runs on.
+//! What Skylight Control looks like. Nothing in here knows which system it runs on.
 pub mod bands;
 pub mod board;
 pub mod chart;

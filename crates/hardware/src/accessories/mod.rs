@@ -2,7 +2,7 @@
 mod asus;
 mod razer;
 use crate::device;
-use armourless_core::{
+use control_core::{
     event, paths,
     settings::{self, Rules},
 };

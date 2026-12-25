@@ -1,6 +1,6 @@
 //! Refresh rate of the built-in panel (never touches external monitors).
 mod imp {
-    use armourless_core::state::Display;
+    use control_core::state::Display;
     use windows::core::PCWSTR;
     use windows::Win32::Devices::Display::*;
     use windows::Win32::Foundation::*;

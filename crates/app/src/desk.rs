@@ -7,8 +7,8 @@ use crate::control::{ask, Plan, Task};
 use crate::view::chart::Chart;
 use crate::view::list::{self, buttons, button, dots, fact, head, keys, pick, slide, switch, text, Item};
 use crate::view::side::Page;
-use armourless_core::fans::{Curves, POWER_CAPS};
-use armourless_core::state::{mode_name, Gpu, Lighting, State, EFFECTS};
+use control_core::fans::{Curves, POWER_CAPS};
+use control_core::state::{mode_name, Gpu, Lighting, State, EFFECTS};
 use serde::Deserialize;
 use serde_json::{json, Value};
 use devices::Devices;
@@ -38,7 +38,7 @@ pub enum Edit {
     Device(devices::Step),
 }
 
-/// How Armourless itself looks.
+/// How Skylight Control itself looks.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Look {
     pub black: f32,
@@ -224,7 +224,7 @@ impl Desk {
 
     /// What the panel counts, before anything is opened.
     pub fn first(&mut self) -> Vec<(&'static str, Value)> {
-        let mut all = vec![("hardware_updates", Value::Null), ("list_devices", Value::Null)];
+        let mut all = vec![("hardware_updates", Value::Null), ("app_update", Value::Null), ("list_devices", Value::Null)];
         self.devices.sound.look();
         self.devices.sound.wants(0, &mut all);
         all
@@ -277,7 +277,7 @@ impl Desk {
                     _ => self.discard(),
                 }
             }
-            "hardware_updates" | "missing_drivers" => self.updates.got(name, value),
+            "hardware_updates" | "missing_drivers" | "app_update" => self.updates.got(name, value),
             "list_audio" | "read_q45" => self.devices.sound.got(name, args, value, &self.busy),
             _ => self.devices.got(name, args, value),
         }
@@ -297,7 +297,7 @@ impl Desk {
     pub fn after(&mut self, task: &Task, result: &Result<Value, String>) {
         let name = task.name;
         match name {
-            "check_hardware_updates" | "set_hardware_preferences" | "search_drivers" | "install_driver" => {
+            "check_app_update" | "check_hardware_updates" | "set_hardware_preferences" | "search_drivers" | "install_driver" => {
                 self.updates.got(name, result.clone());
             }
             "set_fan_curve" | "reset_fan_curve" => self.curves = Got::Nothing,
@@ -487,7 +487,7 @@ impl Desk {
                 let text = if leaves { "Turning off the graphics card\u{2026} up to 20 s" } else { "" };
                 ask(
                     "Turn the graphics card off on battery?",
-                    "When you unplug, Armourless offers to switch to Eco and asks each time. When you plug in, it turns the \
+                    "When you unplug, Skylight Control offers to switch to Eco and asks each time. When you plug in, it turns the \
                      graphics card back on. Apps using it may close when it turns off.",
                     "Turn on", run("set_auto_gpu", json!({"on": true, "confirmed": true}), text, ""),
                 )
@@ -516,23 +516,23 @@ impl Desk {
                 run("change_service", json!({"id": id, "action": action, "confirmed": true}), text, done)
             };
             if s.replaces.is_some() {
-                let note = if on { "ASUS answers them too" } else { "Only Armourless answers" };
-                let mut b = button(if on { "Use Armourless" } else { "Restore ASUS" });
+                let note = if on { "ASUS answers them too" } else { "Only this app answers" };
+                let mut b = button(if on { "Use this app" } else { "Restore ASUS" });
                 b.off = on && deaf;
                 all.push(buttons("Laptop keys and popups", note, vec![b], move |_| if on {
                     ask(
-                        "Use only Armourless for the laptop keys?",
-                        "Armourless shows the microphone, keyboard, fan and charger popups. Windows will ask to stop ASUS \
-                         Optimization and set it to Manual. Keep Armourless running for these keys. Some ASUS shortcuts, like \
+                        "Use only this app for the laptop keys?",
+                        "Skylight Control shows the microphone, keyboard, fan and charger popups. Windows will ask to stop ASUS \
+                         Optimization and set it to Manual. Keep Skylight Control running for these keys. Some ASUS shortcuts, like \
                          the touchpad switch, may stop working. You can restore ASUS here.",
-                        "Use Armourless",
-                        change("replace", "Approve the Windows question\u{2026}", "Armourless now handles your laptop keys.".into()),
+                        "Use this app",
+                        change("replace", "Approve the Windows question\u{2026}", "Skylight Control now handles your laptop keys.".into()),
                     )
                 } else {
                     ask(
                         "Restore the ASUS keys and popups?",
                         "Windows will ask to start ASUS Optimization again and set it to Automatic. Its popups may appear next \
-                         to those of Armourless.",
+                         to those of Skylight Control.",
                         "Restore ASUS", change("restore", "Approve the Windows question\u{2026}", format!("{title} is back.")),
                     )
                 }).wait(waits));
@@ -697,7 +697,7 @@ impl Desk {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use armourless_core::fans::{Fan, GRID};
+    use control_core::fans::{Fan, GRID};
 
     fn curves(mode: u32) -> Curves {
         let fan = |factory| Fan { factory, min: [0, 0, 0, 0, 15, 31, 31, 31], custom: None };

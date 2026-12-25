@@ -68,7 +68,7 @@ pub struct State {
     pub gpu_temp: Option<u32>,
     pub cpu_fan: Option<u32>,
     pub gpu_fan: Option<u32>,
-    /// Write-only in ASUS firmware, so there it is the last value Armourless set.
+    /// Write-only in ASUS firmware, so there it is the last value Skylight Control set.
     pub mode: Option<u32>,
     pub mode_supported: bool,
     pub gpu: Option<Gpu>,

@@ -32,7 +32,7 @@ pub fn allowed(raw: &str, model: &str) -> Result<Url, String> {
     Ok(url)
 }
 
-fn client(timeout: u64) -> Result<Client, String> {
+pub fn client(timeout: u64) -> Result<Client, String> {
     // Share the updater's ring provider, including when running without Tauri in tests.
     #[allow(deprecated)]
     let _ = rustls::crypto::ring::default_provider().install_default();
@@ -41,7 +41,7 @@ fn client(timeout: u64) -> Result<Client, String> {
         .redirect(Policy::none())
         .connect_timeout(Duration::from_secs(10))
         .timeout(Duration::from_secs(timeout))
-        .user_agent(concat!("Armourless/", env!("CARGO_PKG_VERSION")))
+        .user_agent(concat!("Skylight-Control/", env!("CARGO_PKG_VERSION")))
         .build()
         .map_err(|_| "Cannot initialize secure connection.".into())
 }
@@ -164,7 +164,7 @@ mod tests {
     #[test]
     fn windows_download_preserves_zone_and_existing_files() {
         let dir = std::env::temp_dir().join(format!(
-            "armourless-save-{}-{}",
+            "skylight-control-save-{}-{}",
             std::process::id(),
             super::super::now()
         ));

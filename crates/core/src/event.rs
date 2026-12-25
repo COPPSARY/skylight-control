@@ -19,6 +19,8 @@ pub enum Event {
     Changed,
     Show,
     Toggle,
+    /// An update takes over.
+    Quit,
     /// The panel has to hear this one, so it opens if it has to.
     Ask(&'static str, Value),
     /// Only of interest while the panel is open.

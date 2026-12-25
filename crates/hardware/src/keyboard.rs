@@ -1,5 +1,5 @@
 //! Keyboard backlight through the ASUS lighting HID interface (vendor page 0xFF31).
-use armourless_core::{settings, state::Lighting};
+use control_core::{settings, state::Lighting};
 use hidapi::HidApi;
 use std::sync::OnceLock;
 

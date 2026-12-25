@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 96 96" width="96" height="96" role="img" aria-label="Skylight Control">
+  <defs><linearGradient id="teal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7FF0DC"/><stop offset=".55" stop-color="#1FC7B0"/><stop offset="1" stop-color="#0A8F8C"/></linearGradient></defs>
+  <rect x="2" y="2" width="92" height="92" rx="22" fill="url(#teal)"/>
+  <path transform="translate(18.24 18.24) scale(0.62)" fill-rule="evenodd" d="M86 10V28A18 18 0 0 1 68 46H10A36 36 0 0 1 46 10ZM10 86V68A18 18 0 0 1 28 50H86A36 36 0 0 1 50 86ZM58.5 28a9.5 9.5 0 1 0 19.0 0a9.5 9.5 0 1 0 -19.0 0ZM18.5 68a9.5 9.5 0 1 0 19.0 0a9.5 9.5 0 1 0 -19.0 0Z" fill="#fff"/>
+</svg>
