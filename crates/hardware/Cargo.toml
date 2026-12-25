@@ -22,6 +22,7 @@ wmi = "0.18.4"
 reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider", "blocking"] }
 rustls = { version = "0.23", default-features = false, features = ["ring"] }
 sha2 = "0.11"
+miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 minisign-verify = "0.3"
 base64 = "0.23"
 

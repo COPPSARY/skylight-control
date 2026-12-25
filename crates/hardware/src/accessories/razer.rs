@@ -2,7 +2,6 @@
 //! device library, which was made from the facts in OpenRazer. No kernel driver required.
 use super::*;
 use hidapi::{BusType, DeviceInfo, HidApi, HidDevice};
-use sha2::{Digest, Sha256};
 use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
 use windows::Win32::{Devices::HumanInterfaceDevice::*, Foundation::HANDLE};
 
@@ -308,8 +307,9 @@ impl Model {
                 dpi: self.speed.as_ref().map_or([0; 3], |s| [100, s.most, 50]),
                 stages: vec![],
                 rates: self.polling.as_ref().map_or(vec![], |p| p.rates.clone()),
-                effects: self.light.as_ref().map_or(vec![], |l| l.effects.clone()),
+                effects: self.light.as_ref().map_or(vec![], |l| l.effects.iter().map(|e| e.to_string()).collect()),
                 tool: Some(("synapse", "Razer Synapse")),
+                ..Default::default()
             },
             profiles: 1,
             rules: Rules::default(),
@@ -333,8 +333,7 @@ impl Provider for Razer {
         found
             .into_iter()
             .map(|(d, model)| {
-                let hash: String = Sha256::digest(d.path().to_bytes()).iter().map(|b| format!("{b:02x}")).collect();
-                let id = format!("razer-{hash}");
+                let id = named("razer", d);
                 Target {
                     physical: id.clone(),
                     path: d.path().into(),

@@ -12,9 +12,9 @@ const ROWS: [&str; 6] = [
     "Shift Z X C V B N M , . / RShift \u{2191} PgDn",
     "Ctrl Win Alt Space RAlt Fn RCtrl \u{2190} \u{2193} \u{2192}",
 ];
-const HIGH: f32 = 24.0;
 const GAP: f32 = 3.0;
-pub const TALL: f32 = 6.0 * (HIGH + GAP) - GAP;
+/// How many keys fit next to each other before they get too small to read.
+const MOST: f32 = 17.0;
 
 /// In the order the keyboard counts them.
 pub fn keys() -> impl Iterator<Item = &'static str> {
@@ -27,9 +27,65 @@ fn print(key: &str) -> &str {
         "RShift" => "Shift",
         "RAlt" => "Alt",
         "RCtrl" => "Ctrl",
+        "RWin" => "Win",
         "PgUp" => "Pg\u{2191}",
         "PgDn" => "Pg\u{2193}",
-        key => key,
+        "Volume up" => "Vol+",
+        "Volume down" => "Vol\u{2212}",
+        "Play / pause" => "Play",
+        "Next track" => "Next",
+        "Previous track" => "Prev",
+        "Screen brighter" => "Bri+",
+        "Screen darker" => "Bri\u{2212}",
+        "Calculator" => "Calc",
+        "PrtSc" => "Prt",
+        "ScrLk" => "Scr",
+        "NumLk" => "Num",
+        "Pause" => "Brk",
+        "Nothing" => "\u{2013}",
+        "Same as the layer below" => "",
+        // Only a number: the keyboard has it from elsewhere.
+        key if key.starts_with("0x") => "\u{b7}\u{b7}\u{b7}",
+        key => key.strip_prefix("Num ").or(key.strip_prefix("Hold for layer ")).unwrap_or(key),
+    }
+}
+
+/// Where the keys of the usual one are, all rows as long as the longest.
+pub fn usual() -> Vec<Rect> {
+    let mut all = vec![];
+    for (n, row) in ROWS.iter().enumerate() {
+        let unit = 16.0 / row.split(' ').map(wide).sum::<f32>();
+        let mut x = 0.0;
+        for key in row.split(' ') {
+            let w = wide(key) * unit;
+            all.push(rect(x, n as f32, w, 1.0));
+            x += w;
+        }
+    }
+    all
+}
+/// From eighths of a key. What does not fit next to the others goes below, such as the numbers.
+pub fn placed(keys: &[[u16; 4]]) -> Vec<Rect> {
+    let mut all: Vec<Rect> = keys.iter().map(|k| k.map(|v| v as f32 / 8.0)).map(|[x, y, w, h]| rect(x, y, w, h)).collect();
+    let mut some: Vec<usize> = (0..all.len()).collect();
+    loop {
+        let end = some.iter().map(|i| all[*i].x + all[*i].w).fold(0.0, f32::max);
+        if end <= MOST {
+            return all;
+        }
+        // As far right as nothing is cut through, at best where there is a gap anyway.
+        let free = |x: f32, gap: f32| some.iter().all(|i| all[*i].x >= x - 0.01 || all[*i].x + all[*i].w <= x + 0.01 - gap);
+        let last = |gap| some.iter().map(|i| all[*i].x).filter(|x| (4.0..=MOST).contains(x) && free(*x, gap)).fold(0.0, f32::max);
+        let cut = if last(0.2) > 0.0 { last(0.2) } else { last(0.0) };
+        if cut == 0.0 {
+            return all;
+        }
+        let low = some.iter().map(|i| all[*i].y + all[*i].h).fold(0.0, f32::max) + 0.4;
+        some.retain(|i| all[*i].x >= cut - 0.01);
+        let top = some.iter().map(|i| all[*i].y).fold(f32::MAX, f32::min);
+        for i in &some {
+            (all[*i].x, all[*i].y) = (all[*i].x - cut, all[*i].y - top + low);
+        }
     }
 }
 
@@ -47,6 +103,7 @@ fn wide(key: &str) -> f32 {
 
 #[derive(Clone, Default, PartialEq)]
 pub struct Face {
+    pub label: String,
     pub chosen: bool,
     /// Does something else than what is printed on it.
     pub changed: bool,
@@ -56,6 +113,7 @@ pub struct Face {
 pub struct Board {
     pub area: Rect,
     faces: Vec<Face>,
+    keys: Vec<Rect>,
     /// Whether keys the pointer goes over are chosen or let go.
     held: Option<bool>,
     near: Option<usize>,
@@ -65,28 +123,30 @@ pub struct Board {
 }
 
 impl Board {
-    pub fn new(faces: Vec<Face>) -> Self {
-        Self { area: Rect::default(), faces, held: None, near: None, by_keys: false, stale: false }
+    pub fn new(faces: Vec<Face>, keys: Vec<Rect>) -> Self {
+        Self { area: Rect::default(), faces, keys, held: None, near: None, by_keys: false, stale: false }
     }
     pub fn after(&mut self, old: Self) {
         self.stale = old.stale || old.faces != self.faces;
+        if old.keys.len() != self.keys.len() {
+            return;
+        }
         (self.held, self.near, self.by_keys) = (old.held, old.near, old.by_keys);
     }
 
+    /// One key and the gap after it. Few keys do not get bigger than fingers.
+    fn unit(&self, wide: f32) -> (f32, f32) {
+        let end = self.keys.iter().map(|k| k.x + k.w).fold(1.0, f32::max);
+        let unit = ((wide + GAP) / end).min(40.0);
+        (unit, (unit * 1.32).min(36.0))
+    }
+    pub fn tall(&self, wide: f32) -> f32 {
+        self.keys.iter().map(|k| k.y + k.h).fold(0.0, f32::max) * self.unit(wide).1 - GAP
+    }
     fn places(&self) -> Vec<Rect> {
-        let mut all = vec![];
-        for (n, row) in ROWS.iter().enumerate() {
-            let sum: f32 = row.split(' ').map(wide).sum();
-            let count = row.split(' ').count() as f32;
-            let unit = (self.area.w - GAP * (count - 1.0)) / sum;
-            let mut x = self.area.x;
-            for key in row.split(' ') {
-                let w = wide(key) * unit;
-                all.push(rect(x, self.area.y + n as f32 * (HIGH + GAP), w, HIGH));
-                x += w + GAP;
-            }
-        }
-        all
+        let (across, down) = self.unit(self.area.w);
+        let place = |k: &Rect| rect(self.area.x + k.x * across, self.area.y + k.y * down, k.w * across - GAP, k.h * down - GAP);
+        self.keys.iter().map(place).collect()
     }
     fn find(&self, at: (f32, f32)) -> Option<usize> {
         self.places().iter().position(|r| r.grow(GAP / 2.0).holds(at)).filter(|i| *i < self.faces.len())
@@ -144,13 +204,14 @@ impl Board {
     }
 
     pub fn draw(&self, p: &mut Painter) {
-        for (i, (r, (face, key))) in self.places().into_iter().zip(self.faces.iter().zip(keys())).enumerate() {
+        for (i, (r, face)) in self.places().into_iter().zip(&self.faces).enumerate() {
             let near = self.near == Some(i);
             let cover = if face.chosen { 0.92 } else if near { 0.2 } else { 0.1 };
             p.fill(r, 6.0, WHITE, cover);
             let ink = if face.chosen { [0.0; 3] } else { WHITE };
-            let key = print(key);
-            let size = if key.starts_with("Pg") { 7.5 } else if key.chars().count() > 2 { 8.5 } else { 10.0 };
+            let key = print(&face.label);
+            let long = key.chars().count().max(1) as f32;
+            let size = if long > 2.0 { ((r.w - 2.0) / long * 1.5).clamp(5.0, 8.5) } else { 10.0 };
             p.write(key, style(size, 560.0, Align::Center), rect(r.x, r.y - 1.5, r.w, r.h), ink, if face.chosen { 0.95 } else { 0.8 });
             if let Some(c) = face.colour {
                 p.fill(rect(r.x + 5.0, r.y + r.h - 4.6, r.w - 10.0, 2.0), 1.0, c.map(|v| v as f32 / 255.0), 1.0);
@@ -170,9 +231,9 @@ mod tests {
     use super::*;
 
     fn board(chosen: &[usize]) -> Board {
-        let faces = keys().enumerate().map(|(i, _)| Face { chosen: chosen.contains(&i), ..Default::default() }).collect();
-        let mut b = Board::new(faces);
-        b.area = rect(0.0, 0.0, 324.0, TALL);
+        let faces = keys().enumerate().map(|(i, k)| Face { label: k.into(), chosen: chosen.contains(&i), ..Default::default() }).collect();
+        let mut b = Board::new(faces, usual());
+        b.area = rect(0.0, 0.0, 324.0, b.tall(324.0));
         b
     }
 
@@ -182,9 +243,23 @@ mod tests {
         let all = b.places();
         assert_eq!((all.len(), keys().count()), (81, 81));
         for r in &all {
-            assert!(r.x >= 0.0 && r.x + r.w <= 324.1 && r.y + r.h <= TALL + 0.1);
+            assert!(r.x >= 0.0 && r.x + r.w <= 324.1 && r.y + r.h <= b.area.h + 0.1);
             assert_eq!(all.iter().filter(|o| o.touches(&r.grow(-0.1))).count(), 1);
         }
+    }
+
+    #[test]
+    fn a_wide_one_continues_below() {
+        // Fifteen, three more after a gap, and four numbers.
+        let row: Vec<_> = (0..15).map(|i| i * 8).chain([122, 130, 138]).chain([148, 156, 164, 172]).map(|x| [x, 0, 8, 8]).collect();
+        let all = placed(&row);
+        assert!(all.iter().all(|r| r.x + r.w <= MOST));
+        assert_eq!((all[14].y, all[15].y, all[21].y), (0.0, 1.4, 1.4));
+        assert_eq!(all[15].x, 0.0);
+        for r in &all {
+            assert_eq!(all.iter().filter(|o| o.touches(&r.grow(-0.1))).count(), 1);
+        }
+        assert!(placed(&[]).is_empty());
     }
 
     #[test]

@@ -8,8 +8,15 @@ pub fn devices() -> Value {
         "charging": id == "azoth", "profiles": profiles, "limits": limits, "capabilities": capabilities, "rules": rules, "error": null,
     });
     let limits = |dpi: u32, stages: &[u8], rates: &[u16], effects: &[&str], tool: Option<[&str; 2]>| json!({
-        "dpi": [100, dpi, 50], "stages": stages, "rates": rates, "effects": effects, "tool": tool,
+        "dpi": [100, dpi, 50], "stages": stages, "rates": rates, "effects": effects, "tool": tool, "layers": 0, "keys": [], "actions": [],
     });
+    let mut keymap = limits(0, &[], &[], &VIA, Some(["via", "VIA"]));
+    keymap["layers"] = json!(4);
+    keymap["keys"] = json!(full().iter().map(|k| k.0).collect::<Vec<_>>());
+    keymap["actions"] = json!([
+        ["", ["Nothing", "Same as the layer below"]], ["Letters", ('A'..='Z').collect::<Vec<_>>()], ["Media", ["Mute", "Volume up", "Volume down"]],
+        ["Shortcuts", ["Ctrl+C", "Ctrl+V"]], ["Layers", ["Hold for layer 2", "Hold for layer 3"]],
+    ]);
     let synapse = Some(["synapse", "Razer Synapse"]);
     let light = ["Static", "Cycle", "Off", "Wave", "Breathing"];
     json!([
@@ -24,11 +31,50 @@ pub fn devices() -> Value {
             &["dpi", "axes", "polling", "lighting", "brightness", "sync", "recalled", "battery"]),
         one("huntsman", "Razer Huntsman Mini", "keyboard", "USB", None, 1,
             limits(0, &[], &[], &light, synapse), &["lighting", "brightness", "sync", "recalled"]),
+        one("via", "Full-size keyboard", "keyboard", "USB", None, 1, keymap,
+            &["lighting", "sync", "brightness", "speed", "keymap"]),
         one("mat", "Razer Goliathus", "light", "USB", None, 1, limits(0, &[], &[], &light[..3], synapse), &["lighting", "sync", "recalled"]),
     ])
 }
 
+const VIA: [&str; 14] = [
+    "Off", "Static", "Alphas mods", "Gradient up/down", "Gradient left/right", "Breathing", "Cycle all", "Rainbow moving chevron", "Raindrops",
+    "Hue wave", "Pixel rain", "Typing heatmap", "Solid reactive", "Splash",
+];
+/// A keyboard with numbers: where each key is, and what it does.
+fn full() -> Vec<([u16; 4], String)> {
+    let rows = [
+        "0:Esc 16:F1 24:F2 32:F3 40:F4 52:F5 60:F6 68:F7 76:F8 88:F9 96:F10 104:F11 112:F12 122:PrtSc 130:ScrLk 138:Pause",
+        "0:` 8:1 16:2 24:3 32:4 40:5 48:6 56:7 64:8 72:9 80:0 88:- 96:= 104:Bksp:16 122:Ins 130:Home 138:PgUp 148:NumLk 156:Num_/ 164:Num_* 172:Num_-",
+        "0:Tab:12 12:Q 20:W 28:E 36:R 44:T 52:Y 60:U 68:I 76:O 84:P 92:[ 100:] 108:\\:12 122:Del 130:End 138:PgDn 148:Num_7 156:Num_8 164:Num_9 172:Num_+:8:16",
+        "0:Caps:14 14:A 22:S 30:D 38:F 46:G 54:H 62:J 70:K 78:L 86:; 94:' 102:Enter:18 148:Num_4 156:Num_5 164:Num_6",
+        "0:Shift:18 18:Z 26:X 34:C 42:V 50:B 58:N 66:M 74:, 82:. 90:/ 98:RShift:22 130:\u{2191} 148:Num_1 156:Num_2 164:Num_3 172:Num_Enter:8:16",
+        "0:Ctrl:10 10:Win:10 20:Alt:10 30:Space:50 80:RAlt:10 90:RWin:10 100:Hold_for_layer_2:10 110:RCtrl:10 122:\u{2190} 130:\u{2193} 138:\u{2192} 148:Num_0:16 164:Num_.",
+    ];
+    let mut all = vec![];
+    for (n, row) in rows.iter().enumerate() {
+        for key in row.split(' ') {
+            let mut part = key.split(':');
+            let x = part.next().and_then(|v| v.parse().ok()).unwrap_or(0);
+            let name = part.next().unwrap_or("").replace('_', " ");
+            let [w, h] = [part.next(), part.next()].map(|v| v.and_then(|v| v.parse().ok()).unwrap_or(8));
+            all.push(([x, n as u16 * 8 + if n > 0 { 2 } else { 0 }, w, h], name));
+        }
+    }
+    all
+}
+
 pub fn profile(id: &str) -> Value {
+    if id == "via" {
+        let keys = |l: usize| full().into_iter().enumerate().map(move |(i, k)| {
+            (format!("{l}.{i}"), json!(if l == 0 { k.1.as_str() } else if i == 1 { "Volume up" } else { "Same as the layer below" }))
+        });
+        let bindings: serde_json::Map<_, _> = (0..4).flat_map(keys).collect();
+        return json!({
+            "profile": 0, "sleep": 0, "low": null, "mouse": null, "oled": null, "oledBrightness": null, "animation": null, "bindings": bindings,
+            "light": {"effect": "Static", "color": [0, 113, 227], "speed": 1, "brightness": 80, "keys": []},
+        });
+    }
     let light = json!({"effect": "Static", "color": [74, 164, 255], "speed": 1, "brightness": 75, "keys": []});
     let mouse = |dpi: Value, active: u8| json!({"dpi": dpi, "active": active, "polling": 1000, "lift": 0, "snapping": false});
     json!({

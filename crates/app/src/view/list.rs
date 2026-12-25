@@ -1,6 +1,6 @@
 //! Rows on cards, with whatever controls they need. Scrolls when there are many.
 use super::bands::{self, Bands};
-use super::board::{self, Board, Face};
+use super::board::{Board, Face};
 use super::chart::{self, Chart};
 use super::panel::Key;
 use crate::control::Plan;
@@ -154,9 +154,9 @@ pub fn chips(all: &[&str], chosen: Option<usize>, does: impl Fn(usize) -> Plan +
     });
     item("", "", Part::Chips(all.collect()), Some(Box::new(does)))
 }
-pub fn board(faces: Vec<Face>, does: impl Fn(usize) -> Plan + 'static) -> Item {
+pub fn board(faces: Vec<Face>, keys: Vec<Rect>, does: impl Fn(usize) -> Plan + 'static) -> Item {
     let does = move |a| if let Answer::Pick(i) = a { does(i) } else { Plan::Nothing };
-    item("", "", Part::Board(Box::new(Board::new(faces))), Some(Box::new(does)))
+    item("", "", Part::Board(Box::new(Board::new(faces, keys))), Some(Box::new(does)))
 }
 /// Tenths of a decibel for each band.
 pub fn bands(values: [i16; 8], does: impl Fn(usize, i16) -> Plan + 'static) -> Item {
@@ -293,7 +293,7 @@ impl Item {
             Part::Go(g) => line(46.0, wide - g.around(text)),
             Part::Body => below(wide, 0.0) + 12.0,
             Part::Chips(all) => 20.0 + flow(text, all, wide).last().map_or(0.0, |r| r.y + r.h),
-            Part::Board(_) => board::TALL + 24.0,
+            Part::Board(b) => b.tall(wide) + 24.0,
             Part::Bands(_) => bands::TALL + 8.0,
         };
     }
@@ -333,7 +333,7 @@ impl Item {
                     r.area = b.shift(x + IN, y + 10.0);
                 }
             }
-            Part::Board(b) => b.area = rect(x + IN, y + 12.0, wide - 2.0 * IN, board::TALL),
+            Part::Board(b) => b.area = rect(x + IN, y + 12.0, wide - 2.0 * IN, b.tall(wide - 2.0 * IN)),
             Part::Bands(b) => b.area = rect(x + 8.0, y + 4.0, wide - 16.0, bands::TALL),
             Part::Go(g) => g.area = rect(x + 4.0, y + 3.0, wide - 8.0, self.tall - 6.0),
             _ => {}

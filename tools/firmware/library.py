@@ -7,29 +7,34 @@ repository brings everything up to date. Sources are read as text and never run.
 """
 import collections
 import json
+import math
 import pathlib
 import re
 import sys
 import tarfile
 import urllib.request
+import zlib
+from concurrent.futures import ThreadPoolExecutor
 
 SOURCES = {
     "openrazer": "https://github.com/openrazer/openrazer (GPL-2.0, only facts are taken)",
     "via": "https://github.com/the-via/keyboards (GPL-3.0)",
+    "via-reader": "https://github.com/the-via/reader (GPL-3.0)",
+    "via-app": "https://github.com/the-via/app (GPL-3.0)",
 }
 
 
-def fetch(root):
-    for name, about in SOURCES.items():
-        if not (root / name).exists():
-            repository = about.split()[0].removeprefix("https://github.com/")
-            with urllib.request.urlopen(f"https://codeload.github.com/{repository}/tar.gz/HEAD", timeout=60) as web:
-                with tarfile.open(fileobj=web, mode="r|gz") as files:
-                    for f in files:
-                        # Everything is in one folder that is named after the version.
-                        f.name = f.name.partition("/")[2]
-                        if f.isfile() and f.name.endswith((".c", ".h", ".py", ".json", ".md")):
-                            files.extract(f, root / name, filter="data")
+def fetch(root, name):
+    if (root / name).exists():
+        return
+    repository = SOURCES[name].split()[0].removeprefix("https://github.com/")
+    with urllib.request.urlopen(f"https://codeload.github.com/{repository}/tar.gz/HEAD", timeout=60) as web:
+        with tarfile.open(fileobj=web, mode="r|gz") as files:
+            for f in files:
+                # Everything is in one folder that is named after the version.
+                f.name = f.name.partition("/")[2]
+                if f.isfile() and f.name.endswith((".c", ".h", ".py", ".json", ".ts")):
+                    files.extract(f, root / name, filter="data")
 
 
 def save(folder, name, source, columns, rows):
@@ -249,50 +254,107 @@ def razer(root, out):
     ], [rows[p] for p in sorted(rows)])
 
 
-# ---------- keyboards ----------
+# ---------- keyboards with VIA ----------
 
-LIGHTS = {"qmk_backlight": "b", "qmk_rgblight": "g", "qmk_backlight_rgblight": "bg", "qmk_rgb_matrix": "m", "none": ""}
+def effects(options, counted=False):
+    """Names and values, as `name` or `value=name` where it is not simply the next one."""
+    out, seen = [], set()
+    for i, o in enumerate(options):
+        name, value = o if isinstance(o, list) else (o, i)
+        value = i if counted else value
+        name = re.sub(r"^\d+\.\s*", "", str(name)).replace("_", " ").strip()
+        name = name if name.startswith("RGB") else name.capitalize()
+        if value < 2 and re.search("off|none|^(solid|on|all on|static)", name, re.I):
+            name = ("Off", "Static")[value]
+        while name in seen:
+            name += " 2"
+        seen.add(name)
+        out.append(name if value == i else f"{value}={name}")
+    return "|".join(out)
 
 
-def lights(d):
-    """Which of the common light controls it has. None when they are its own."""
-    l = d.get("lighting")
-    if isinstance(l, dict):
-        l = l.get("extends")
-    found = set() if l is None else {l}
-    for m in d.get("menus") or []:
-        if isinstance(m, str):
-            found.add(m)
+def controls(menu):
+    """Every control in a menu, however deep."""
+    if isinstance(menu, dict) and isinstance(menu.get("content"), list):
+        if "type" in menu:
+            yield menu
         else:
-            # Its own menu may still use the common values.
-            for channel, key in re.findall(r'\["id_qmk_\w+",\s*(\d+),\s*(\d+)', json.dumps(m)):
-                found.add({"1": "qmk_backlight", "2": "qmk_rgblight", "3": "qmk_rgb_matrix"}.get(channel, "none"))
-    return "".join(sorted(set("".join(LIGHTS.get(f, "") for f in found))))
+            for m in menu["content"]:
+                yield from controls(m)
+
+
+def keys(rows):
+    """Where the keys are, in eighths. Turned ones only move, and of several choices the first is taken."""
+    out, x0, x, y, angle, turn = [], 0, 0, 0, 0, (0, 0)
+    for row in rows:
+        if isinstance(row, dict):
+            continue
+        w = h = 1
+        for k in row:
+            if isinstance(k, dict):
+                angle = k.get("r", angle)
+                if "rx" in k or "ry" in k:
+                    turn = k.get("rx", turn[0]), k.get("ry", turn[1])
+                    x0, (x, y) = turn[0], turn
+                x, y, w, h = x + k.get("x", 0), y + k.get("y", 0), k.get("w", w), k.get("h", h)
+                continue
+            legends = k.split("\n")
+            choice = legends[3] if len(legends) > 3 else ""
+            if re.fullmatch(r"\d+,\d+", legends[0]) and (not choice or choice.endswith(",0")):
+                a, dx, dy = math.radians(angle), x + w / 2 - turn[0], y + h / 2 - turn[1]
+                cx = turn[0] + dx * math.cos(a) - dy * math.sin(a)
+                cy = turn[1] + dx * math.sin(a) + dy * math.cos(a)
+                out.append([cx - w / 2, cy - h / 2, w, h, *map(int, legends[0].split(","))])
+            x, w, h = x + w, 1, 1
+        x, y = x0, y + 1
+    left, top = (min((k[i] for k in out), default=0) for i in (0, 1))
+    return [(*(round(v * 8) for v in (k[0] - left, k[1] - top, k[2], k[3])), k[4], k[5]) for k in out]
 
 
 def via(root, out):
-    boards = {}
-    for version in ("src", "v3"):  # the newer one wins
+    names = lambda text, start: re.findall(r"^\s+'([^']+)',$", text[text.index(start):].partition("]")[0], re.M)
+    menus = root / "via-reader/src/common-menus"
+    usual = [
+        effects(names((menus / "qmk_rgb_matrix.ts").read_text(encoding="utf-8"), "options: [\n")),
+        effects(names((root / "via-app/src/utils/rgb-matrix-menu.ts").read_text(encoding="utf-8"), "rgbMatrixEffects = [")),
+        effects(names((menus / "qmk_rgblight.ts").read_text(encoding="utf-8"), "options: [\n")),
+    ]
+    assert [len(u.split("|")) for u in usual] == [45, 51, 43], [len(u.split("|")) for u in usual]
+    lists, boards, unsure = {u: i for i, u in enumerate(usual)}, {}, 0
+    known = lambda options, counted=False: lists.setdefault(effects(options, counted), len(lists)) if options else "-"
+    for version in ("src", "v3"):
         for f in sorted((root / "via" / version).rglob("*.json")):
             d = json.loads(f.read_text(encoding="utf-8"))
-            key = tuple(int(d[k], 16) for k in ("vendorId", "productId"))  # some leave out 0x
-            name = " ".join(str(d["name"]).split())
-            boards.setdefault(key, {}).setdefault(version, []).append((name, lights(d)))
-    rows, unsure = [], 0
-    for (vid, pid), found in sorted(boards.items()):
-        entries = found.get("v3") or found["src"]
-        if len({l for _, l in entries}) > 1:
-            unsure += 1
-            entries = [(entries[0][0], "")]
-        rows.append((f"{vid:04x}{pid:04x}", entries[0][0], entries[0][1] or "-"))
-    print("keyboards whose light the definitions disagree on:", unsure)
-    save(out, "via-keyboards.tsv", "via", ["id", "name", "lights (b backlight, g underglow, m per key)"], rows)
+            id = "%04x%04x" % tuple(int(d[k], 16) for k in ("vendorId", "productId"))  # some leave out 0x
+            size, all = d["matrix"], keys(d["layouts"]["keymap"])
+            if any(k[4] >= size["rows"] or k[5] >= size["cols"] for k in all) or len({k[4:] for k in all}) != len(all):
+                unsure += 1
+                all = []
+            b = boards.setdefault(id, {"matrix": "-", "under": "-", "old": "-"})
+            if version == "src":
+                light = d.get("lighting")
+                b["old"] = known(light.get("underglowEffects"), True) if isinstance(light, dict) else "-"
+            else:
+                for c in (c for m in d.get("menus") or [] for c in controls(m)):
+                    if c["type"] == "dropdown" and c["content"][1:] in ([3, 2], [2, 2]):
+                        b["matrix" if c["content"][1] == 3 else "under"] = known(c["options"])
+            shape = f"{size['rows']},{size['cols']}", ";".join(",".join(map(str, k)) for k in all)
+            # Two for one device in the same version: nobody can tell which is right.
+            if b.get("version") == version and b["shape"] != shape:
+                unsure, shape = unsure + 1, (shape[0], "")
+            b |= {"name": " ".join(str(d["name"]).split()), "version": version, "shape": shape}
+    lines = [f"@{names}" for names in lists]
+    lines += ["\t".join(map(str, (id, b["name"], b["matrix"], b["under"], b["old"], *b["shape"]))) for id, b in sorted(boards.items())]
+    raw = "\n".join(lines).encode()
+    (out / "via.z").write_bytes(zlib.compress(raw, 9))
+    print(f"via.z: {len(boards)} keyboards, {len(lists)} lists of effects, {unsure} without a picture, {len(raw)} bytes packed to {(out / 'via.z').stat().st_size}")
 
 
 if __name__ == "__main__":
     root, out = map(pathlib.Path, sys.argv[1:3])
     out.mkdir(parents=True, exist_ok=True)
     root.mkdir(parents=True, exist_ok=True)
-    fetch(root)
+    with ThreadPoolExecutor() as pool:
+        list(pool.map(lambda name: fetch(root, name), SOURCES))
     razer(root, out)
     via(root, out)

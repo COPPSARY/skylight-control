@@ -367,11 +367,11 @@ impl Provider for Asus {
                         stages: if mouse { vec![2, 3, 4] } else { vec![] },
                         rates: if mouse { POLLING.to_vec() } else { vec![] },
                         effects: if mouse {
-                            vec!["Static", "Breathing", "Cycle", "Reactive", "Battery", "Off"]
+                            ["Static", "Breathing", "Cycle", "Reactive", "Battery", "Off"].map(String::from).into()
                         } else {
-                            vec!["Static", "Breathing", "Cycle", "Reactive", "Wave"]
+                            ["Static", "Breathing", "Cycle", "Reactive", "Wave"].map(String::from).into()
                         },
-                        tool: None,
+                        ..Default::default()
                     },
                     rules: Rules::default(),
                     error: None,

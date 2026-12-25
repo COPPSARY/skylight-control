@@ -1,6 +1,7 @@
 //! The tray owns discovery, HID serialization and rules, even without a webview.
 mod asus;
 mod razer;
+mod via;
 use crate::device;
 use control_core::{
     event, paths,
@@ -59,9 +60,20 @@ struct Limits {
     /// How many speeds it may hold to switch between.
     stages: Vec<u8>,
     rates: Vec<u16>,
-    effects: Vec<&'static str>,
+    effects: Vec<String>,
     /// The maker's own program: its page and its name.
     tool: Option<(&'static str, &'static str)>,
+    /// For one whose keys can all be changed: how many layers, where its keys are in eighths of
+    /// one, and what they can do.
+    layers: u8,
+    keys: Vec<[u16; 4]>,
+    actions: Vec<(&'static str, Vec<String>)>,
+}
+/// The same for as long as it stays where it is.
+fn named(maker: &str, d: &hidapi::DeviceInfo) -> String {
+    use sha2::{Digest, Sha256};
+    let hash = Sha256::digest(d.path().to_bytes());
+    hash.iter().fold(format!("{maker}-"), |id, b| id + &format!("{b:02x}"))
 }
 
 #[derive(Clone, Serialize, PartialEq, Eq, Debug)]
@@ -99,7 +111,7 @@ trait Provider: Sync + Send {
     fn verify(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
 }
 
-const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer];
+const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &via::Via];
 const OFFLINE: &str = "Device disconnected or asleep. Reconnect it and try again.";
 #[derive(Default)]
 struct Manager {
@@ -183,6 +195,8 @@ pub fn apply_device(id: String, config: Config, base: Config) -> Result<Config> 
         if old != base {
             return Err("Settings changed on the device. Reload before saving.".into());
         }
+        // The way it was before anything was changed here.
+        p.backup.entry(old.profile).or_insert_with(|| old.clone());
         change(t, &old, &config)?;
         if old.profile == config.profile {
             p.saved.insert(config.profile, config.clone());
@@ -335,7 +349,7 @@ fn automate(
         let rainbow = if d.kind == "mouse" { "Cycle" } else { "Wave" };
         let effect = ["Static", "Breathing", "Cycle", rainbow].get(l.effect as usize).copied().unwrap_or("Static");
         wanted = Some(Light {
-            effect: if d.limits.effects.contains(&effect) { effect.to_string() } else { "Static".into() },
+            effect: if d.limits.effects.iter().any(|e| e == effect) { effect.to_string() } else { "Static".into() },
             color: l.color,
             speed: if d.capabilities.contains(&"speed") { l.speed } else { 1 },
             brightness: wanted.as_ref().map_or(75, |l| l.brightness),

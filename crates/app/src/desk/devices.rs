@@ -21,6 +21,11 @@ struct Limits {
     effects: Vec<String>,
     /// The maker's own program: its page and its name.
     tool: Option<(String, String)>,
+    /// For one whose keys can all be changed: how many layers, where its keys are in eighths of
+    /// one, and what they can do.
+    layers: u8,
+    keys: Vec<[u16; 4]>,
+    actions: Vec<(String, Vec<String>)>,
 }
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -97,6 +102,8 @@ pub enum Step {
     /// The button to give something else to do.
     Button(&'static str),
     Key(usize),
+    /// What the keys do while another one is held.
+    Layer(usize),
     Clear,
     Rules(String, Rules),
     Sound(sound::Step),
@@ -127,6 +134,7 @@ pub struct Devices {
     axis: usize,
     button: Option<&'static str>,
     keys: Vec<usize>,
+    layer: usize,
     pub sound: Sound,
 }
 
@@ -303,6 +311,7 @@ impl Devices {
                 Some(at) => drop(self.keys.remove(at)),
                 None => self.keys.push(i),
             },
+            Step::Layer(i) => self.layer = i,
             Step::Clear => self.keys.clear(),
         }
         Plan::Nothing
@@ -334,7 +343,7 @@ impl Devices {
             ("Light", d.has("lighting")),
             ("Power", d.has("sleep")),
             ("Profile", d.has("profiles")),
-            (if d.mouse() { "Buttons" } else { "Keys" }, d.has("mapping")),
+            (if d.mouse() { "Buttons" } else { "Keys" }, d.has("mapping") || d.has("keymap")),
             ("More", !d.has("sleep") || !d.has("profiles")),
         ]
         .into_iter()
@@ -407,6 +416,7 @@ impl Devices {
                 }
                 all.push(text("The left button always stays a click."));
             }
+            "Keys" if d.has("keymap") => self.keymap(d, c, &me, &mut all),
             "Keys" => self.keys(c, &me, &mut all),
             _ => self.more(d, busy, &mut all),
         }
@@ -527,11 +537,11 @@ impl Devices {
         };
         let per_key = !d.mouse() && d.has("perKey");
         if per_key {
-            let faces = (0..board::keys().count()).map(|i| Face {
-                chosen: self.keys.contains(&i), changed: false, colour: Some(l.keys.get(i).copied().unwrap_or(l.color)),
+            let faces = board::keys().enumerate().map(|(i, key)| Face {
+                label: key.into(), chosen: self.keys.contains(&i), changed: false, colour: Some(l.keys.get(i).copied().unwrap_or(l.color)),
             });
             all.push(head("Keys"));
-            all.push(list::board(faces.collect(), |i| Plan::Edit(Edit::Device(Step::Key(i)))));
+            all.push(list::board(faces.collect(), board::usual(), |i| Plan::Edit(Edit::Device(Step::Key(i)))));
             all.push(self.chosen("Choose keys to colour only those."));
         }
         let mut effects: Vec<&str> = d.limits.effects.iter().map(String::as_str).collect();
@@ -541,10 +551,12 @@ impl Devices {
         effects.extend(unknown.map(|_| "Unchanged"));
         let chosen = effects.iter().position(|e| *e == l.effect);
         let set = me.clone();
-        all.push(head("Colour"));
+        if !d.has("plain") {
+            all.push(head("Colour"));
+        }
         let (keys, first) = (self.keys.clone(), self.keys.first().and_then(|i| l.keys.get(*i)).copied());
         let some = per_key && !keys.is_empty();
-        all.extend(colour(first.filter(|_| some).unwrap_or(l.color), {
+        let dots = colour(first.filter(|_| some).unwrap_or(l.color), {
             let set = me.clone();
             move |to, _| set.light(|l| {
                 if !some {
@@ -561,7 +573,25 @@ impl Devices {
                     .map(|i| if keys.contains(&i) { to } else { l.keys.get(i).copied().unwrap_or(l.color) })
                     .collect();
             })
-        }));
+        });
+        all.extend(dots.into_iter().filter(|_| !d.has("plain")));
+        let many = effects.len() > 10;
+        let mut sliders = vec![];
+        // With many effects it would be hard to find below them.
+        if d.has("brightness") {
+            let set = me.clone();
+            sliders.push(slide("Brightness", l.brightness as f32 / 100.0, &format!("{}%", l.brightness), move |v, _| {
+                set.light(|l| l.brightness = (v * 100.0).round() as u8)
+            }));
+        }
+        if d.has("speed") {
+            let set = me.clone();
+            sliders.push(pick("Speed", "", &["Slow", "Medium", "Fast"], Some(l.speed as usize), move |i| set.light(|l| l.speed = i as u8)));
+        }
+        if many {
+            all.push(head("Strength"));
+            all.append(&mut sliders);
+        }
         all.push(head("Effect"));
         let names: Vec<String> = effects.iter().map(|e| e.to_string()).collect();
         all.push(chips(&effects, chosen, move |i| set.light(|l| {
@@ -573,16 +603,7 @@ impl Devices {
                 l.color = c;
             }
         })));
-        if d.has("brightness") {
-            let set = me.clone();
-            all.push(slide("Brightness", l.brightness as f32 / 100.0, &format!("{}%", l.brightness), move |v, _| {
-                set.light(|l| l.brightness = (v * 100.0).round() as u8)
-            }));
-        }
-        if d.has("speed") {
-            let set = me.clone();
-            all.push(pick("Speed", "", &["Slow", "Medium", "Fast"], Some(l.speed as usize), move |i| set.light(|l| l.speed = i as u8)));
-        }
+        all.append(&mut sliders);
         if !l.keys.is_empty() {
             all.push(text("Colours of single keys need Skylight Control running. It sets them again whenever the keyboard connects."));
         }
@@ -706,6 +727,7 @@ impl Devices {
                 run("load_profile", json!({"id": id, "slot": slot}), "", "Loaded. Save to put it on the device.")
             })
         }));
+        all.push(text("How it was before the first change here is copied by itself."));
     }
 
     /// Everything a button or some keys could do instead.
@@ -742,11 +764,11 @@ impl Devices {
     }
 
     fn keys(&self, c: &Profile, me: &Draft, all: &mut Vec<Item>) {
-        let faces = (0..board::keys().count()).map(|i| Face {
-            chosen: self.keys.contains(&i), changed: c.bindings.contains_key(&i.to_string()), colour: None,
+        let faces = board::keys().enumerate().map(|(i, key)| Face {
+            label: key.into(), chosen: self.keys.contains(&i), changed: c.bindings.contains_key(&i.to_string()), colour: None,
         });
         all.push(head("Keys"));
-        all.push(list::board(faces.collect(), |i| {
+        all.push(list::board(faces.collect(), board::usual(), |i| {
             if board::keys().nth(i) == Some(FN) {
                 return Plan::Refuse("Fn always stays Fn.".into());
             }
@@ -770,6 +792,42 @@ impl Devices {
                 let name = key.parse().ok().and_then(|i| board::keys().nth(i)).unwrap_or(key);
                 all.push(fact(name, to.as_str()));
             }
+        }
+    }
+
+    /// One that tells what each key does, on every layer.
+    fn keymap(&self, d: &Accessory, c: &Profile, me: &Draft, all: &mut Vec<Item>) {
+        let base = match &self.base {
+            Got::Here(b) => Some(&b.bindings),
+            _ => None,
+        };
+        let id = |key: usize| format!("{}.{key}", self.layer);
+        if d.limits.layers > 1 {
+            let names: Vec<_> = (1..=d.limits.layers).map(|n| n.to_string()).collect();
+            let names: Vec<_> = names.iter().map(String::as_str).collect();
+            let does = |i| Plan::Edit(Edit::Device(Step::Layer(i)));
+            all.push(head("Layer"));
+            all.push(if names.len() > 8 { chips(&names, Some(self.layer), does) } else { pick("", "", &names, Some(self.layer), does) });
+        }
+        let faces = (0..d.limits.keys.len()).map(|i| {
+            let now = c.bindings.get(&id(i));
+            Face { label: now.cloned().unwrap_or_default(), chosen: self.keys.contains(&i), changed: now != base.and_then(|b| b.get(&id(i))), colour: None }
+        });
+        all.push(head("Keys"));
+        all.push(list::board(faces.collect(), board::placed(&d.limits.keys), |i| Plan::Edit(Edit::Device(Step::Key(i)))));
+        all.push(self.chosen("Choose keys to give them something else to do. Layer 1 is always on, the others while their key is held."));
+        let Some(first) = self.keys.first() else { return };
+        let now = c.bindings.get(&id(*first));
+        let keys: Vec<_> = self.keys.iter().map(|i| id(*i)).collect();
+        for (title, names) in &d.limits.actions {
+            if !title.is_empty() {
+                all.push(head(title));
+            }
+            let labels: Vec<_> = names.iter().map(String::as_str).collect();
+            let (me, keys, names) = (me.clone(), keys.clone(), names.clone());
+            all.push(chips(&labels, now.and_then(|n| labels.iter().position(|l| l == n)), move |i| me.with(|c| {
+                keys.iter().for_each(|k| drop(c.bindings.insert(k.clone(), names[i].clone())));
+            })));
         }
     }
 
@@ -820,7 +878,7 @@ mod tests {
 
     #[test]
     fn every_page_of_every_device_works() {
-        for id in ["ace", "azoth", "viper", "huntsman", "mat"] {
+        for id in ["ace", "azoth", "viper", "huntsman", "mat", "via"] {
             let d = opened(id);
             assert!(!d.tabs().is_empty() && d.foot(&[]).is_none());
             for tab in 0..d.tabs().len() {
@@ -928,6 +986,23 @@ mod tests {
         let old = base.light.unwrap().color;
         assert_eq!((l.effect.as_str(), l.keys.len()), ("Per key", 81));
         assert_eq!((l.keys[0], l.keys[1], l.keys[2]), (old, [255, 0, 0], [255, 0, 0]));
+    }
+
+    #[test]
+    fn every_layer_has_its_own_keys() {
+        let mut d = opened("via");
+        let tab = d.tabs().iter().position(|t| *t == "Keys").unwrap();
+        d.edit(Step::Layer(1), &[]);
+        d.edit(Step::Key(3), &[]);
+        let new = d.items(tab, &[]).iter().find_map(|i| match i.does(Answer::Pick(1)) {
+            Some(Plan::Edit(Edit::Device(Step::Draft(p)))) if Some(&*p) != d.draft.as_ref() => Some(p),
+            _ => None,
+        }).unwrap();
+        let old = d.draft.clone().unwrap().bindings;
+        let changed: Vec<_> = new.bindings.iter().filter(|(k, v)| old[*k] != **v).map(|(k, _)| k.as_str()).collect();
+        assert_eq!(changed, ["1.3"]);
+        d.edit(Step::Draft(new), &[]);
+        assert!(d.foot(&[]).is_some());
     }
 
     #[test]
