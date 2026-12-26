@@ -263,17 +263,22 @@ pub(super) fn code(name: &str, version: u16) -> Option<u16> {
     }
     letter(name).or_else(|| name.parse::<u16>().ok().filter(|n| name.len() == 1 && *n > 0).map(|n| 0x1d + n))
 }
-fn choices(k: &Known) -> Vec<(&'static str, Vec<String>)> {
-    let names = |codes: &mut dyn Iterator<Item = u16>| codes.map(|c| name(c, k.version)).collect();
-    let named = |media: bool| NAMED.iter().map(|n| n.0).filter(move |c| (0xa8..0xbf).contains(c) == media);
-    let mut all = vec![
-        ("", vec![NOTHING.to_string()]),
+/// What every keyboard can type, in groups.
+pub(super) fn typed() -> Vec<(&'static str, Vec<String>)> {
+    let names = |codes: &mut dyn Iterator<Item = u16>| codes.map(|c| name(c, 0)).collect();
+    let keys = NAMED.iter().map(|n| n.0).filter(|c| !(0xa8..0xbf).contains(c));
+    vec![
         (LAST[0], names(&mut (0x04..=0x1d))),
         (LAST[1], names(&mut (0x1e..=0x27))),
-        (LAST[2], names(&mut named(false).chain([0xe7]))),
-        (LAST[3], names(&mut named(true))),
+        (LAST[2], names(&mut keys.chain([0xe7]))),
         ("Shortcuts", ["C", "V", "X", "Z", "A", "S"].map(|c| format!("{CTRL}{c}")).into()),
-    ];
+    ]
+}
+fn choices(k: &Known) -> Vec<(&'static str, Vec<String>)> {
+    let names = |codes: &mut dyn Iterator<Item = u16>| codes.map(|c| name(c, k.version)).collect();
+    let mut all = vec![("", vec![NOTHING.to_string()])];
+    all.extend(typed());
+    all.insert(4, (LAST[3], names(&mut NAMED.iter().map(|n| n.0).filter(|c| (0xa8..0xbf).contains(c)))));
     if k.layers > 1 {
         all[0].1.push(BELOW.into());
         all.push((LAST[4], names(&mut (1..k.layers.min(16) as u16).map(|l| hold(k.version) + l))));

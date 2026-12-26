@@ -2,6 +2,7 @@
 mod asus;
 mod logitech;
 mod razer;
+mod sinowealth;
 mod via;
 use crate::device;
 use control_core::{
@@ -94,6 +95,46 @@ fn named(maker: &str, d: &hidapi::DeviceInfo) -> String {
     hash.iter().fold(format!("{maker}-"), |id, b| id + &format!("{b:02x}"))
 }
 
+/// Which of the parts Windows shows belong together: the same path without what counts them.
+fn family(d: &hidapi::DeviceInfo) -> String {
+    let path = d.path().to_string_lossy().to_lowercase();
+    let mut parts = path.split('#');
+    let (_, hardware, instance) = (parts.next(), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
+    let hardware = hardware.split('&').filter(|p| !p.starts_with("col")).collect::<Vec<_>>().join("&");
+    format!("{hardware}#{}", instance.rsplit_once('&').map_or(instance, |p| p.0))
+}
+/// The numbers of its feature reports. Asks Windows only, not the device.
+fn reports(d: &hidapi::DeviceInfo) -> Vec<u8> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::{Devices::HumanInterfaceDevice::*, Foundation::HANDLE};
+    let Ok(file) = std::fs::OpenOptions::new().access_mode(0).open(d.path().to_string_lossy().as_ref()) else {
+        return vec![];
+    };
+    let mut data = PHIDP_PREPARSED_DATA::default();
+    let mut caps = HIDP_CAPS::default();
+    let mut all = vec![];
+    unsafe {
+        if HidD_GetPreparsedData(HANDLE(file.as_raw_handle()), &mut data) == 0 {
+            return vec![];
+        }
+        if HidP_GetCaps(data, &mut caps).is_ok() {
+            let (mut n, mut m) = (caps.NumberFeatureValueCaps, caps.NumberFeatureButtonCaps);
+            let mut values = vec![HIDP_VALUE_CAPS::default(); n as usize];
+            let mut buttons = vec![HIDP_BUTTON_CAPS::default(); m as usize];
+            if n > 0 && HidP_GetValueCaps(HidP_Feature, values.as_mut_ptr(), &mut n, data).is_ok() {
+                all.extend(values.iter().take(n as usize).map(|v| v.ReportID));
+            }
+            if m > 0 && HidP_GetButtonCaps(HidP_Feature, buttons.as_mut_ptr(), &mut m, data).is_ok() {
+                all.extend(buttons.iter().take(m as usize).map(|v| v.ReportID));
+            }
+        }
+        HidD_FreePreparsedData(data);
+    }
+    all.sort_unstable();
+    all.dedup();
+    all
+}
+
 #[derive(Clone, Serialize, PartialEq, Eq, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct Device {
@@ -130,7 +171,7 @@ trait Provider: Sync + Send {
     fn verify(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
 }
 
-const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via];
+const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth];
 const OFFLINE: &str = "Device disconnected or asleep. Reconnect it and try again.";
 #[derive(Default)]
 struct Manager {
@@ -542,7 +583,7 @@ pub fn start() {
                 // Pair changes behind a receiver do not generate USB arrival events.
                 if api
                     .device_list()
-                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff)))
+                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff) | (0x258a, 0x002f)))
                 {
                     interval = 15;
                 }

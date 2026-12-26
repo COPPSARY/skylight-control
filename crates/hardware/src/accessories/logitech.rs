@@ -804,14 +804,6 @@ impl Known {
     }
 }
 
-/// Which of the parts Windows shows belong together: the same path without what counts them.
-fn family(d: &DeviceInfo) -> String {
-    let path = d.path().to_string_lossy().to_lowercase();
-    let mut parts = path.split('#');
-    let (_, hardware, instance) = (parts.next(), parts.next().unwrap_or(""), parts.next().unwrap_or(""));
-    let hardware = hardware.split('&').filter(|p| !p.starts_with("col")).collect::<Vec<_>>().join("&");
-    format!("{hardware}#{}", instance.rsplit_once('&').map_or(instance, |p| p.0))
-}
 fn long(d: &DeviceInfo) -> bool {
     d.vendor_id() == VENDOR && matches!((d.usage_page(), d.usage() & 0xff), (0xff00 | 0xff43, 2)) && d.usage() != 0x0602
 }

@@ -597,7 +597,7 @@ impl Devices {
                 if !some {
                     l.color = to;
                     // These have no colour of their own.
-                    if ["Per key", "Unchanged", "Off", "Cycle", "Wave"].contains(&l.effect.as_str()) {
+                    if ["Per key", "Unchanged", "Off", "Cycle", "Wave", "Rainbow", "Tail"].contains(&l.effect.as_str()) {
                         l.effect = "Static".into();
                     }
                     l.keys.clear();
