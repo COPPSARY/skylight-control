@@ -22,7 +22,8 @@ Below the rows are the batteries of your mouse, keyboard, headset and everything
 click on one opens its page. Without any, the row is not there.
 
 **When something connects,** a short message shows its name and battery. Click it to open the page of that device.
-You can turn these messages off under Details, Settings.
+You can turn these messages off under Details, Settings. With Skylight they appear on its island. Skylight already
+tells of Bluetooth devices by itself, so those are not told twice.
 
 > [!IMPORTANT]
 > Save your work before you change the graphics mode. Eco can close apps that use the graphics card, and

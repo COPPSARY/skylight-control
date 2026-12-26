@@ -300,6 +300,9 @@ fn only_what_is_new_is_told() {
         limits: Limits::default(), profiles: 1, rules: Rules::default(), error: None,
     };
     let (usb, air) = (one("usb", "USB"), one("air", "2.4 GHz"));
+    let tooth = one("tooth", "Bluetooth");
+    assert!(told(&tooth, || true) && !told(&tooth, || false), "Skylight tells of it, if it is there");
+    assert!(!told(&usb, || true) && !told(&air, || true), "Skylight does not know these");
     let mut g = Greeter::default();
     let start = Instant::now();
     let mut at = |s: u64, all: &[&Device]| {
@@ -468,6 +471,15 @@ impl Greeter {
         new
     }
 }
+/// Skylight says it on its own when a Bluetooth device connects. Once is enough.
+fn told(d: &Device, skylight: fn() -> bool) -> bool {
+    d.connection == "Bluetooth" && skylight()
+}
+fn skylight() -> bool {
+    use windows::{core::w, Win32::UI::WindowsAndMessaging::FindWindowW};
+    // Its settings stay when it is closed.
+    unsafe { FindWindowW(w!("SkylightInput"), None) }.is_ok() && control_core::skylight::tells_bluetooth()
+}
 fn greet(d: &Device) {
     let value = match d.kind { "mouse" => 1, "keyboard" => 2, "headset" => 3, "controller" => 4, _ => 0 };
     let how = d.battery.map_or("Connected".into(), |b| format!("{b}%"));
@@ -567,7 +579,7 @@ pub fn start() {
                 let after = list_devices();
                 let new = greeter.news(&after, Instant::now());
                 if !prefs.quiet {
-                    new.into_iter().for_each(greet);
+                    new.into_iter().filter(|d| !told(d, skylight)).for_each(greet);
                 }
                 if before != after {
                     let name = if before.iter().map(|d| &d.id).eq(after.iter().map(|d| &d.id)) {

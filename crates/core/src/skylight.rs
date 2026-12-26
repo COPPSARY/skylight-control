@@ -35,6 +35,17 @@ pub fn added() -> Option<bool> {
     home().map(|h| ours(&h.join("plugins").join(NAME)))
 }
 
+/// Whether Skylight itself says when a Bluetooth device connects, as long as it runs.
+pub fn tells_bluetooth() -> bool {
+    home().and_then(|h| fs::read_to_string(h.join("settings.txt")).ok()).is_some_and(|t| bluetooth(&t))
+}
+
+/// One that is too old for it has no such line.
+fn bluetooth(settings: &str) -> bool {
+    let last = settings.lines().filter_map(|l| l.split_once('=')).rfind(|(key, _)| key.trim() == "bluetooth_alerts");
+    last.is_some_and(|(_, value)| matches!(value.trim(), "yes" | "true" | "on" | "1"))
+}
+
 /// What the user chose, which also counts from then on.
 pub fn choose(on: bool) -> Result<(), String> {
     set(on)?;
@@ -235,6 +246,14 @@ mod tests {
         assert_eq!(says("power", "Plugged in \u{b7} Turbo \u{b7} 240 Hz", 1), is("Plugged in", "Turbo \u{b7} 240 Hz", "plug", None));
         assert_eq!(says("power", "On battery", 0), is("On battery", "", "battery", None));
         assert_eq!(says("error", "No microphone found.", 0), is("Skylight Control", "No microphone found.", "alert", None));
+    }
+
+    #[test]
+    fn its_settings_say_who_tells_of_bluetooth() {
+        assert!(bluetooth("wide = no\r\nbluetooth_alerts = yes\r\n"));
+        assert!(!bluetooth("bluetooth_alerts = no\npower_alerts = yes"));
+        assert!(!bluetooth("# bluetooth_alerts = yes\npower_alerts = yes"));
+        assert!(!bluetooth(""));
     }
 
     #[test]
