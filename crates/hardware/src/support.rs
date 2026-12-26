@@ -132,6 +132,7 @@ pub fn open(page: &str) -> Result<(), String> {
         "razer" => "https://dl.razerzone.com/master-guides/HammerheadHyperSpeedforPS/RazerHammerheadHyperSpeedforPS-en.pdf".to_string(),
         "maker" => self::page().ok_or("The maker of this computer has no page here.")?.1.to_string(),
         "via" => "https://usevia.app".to_string(),
+        "vial" => "https://get.vial.today".to_string(),
         "ghub" => "https://www.logitechg.com/innovation/g-hub.html".to_string(),
         "options" => "https://www.logitech.com/software/logi-options-plus.html".to_string(),
         "synapse" => "https://www.razer.com/synapse".to_string(),

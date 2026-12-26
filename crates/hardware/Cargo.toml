@@ -25,6 +25,7 @@ sha2 = "0.11"
 miniz_oxide = { version = "0.9", default-features = false, features = ["with-alloc"] }
 minisign-verify = "0.3"
 base64 = "0.23"
+lzma-rs = "0.3"
 
 [target.'cfg(windows)'.dependencies.windows]
 version = "0.101"

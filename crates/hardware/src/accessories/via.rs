@@ -1,6 +1,7 @@
 //! Every keyboard whose firmware talks VIA, which most made with QMK and Vial do. The messages are
 //! those of QMK's via.c. Names, key positions and effects come from the device library, which was
 //! made from the definitions of VIA. A keyboard that is not in it still gets its light.
+mod vial;
 use super::*;
 use hidapi::{DeviceInfo, HidApi, HidDevice};
 
@@ -65,6 +66,8 @@ enum Way {
     Channel(u8),
     Older,
     OlderPlain,
+    /// All in one message, and how bright it may get.
+    Vial(u8),
 }
 #[derive(Clone, Copy)]
 enum What { Brightness, Effect, Speed, Colour }
@@ -74,6 +77,7 @@ impl Way {
             Self::Channel(c) => vec![command, c, 1 + what as u8],
             Self::Older => vec![command, 0x80 + what as u8],
             Self::OlderPlain => vec![command, 9 + what as u8],
+            Self::Vial(_) => vec![command, 0x41],
         }
     }
     fn save(self) -> Vec<u8> {
@@ -83,16 +87,24 @@ impl Way {
         }
     }
     fn coloured(self) -> bool {
-        matches!(self, Self::Channel(2 | 3) | Self::Older)
+        matches!(self, Self::Channel(2 | 3) | Self::Older | Self::Vial(_))
     }
     fn speedy(self) -> bool {
-        matches!(self, Self::Channel(3 | 5))
+        matches!(self, Self::Channel(3 | 5) | Self::Vial(_))
     }
 }
 
 /// What is known about one that is connected.
 #[derive(Debug)]
-struct Known { board: Board, version: u16, layers: u8, way: Option<Way>, effects: Vec<(u8, String)> }
+struct Known {
+    board: Board,
+    /// Which numbers its keys have.
+    version: u16,
+    layers: u8,
+    way: Option<Way>,
+    effects: Vec<(u8, String)>,
+    vial: bool,
+}
 static KNOWN: LazyLock<Mutex<HashMap<CString, Arc<Known>>>> = LazyLock::new(Mutex::default);
 
 trait Wire {
@@ -115,6 +127,10 @@ impl Wire for HidDevice {
 
 /// None when the firmware does not know the question.
 fn ask<W: Wire>(wire: &W, question: &[u8]) -> Result<Option<[u8; SIZE]>> {
+    ask_by(wire, question, question.len())
+}
+/// The answer repeats only the first few of the question.
+fn ask_by<W: Wire>(wire: &W, question: &[u8], first: usize) -> Result<Option<[u8; SIZE]>> {
     // What it leaves as it was, it did not answer.
     let mut b = [0xee; SIZE];
     b[..question.len()].copy_from_slice(question);
@@ -122,7 +138,7 @@ fn ask<W: Wire>(wire: &W, question: &[u8]) -> Result<Option<[u8; SIZE]>> {
     for _ in 0..8 {
         let Some(a) = wire.get()? else { break };
         // It may also tell other things by itself in between.
-        let same = a[1..question.len()] == question[1..];
+        let same = a[1..first] == question[1..first];
         if a[0] == question[0] && (same || question.len() == 1) {
             return Ok(Some(a));
         }
@@ -149,9 +165,21 @@ fn know<W: Wire>(wire: &W, board: Option<Board>, generic: impl Fn(usize) -> Opti
     if !(7..=99).contains(&version) {
         return Err(INVALID.into());
     }
+    // Vial always says that it is this one.
+    let told = if version == 9 { vial::ask_all(wire).unwrap_or_default() } else { None };
+    let vial = told.is_some();
+    let (board, codes, lamp) = match told {
+        Some(t) => (Some(t.board), t.version, t.light),
+        None => (board, version, None),
+    };
     let mut board = board.unwrap_or(Board { name: None, rows: 0, columns: 0, keys: vec![], effects: [const { None }; 3] });
     let layers = if version < 8 { 4 } else { ask(wire, &[0x11])?.map_or(0, |a| a[1]) };
-    let layers = if board.keys.is_empty() || layers > 32 { 0 } else { layers };
+    // Where a key is has to fit into its message.
+    let size = layers as usize * board.rows as usize * board.columns as usize * 2;
+    let layers = if board.keys.is_empty() || layers > 32 || size > 0xffff { 0 } else { layers };
+    if let Some((most, effects)) = lamp {
+        return Ok(Known { board, version: codes, layers, way: Some(Way::Vial(most)), effects, vial });
+    }
     let ways: &[Way] = if version < 11 {
         &[Way::Older, Way::OlderPlain]
     } else {
@@ -174,7 +202,7 @@ fn know<W: Wire>(wire: &W, board: Option<Board>, generic: impl Fn(usize) -> Opti
         Some(Way::Channel(1) | Way::OlderPlain) => vec![(0, "Static".into()), (1, "Breathing".into())],
         Some(_) => plain(),
     };
-    Ok(Known { board, version, layers, way, effects })
+    Ok(Known { board, version: codes, layers, way, effects, vial })
 }
 
 // ---------- What a key does ----------
@@ -287,17 +315,21 @@ fn link(t: &Target) -> Result<Link<HidDevice>> {
 impl<W: Wire> Link<W> {
     fn light(&self, saved: Option<&Light>) -> Result<Option<Light>> {
         let Some(way) = self.known.way else { return Ok(None) };
-        let get = |what| value(&self.wire, way, what)?.ok_or_else(|| INVALID.to_string());
-        let effect = get(What::Effect)?[0];
-        let effect = self.known.effects.iter().find(|e| e.0 == effect).map_or_else(|| format!("Effect {effect}"), |e| e.1.clone());
-        let mut color = [255; 3];
-        if way.coloured() {
-            let now = get(What::Colour)?;
-            // The very one that was chosen, as long as it is still that one.
-            color = saved.map(|l| l.color).filter(|c| shade(*c) == now).unwrap_or_else(|| colour(now));
+        // The very one that was chosen, as long as it is still that one.
+        let kept = |now| saved.map(|l| l.color).filter(|c| shade(*c) == now).unwrap_or_else(|| colour(now));
+        let pace = |speed| match speed { 0..=95 => 0, 96..=163 => 1, _ => 2 };
+        let called = |n: u16| self.known.effects.iter().find(|e| u16::from(e.0) == n).map_or_else(|| format!("Effect {n}"), |e| e.1.clone());
+        if let Way::Vial(most) = way {
+            let a = ask(&self.wire, &way.ask(8, What::Effect))?.ok_or(INVALID)?;
+            let level = (u16::from(a[7]) * 100 + u16::from(most) / 2) / u16::from(most);
+            return Ok(Some(Light {
+                effect: called(u16::from_le_bytes([a[2], a[3]])), color: kept([a[5], a[6]]), speed: pace(a[4]), brightness: level.min(100) as u8, keys: vec![],
+            }));
         }
-        let speed = if way.speedy() { get(What::Speed)?[0] } else { 128 };
-        let speed = match speed { 0..=95 => 0, 96..=163 => 1, _ => 2 };
+        let get = |what| value(&self.wire, way, what)?.ok_or_else(|| INVALID.to_string());
+        let effect = called(get(What::Effect)?[0].into());
+        let color = if way.coloured() { kept(get(What::Colour)?) } else { [255; 3] };
+        let speed = pace(if way.speedy() { get(What::Speed)?[0] } else { 128 });
         Ok(Some(Light { effect, color, speed, brightness: part(get(What::Brightness)?[0]), keys: vec![] }))
     }
     fn keys(&self) -> Result<BTreeMap<String, String>> {
@@ -324,7 +356,8 @@ impl<W: Wire> Link<W> {
         let now = self.read(&BTreeMap::new())?;
         let light = match (&now.light, &new.light) {
             // Most limit how bright it gets, so what they tell is rounded.
-            (Some(a), Some(b)) => a.effect == b.effect && a.speed == b.speed && a.brightness.abs_diff(b.brightness) < 4,
+            // While it is off they keep what they had.
+            (Some(a), Some(b)) => a.effect == b.effect && a.speed == b.speed && (b.effect == "Off" || a.brightness.abs_diff(b.brightness) < 4),
             (a, b) => a == b,
         };
         if !light || now.bindings != new.bindings {
@@ -345,6 +378,14 @@ fn commands(k: &Known, old: &Config, new: &Config) -> Result<Vec<Vec<u8>>> {
             return Err(INVALID.into());
         }
         let mut set = |what, value: &[u8]| out.push([way.ask(7, what), value.to_vec()].concat());
+        if let Way::Vial(most) = way {
+            let effect = k.effects.iter().find(|e| e.1 == b.effect).ok_or(INVALID)?.0;
+            let [hue, full] = shade(b.color);
+            let level = (u16::from(b.brightness) * u16::from(most) + 50) / 100;
+            set(What::Effect, &[effect, 0, SPEEDS[b.speed as usize], hue, full, level as u8]);
+            out.push(way.save());
+            return keymap(k, old, new, out);
+        }
         if a.effect != b.effect {
             // Off and static are the same in all of them, whatever their list says.
             let fixed = [(0, "Off"), (1, "Static")].into_iter().find(|e| e.1 == b.effect && way.coloured()).map(|e| e.0);
@@ -365,6 +406,9 @@ fn commands(k: &Known, old: &Config, new: &Config) -> Result<Vec<Vec<u8>>> {
         }
         out.push(way.save());
     }
+    keymap(k, old, new, out)
+}
+fn keymap(k: &Known, old: &Config, new: &Config, mut out: Vec<Vec<u8>>) -> Result<Vec<Vec<u8>>> {
     if !old.bindings.keys().eq(new.bindings.keys()) {
         return Err(INVALID.into());
     }
@@ -374,7 +418,12 @@ fn commands(k: &Known, old: &Config, new: &Config) -> Result<Vec<Vec<u8>>> {
         let key = i.parse::<usize>().ok().and_then(|i| k.board.keys.get(i)).ok_or(INVALID)?;
         // A copy may bring back something that has no name here, and only a number.
         let number = || b.strip_prefix("0x").and_then(|h| u16::from_str_radix(h, 16).ok());
-        let [high, low] = code(b, k.version).or_else(number).ok_or_else(|| format!("{a} cannot become {b}."))?.to_be_bytes();
+        let new = code(b, k.version).or_else(number).ok_or_else(|| format!("{a} cannot become {b}."))?;
+        // Vial would make it a key that does nothing, unless it is unlocked by hand.
+        if k.vial && new == if k.version < MOVED { 0x5c00 } else { 0x7c00 } {
+            return Err("Only Vial itself can bring back the key that restarts the keyboard.".into());
+        }
+        let [high, low] = new.to_be_bytes();
         out.push(vec![5, layer, key.row, key.column, high, low]);
     }
     Ok(out)
@@ -407,7 +456,7 @@ impl Known {
             capabilities,
             limits: Limits {
                 effects: self.effects.iter().map(|e| e.1.clone()).collect(),
-                tool: Some(("via", "VIA")),
+                tool: Some(if self.vial { ("vial", "Vial") } else { ("via", "VIA") }),
                 layers: self.layers,
                 keys: if self.layers > 0 { self.board.keys.iter().map(|k| k.place).collect() } else { vec![] },
                 actions: if self.layers > 0 { choices(self) } else { vec![] },
@@ -466,16 +515,52 @@ mod tests {
     use std::cell::RefCell;
 
     /// Does what via.c does.
-    struct Fake { version: u16, lights: Vec<u8>, kept: RefCell<Kept> }
+    struct Fake { version: u16, lights: Vec<u8>, kept: RefCell<Kept>, vial: Option<Vial> }
+    /// Its version, its description and how bright its light gets.
+    struct Vial { version: u8, text: Vec<u8>, most: u8 }
     #[derive(Default)]
-    struct Kept { keys: Vec<u8>, light: HashMap<(u8, u8), [u8; 2]>, out: Vec<[u8; SIZE]>, saved: bool, columns: usize, rows: usize }
+    struct Kept { keys: Vec<u8>, light: HashMap<(u8, u8), [u8; 2]>, out: Vec<[u8; SIZE]>, saved: bool, shine: [u8; 6], columns: usize, rows: usize }
     impl Wire for Fake {
         fn put(&self, b: &[u8; SIZE]) -> Result<()> {
             let mut k = self.kept.borrow_mut();
             let mut a = *b;
             let old = self.version < 11;
+            if let (Some(v), 0xfe | 2 | 7 | 8) = (&self.vial, b[0]) {
+                match b[..2] {
+                    [0xfe, 0] => {
+                        a = [0; SIZE];
+                        a[0] = v.version;
+                    }
+                    [0xfe, 1] => a[..4].copy_from_slice(&(v.text.len() as u32).to_le_bytes()),
+                    [0xfe, 2] => {
+                        let part = v.text.chunks(SIZE).nth(u16::from_le_bytes([b[2], b[3]]) as usize).unwrap();
+                        a[..part.len()].copy_from_slice(part);
+                    }
+                    [2, 2] => a[2..6].copy_from_slice(&[0, 0, 0, 1]),
+                    [8, 0x40] => a[2..5].copy_from_slice(&[1, 0, v.most]),
+                    [8, 0x41] => a[2..8].copy_from_slice(&k.shine),
+                    [8, 0x42] => {
+                        a[2..].fill(0xff);
+                        let from = u16::from_le_bytes([b[2], b[3]]);
+                        for (a, n) in a[2..].as_chunks_mut::<2>().0.iter_mut().zip((1..45u16).filter(|n| *n > from)) {
+                            a.copy_from_slice(&n.to_le_bytes());
+                        }
+                    }
+                    [7, 0x41] => {
+                        // Nothing but its speed is kept while it is off.
+                        let end = if b[2] == 0 { 5 } else { 8 };
+                        k.shine[..end - 2].copy_from_slice(&b[2..end]);
+                        k.shine[5] = k.shine[5].min(v.most);
+                        k.saved = false;
+                    }
+                    _ => a[0] = UNKNOWN,
+                }
+                k.out = vec![a];
+                return Ok(());
+            }
             let (channel, id, at) = if old { (if b[1] < 0x80 { 1 } else { 2 }, if b[1] < 0x80 { b[1].wrapping_sub(8) } else { b[1] & 0x7f }, 2) } else { (b[1], b[2], 3) };
             match b[0] {
+                0xfe | 2 => a[0] = UNKNOWN,
                 1 => a[1..3].copy_from_slice(&self.version.to_be_bytes()),
                 0x11 => a[1] = 4,
                 7 | 8 if !self.lights.contains(&channel) => a[0] = UNKNOWN,
@@ -517,9 +602,13 @@ mod tests {
         }
     }
     fn connect(library: &Library, board: Option<Board>, version: u16, lights: &[u8]) -> Link<Fake> {
+        connect_as(library, board, version, lights, None)
+    }
+    fn connect_as(library: &Library, board: Option<Board>, version: u16, lights: &[u8], vial: Option<(Vial, usize, usize)>) -> Link<Fake> {
         let (rows, columns) = board.as_ref().map_or((0, 0), |b| (b.rows as usize, b.columns as usize));
+        let (vial, rows, columns) = vial.map_or((None, rows, columns), |v| (Some(v.0), v.1, v.2));
         let keys = (0..4 * rows * columns).flat_map(|i| [0, 4 + (i % 200) as u8]).collect();
-        let wire = Fake { version, lights: lights.into(), kept: Kept { keys, rows, columns, ..Default::default() }.into() };
+        let wire = Fake { version, vial, lights: lights.into(), kept: Kept { keys, rows, columns, ..Default::default() }.into() };
         let known = know(&wire, board, |i| library.effects(i)).unwrap();
         Link { wire, known: known.into() }
     }
@@ -590,9 +679,67 @@ mod tests {
     }
 
     #[test]
+    fn one_with_vial_tells_everything_itself() {
+        let library = Library::open();
+        let one = |version| {
+            let text = vial::tests::SMALL.to_vec();
+            // Something else is in the library for it, and does not count.
+            connect_as(&library, library.find(0x3434, 0x0100), 9, &[], Some((Vial { version, text, most: 150 }, 2, 4)))
+        };
+        for (version, layer) in [(4, 0x5101), (6, 0x5221)] {
+            let l = one(version);
+            let k = &l.known;
+            assert_eq!((k.board.name.as_deref(), k.board.keys.len(), k.layers, k.way), (Some("Small Board"), 6, 4, Some(Way::Vial(150))));
+            assert_eq!((k.effects.len(), k.effects.last().unwrap()), (44, &(44, "Pixel fractal".to_string())));
+            assert_eq!(code("Hold for layer 2", k.version), Some(layer));
+            assert_eq!(k.device("x".into(), None).limits.tool.unwrap().0, "vial");
+            // It starts with the light off, and takes no colour like that.
+            let old = l.read(&BTreeMap::new()).unwrap();
+            assert_eq!(old.light.as_ref().unwrap().effect, "Off");
+            let mut on = old.clone();
+            on.light = Some(Light { effect: "Static".into(), color: [0, 113, 227], speed: 1, brightness: 100, keys: vec![] });
+            change(&l, &old, &on);
+            assert_eq!(l.wire.kept.borrow().shine[5], 150);
+            assert_eq!(l.read(&BTreeMap::from([(0, on.clone())])).unwrap(), on);
+            let mut off = on.clone();
+            off.light = Some(Light { effect: "Off".into(), brightness: 30, ..on.light.clone().unwrap() });
+            change(&l, &on, &off);
+            let restart = Config { bindings: BTreeMap::from_iter(old.bindings.keys().map(|id| (id.clone(), if version < 6 { "0x5C00" } else { "0x7C00" }.into()))), ..on.clone() };
+            assert!(commands(k, &on, &restart).is_err());
+            works(one(version));
+        }
+    }
+
+    /// VIAL names a folder with descriptions, each packed the way the firmware has it.
+    #[test]
+    #[ignore = "needs a folder with descriptions"]
+    fn every_vial_keyboard_works() {
+        let library = Library::open();
+        let files: Vec<_> = std::fs::read_dir(std::env::var("VIAL").unwrap()).unwrap().map(|f| f.unwrap().path()).collect();
+        let bare = std::sync::atomic::AtomicUsize::new(0);
+        std::thread::scope(|s| {
+            for some in files.chunks(files.len() / 12 + 1) {
+                let (library, bare) = (&library, &bare);
+                s.spawn(move || for f in some {
+                    let text = std::fs::read(f).unwrap();
+                    let [rows, columns] = ["rows", "cols"].map(|of| vial::unpack(&text).unwrap()["matrix"][of].as_u64().unwrap() as usize);
+                    let l = connect_as(library, None, 9, &[2], Some((Vial { version: 6, text, most: 200 }, rows, columns)));
+                    assert!(l.known.vial, "{f:?}");
+                    if l.known.board.keys.is_empty() {
+                        println!("no keys: {f:?}");
+                        bare.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    }
+                    works(l);
+                });
+            }
+        });
+        println!("{} keyboards, {bare:?} without keys", files.len());
+    }
+
+    #[test]
     fn names_and_codes_belong_together() {
         for version in [9, 12] {
-            let k = Known { board: Board { name: None, rows: 1, columns: 1, keys: vec![], effects: [const { None }; 3] }, version, layers: 4, way: None, effects: vec![] };
+            let k = Known { board: Board { name: None, rows: 1, columns: 1, keys: vec![], effects: [const { None }; 3] }, version, layers: 4, way: None, effects: vec![], vial: false };
             for (group, all) in choices(&k) {
                 assert!(!all.is_empty());
                 for n in all {
