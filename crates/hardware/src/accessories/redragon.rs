@@ -12,8 +12,8 @@ const INVALID: &str = "This model cannot do that.";
 const STRANGE: &str = "It gave an answer that is not understood, so nothing is changed on it.";
 
 /// Hundreds of DPI from the first on. Beyond the last it counts double, with a mark.
-type Table = (u32, &'static [u8]);
-const LOWER: Table = (100, &[
+pub(super) type Table = (u32, &'static [u8]);
+pub(super) const LOWER: Table = (100, &[
     2, 4, 6, 8, 11, 13, 15, 18, 20, 22, 25, 27, 29, 32, 34, 36, 39, 41, 43, 46, 48, 50, 52, 55, 57, 59, 62, 64, 66, 69, 71, 73, 76, 78, 80, 83, 85, 87, 90, 92,
     94, 97, 99, 101, 104, 106, 108, 111, 113, 115,
 ]);

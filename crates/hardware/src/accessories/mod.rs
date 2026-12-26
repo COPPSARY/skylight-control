@@ -1,5 +1,6 @@
 //! The tray owns discovery, HID serialization and rules, even without a webview.
 mod asus;
+mod compx;
 mod logitech;
 mod razer;
 mod redragon;
@@ -137,8 +138,14 @@ fn grouped(mouse: Vec<String>, media: Vec<String>, can: impl Fn(&str) -> bool) -
     let all = [("", vec!["Nothing".to_string()]), ("Mouse", mouse), ("Media", media)];
     all.into_iter().chain(keys).filter(|g| !g.1.is_empty()).collect()
 }
-/// The numbers of its feature reports. Asks Windows only, not the device.
+/// The numbers of its feature reports, and of those it is told with. Asks Windows only, not the device.
 fn reports(d: &hidapi::DeviceInfo) -> Vec<u8> {
+    numbers(d, true)
+}
+fn outputs(d: &hidapi::DeviceInfo) -> Vec<u8> {
+    numbers(d, false)
+}
+fn numbers(d: &hidapi::DeviceInfo, feature: bool) -> Vec<u8> {
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
     use windows::Win32::{Devices::HumanInterfaceDevice::*, Foundation::HANDLE};
     let Ok(file) = std::fs::OpenOptions::new().access_mode(0).open(d.path().to_string_lossy().as_ref()) else {
@@ -152,13 +159,17 @@ fn reports(d: &hidapi::DeviceInfo) -> Vec<u8> {
             return vec![];
         }
         if HidP_GetCaps(data, &mut caps).is_ok() {
-            let (mut n, mut m) = (caps.NumberFeatureValueCaps, caps.NumberFeatureButtonCaps);
+            let (kind, mut n, mut m) = if feature {
+                (HidP_Feature, caps.NumberFeatureValueCaps, caps.NumberFeatureButtonCaps)
+            } else {
+                (HidP_Output, caps.NumberOutputValueCaps, caps.NumberOutputButtonCaps)
+            };
             let mut values = vec![HIDP_VALUE_CAPS::default(); n as usize];
             let mut buttons = vec![HIDP_BUTTON_CAPS::default(); m as usize];
-            if n > 0 && HidP_GetValueCaps(HidP_Feature, values.as_mut_ptr(), &mut n, data).is_ok() {
+            if n > 0 && HidP_GetValueCaps(kind, values.as_mut_ptr(), &mut n, data).is_ok() {
                 all.extend(values.iter().take(n as usize).map(|v| v.ReportID));
             }
-            if m > 0 && HidP_GetButtonCaps(HidP_Feature, buttons.as_mut_ptr(), &mut m, data).is_ok() {
+            if m > 0 && HidP_GetButtonCaps(kind, buttons.as_mut_ptr(), &mut m, data).is_ok() {
                 all.extend(buttons.iter().take(m as usize).map(|v| v.ReportID));
             }
         }
@@ -205,7 +216,7 @@ trait Provider: Sync + Send {
     fn verify(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
 }
 
-const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth, &redragon::Redragon];
+const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth, &redragon::Redragon, &compx::Compx];
 const OFFLINE: &str = "Device disconnected or asleep. Reconnect it and try again.";
 #[derive(Default)]
 struct Manager {
@@ -617,7 +628,7 @@ pub fn start() {
                 // Pair changes behind a receiver do not generate USB arrival events.
                 if api
                     .device_list()
-                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff) | (0x258a, 0x002f)))
+                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff) | (0x258a, 0x002f)) || compx::ours(d))
                 {
                     interval = 15;
                 }
