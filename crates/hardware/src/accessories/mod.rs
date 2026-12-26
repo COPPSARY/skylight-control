@@ -6,6 +6,7 @@ mod compx;
 mod corsair;
 mod dms;
 mod gearhub;
+mod hyperx;
 mod keychron;
 mod logitech;
 mod mchose;
@@ -243,7 +244,7 @@ trait Provider: Sync + Send {
     fn verify(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
 }
 
-const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth, &redragon::Redragon, &compx::Compx, &atk::Atk, &beken::Beken, &rapoo::Rapoo, &mchose::Mchose, &xvi::Xvi, &dms::Dms, &keychron::Keychron, &gearhub::GearHub, &ninjutso::Ninjutso, &rog::Rog, &steelseries::SteelSeries, &corsair::Corsair];
+const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth, &redragon::Redragon, &compx::Compx, &atk::Atk, &beken::Beken, &rapoo::Rapoo, &mchose::Mchose, &xvi::Xvi, &dms::Dms, &keychron::Keychron, &gearhub::GearHub, &ninjutso::Ninjutso, &rog::Rog, &steelseries::SteelSeries, &corsair::Corsair, &hyperx::HyperX];
 const OFFLINE: &str = "Device disconnected or asleep. Reconnect it and try again.";
 #[derive(Default)]
 struct Manager {
@@ -655,7 +656,7 @@ pub fn start() {
                 // Pair changes behind a receiver do not generate USB arrival events.
                 if api
                     .device_list()
-                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff) | (0x258a, 0x002f)) || compx::ours(d) || atk::ours(d) || beken::ours(d) || rapoo::ours(d) || mchose::ours(d) || xvi::ours(d) || dms::ours(d) || keychron::ours(d) || gearhub::ours(d) || ninjutso::ours(d) || rog::ours(d) || steelseries::ours(d) || corsair::ours(d))
+                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff) | (0x258a, 0x002f)) || compx::ours(d) || atk::ours(d) || beken::ours(d) || rapoo::ours(d) || mchose::ours(d) || xvi::ours(d) || dms::ours(d) || keychron::ours(d) || gearhub::ours(d) || ninjutso::ours(d) || rog::ours(d) || steelseries::ours(d) || corsair::ours(d) || hyperx::ours(d))
                 {
                     interval = 15;
                 }
