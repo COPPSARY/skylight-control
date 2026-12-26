@@ -1,0 +1,53 @@
+# Number and name of mice with a Beken chip, from the lists of attack-shark-x11-driver, Cheddar and OpenMouse
+01 Attack Shark X3 Pro
+02 Attack Shark X8 SE
+04 Attack Shark G3
+05 VortexSeries IGNIX F3
+06 Attack Shark X8 Plus
+07 Attack Shark X11 SE
+08 Attack Shark X8 Pro
+0c F7 Pro
+0d F7
+0e Attack Shark G3 Pro
+10 Attack Shark R1
+14 MV6
+20 Delux M600 Pro
+24 Attack Shark V6
+2b Delux M800 Mini
+2c M2
+30 M90 Pro
+3d M900 Mini
+41 IN6
+42 IN9
+43 G15
+47 IO Nova SE
+49 F1
+4d Attack Shark X3
+4e Attack Shark X3 Max
+4f Attack Shark X3 Pro
+55 Attack Shark X11
+61 G64
+62 V2 Ultra
+65 V2 MC
+6c G25
+6d DVSE4
+77 G11
+85 Attack Shark X6
+87 M740
+90 IN9 Ultra
+92 IN6 SE
+93 IN10
+99 INX
+9a MC031
+9e V2 Max
+a9 Attack Shark X11 Pro V2
+b1 Attack Shark X1
+bc VortexSeries IGNIX F3 Pro / Attack Shark M3
+be Attack Shark X11 Pro
+c3 Vanguard
+c9 G9 Pro
+cb V2
+cc V2 Ultra 3955
+e5 Attack Shark V3 Pro
+e8 Attack Shark X11 SE
+ea Attack Shark V3

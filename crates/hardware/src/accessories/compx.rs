@@ -59,7 +59,7 @@ enum Speed {
     Table(fn() -> &'static [u8], u32, u32, u8),
 }
 /// Its numbers skip one now and then.
-fn fine() -> &'static [u8] {
+pub(super) fn fine() -> &'static [u8] {
     static ALL: LazyLock<Vec<u8>> = LazyLock::new(|| (1..=235).filter(|c| *c != 7 && !(2..36).any(|k| k * 20 / 3 == u32::from(*c))).collect());
     &ALL
 }
