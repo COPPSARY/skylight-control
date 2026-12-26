@@ -16,6 +16,8 @@ const ICON: f32 = 21.0;
 const LABEL: Style = style(14.5, 620.0, Align::Left);
 const NOTE: Style = style(13.0, 480.0, Align::Right);
 const BAR: f32 = 96.0;
+/// Between the label and what is right of it.
+const GAP: f32 = 26.0;
 /// Room for the shadow and for springs that go too far.
 pub const AIR: f32 = 44.0;
 pub const WIDEST: f32 = 440.0;
@@ -154,11 +156,26 @@ impl Pill {
     }
 }
 
+/// How wide the label and the note get, when both do not fit. The label keeps its room for as
+/// long as the note has some as well.
+fn share(room: f32, label: f32, note: f32) -> (f32, f32) {
+    if note <= 0.0 {
+        return (label.min(room), 0.0);
+    }
+    let note = note.min((room - GAP - label).max(room * 0.4));
+    (label.min(room - GAP - note), note)
+}
+
 impl Content {
+    fn parts(&self, text: &Text) -> (f32, f32) {
+        // Rounded up, or the last letter may not fit.
+        let rest = if self.level { BAR } else { text.width(&self.note, NOTE).ceil() };
+        (text.width(&self.label, LABEL).ceil(), rest)
+    }
+
     fn width(&self, text: &Text) -> f32 {
-        let label = text.width(&self.label, LABEL);
-        let rest = if self.level { BAR } else { text.width(&self.note, NOTE) };
-        let gap = if rest > 0.0 { 26.0 } else { 0.0 };
+        let (label, rest) = self.parts(text);
+        let gap = if rest > 0.0 { GAP } else { 0.0 };
         (SIDE + ICON + 11.0 + label + gap + rest + SIDE + 3.0).min(WIDEST)
     }
 
@@ -174,7 +191,9 @@ impl Content {
         q.icon(self.icon, (SIDE + ICON / 2.0, middle), ICON, self.ink, 1.0);
         let x = SIDE + ICON + 11.0;
         let end = own - SIDE - 3.0;
-        q.write(&self.label, LABEL, rect(x, 0.0, end - x, HEIGHT), WHITE, 1.0);
+        let (label, note) = self.parts(p.text);
+        let (label, note) = share(end - x, label, note);
+        q.write(&self.label, LABEL, rect(x, 0.0, label, HEIGHT), WHITE, 1.0);
         if self.level {
             let bar = rect(end - BAR, middle - 3.0, BAR, 6.0);
             q.fill(bar, 3.0, WHITE, 0.22);
@@ -182,7 +201,7 @@ impl Content {
                 q.fill(Rect { w: (BAR * level).max(6.0), ..bar }, 3.0, WHITE, 0.92);
             }
         } else {
-            q.write(&self.note, NOTE, rect(x, 0.0, end - x, HEIGHT), WHITE, 0.52);
+            q.write(&self.note, NOTE, rect(end - note, 0.0, note, HEIGHT), WHITE, 0.52);
         }
         layer::soften(&mut page, blur * p.scale * 0.5);
         let (cx, cy) = pill.center();
@@ -221,6 +240,17 @@ mod tests {
         p.hide();
         while p.step(0.01) {}
         assert!(p.gone());
+    }
+    #[test]
+    fn a_label_and_its_note_never_meet() {
+        assert_eq!(share(370.0, 60.0, 100.0), (60.0, 100.0), "both fit");
+        assert_eq!(share(370.0, 60.0, 900.0), (60.0, 284.0), "the note is cut");
+        assert_eq!(share(370.0, 900.0, 40.0), (304.0, 40.0), "the label is cut, not the level");
+        assert_eq!(share(370.0, 900.0, 0.0), (370.0, 0.0));
+        for (label, note) in [(900.0, 900.0), (300.0, 200.0), (344.0, 96.0)] {
+            let (l, n) = share(370.0, label, note);
+            assert!(l > 0.0 && n > 0.0 && l + GAP + n <= 370.01, "{l} {n}");
+        }
     }
     #[test]
     fn long_messages_stay_inside() {
