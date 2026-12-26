@@ -25,8 +25,6 @@ enum Kind {
     Lamzu,
     /// The same, but its maker does not offer the high speed of its sensor.
     Vancer,
-    /// Can be told everything and asked nothing but how full it is.
-    Glorious,
 }
 use Kind::*;
 
@@ -53,7 +51,7 @@ fn library(vendor: u16, id: u16) -> Option<Known> {
         "w" => WLmouse,
         "l" => Lamzu,
         "v" => Vancer,
-        _ => Glorious,
+        _ => return None,
     };
     let air = next()? == "1";
     let mut number = || next()?.parse::<u32>().ok();
@@ -423,8 +421,6 @@ impl<P: Pipe> Link<P> {
     fn battery(&self) -> Result<(Option<u8>, bool)> {
         let b = if self.model.known.kind == Older { self.ask(0, Short(0x0f), 2, &[])? } else { self.ask(0, Bare(0, 3), 2, &[])? };
         let [charging, level] = b[..] else { return Err(STRANGE.into()) };
-        // None at all is shown as almost none by its maker.
-        let level = if self.model.known.kind == Glorious { level.max(1) } else { level };
         Ok((Some(level).filter(|l| *l <= 100), charging == 1))
     }
     /// The maker and number of the mouse that the receiver has.
@@ -495,9 +491,6 @@ impl<P: Pipe> Link<P> {
         let known = library(vendor, id).ok_or(INVALID)?;
         let mut link = Link { pipe, model: Model { known, pair: None, extras: vec![], buttons: false, settings: false } };
         link.battery()?;
-        if known.kind == Glorious {
-            return Ok(link);
-        }
         if SHARED.contains(&(vendor, id)) {
             link.model.pair = link.paired();
             if let Some(k) = link.model.pair.and_then(|p| library(p.0, p.1)).filter(|k| k.kind == known.kind) {
@@ -921,12 +914,6 @@ mod tests {
         link.pipe.held.borrow_mut().insert(vec![1, 1], vec![0]);
         let link = Link::know(link.pipe, 0x37b0, 0x0010).unwrap();
         assert!(!link.model.settings && link.model.device("x".into(), 1).capabilities == ["battery"]);
-        assert_eq!(fake_glorious().battery().unwrap(), (Some(1), false));
-    }
-    fn fake_glorious() -> Link<Fake> {
-        let link = fake(0x37b0, 0x0010);
-        link.pipe.held.borrow_mut().insert(vec![0, 3], vec![0, 0]);
-        Link::know(link.pipe, 0x258a, 0x2035).unwrap()
     }
 
     #[test]
@@ -936,7 +923,7 @@ mod tests {
             let hex = |i: usize| u16::from_str_radix(l.split(' ').nth(i).unwrap(), 16).unwrap();
             let k = library(hex(0), hex(1)).unwrap();
             assert!(seen.insert((hex(0), hex(1))) && k.name.len() > 6 && !k.name.ends_with(' '), "{l}");
-            assert!(k.kind == Glorious || (4..=7).contains(&k.stages) && k.dpi.is_multiple_of(50) && matches!(k.lift, 2 | 3) && RATES.iter().any(|r| r.1 == k.rates[1]), "{l}");
+            assert!((4..=7).contains(&k.stages) && k.dpi.is_multiple_of(50) && matches!(k.lift, 2 | 3) && RATES.iter().any(|r| r.1 == k.rates[1]), "{l}");
         }
         assert!(SHARED.iter().all(|s| seen.contains(s)));
         for kind in [Older, Newer, Lamzu] {

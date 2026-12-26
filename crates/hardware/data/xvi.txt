@@ -1,8 +1,4 @@
 # Maker, number, kind, whether it is a receiver, highest DPI, stages, lift-off steps, reports a second from and to, and name
-258a 201b g 0 0 0 0 0 0 Glorious Model O2 Pro 4K/8K
-258a 201c g 0 0 0 0 0 0 Glorious Model D2 Pro 4K/8K
-258a 2035 g 1 0 0 0 0 0 Glorious Model O2 Pro 4K/8K
-258a 2036 g 1 0 0 0 0 0 Glorious Model D2 Pro 4K/8K
 33e4 001a o 0 26000 7 2 125 1000 G-Wolves HT-S ACE
 33e4 00aa o 1 26000 7 2 125 1000 G-Wolves HT-S ACE
 33e4 2708 o 0 26000 7 2 125 1000 G-Wolves HTX Mini
