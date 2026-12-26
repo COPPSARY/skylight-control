@@ -1,6 +1,6 @@
 ; One file that installs, updates and removes Skylight Control for the current user.
 ; It works without Skylight, and takes the place of Armourless, its old name.
-; scripts/setup.mjs builds it and passes Version, Program, Root and Output.
+; scripts/setup.mjs builds it and passes Version, Program, Helper, Root and Output.
 ;
 ; Without a window:  SkylightControlSetup.exe /S [/UPDATE] [/R] [/D=folder]
 ;   /UPDATE  keeps what the user chose before, such as removed shortcuts
@@ -17,6 +17,7 @@
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall"
 !define RUN "Software\Microsoft\Windows\CurrentVersion\Run"
 !define EXE "skylight-control.exe"
+!define HELPEREXE "skylight-control-helper.exe"
 !define OLDEXE "armourless.exe"
 
 Unicode true
@@ -276,6 +277,9 @@ Section
     Abort
   ${EndIf}
 
+  ; Does nothing by itself. The program offers it on laptops that need it.
+  File "/oname=${HELPEREXE}" "${Helper}"
+
   SetOutPath "$INSTDIR\licenses"
   File "/oname=skylight-control.txt" "${Root}\LICENSE"
   File "/oname=glass.txt" "${Root}\crates\glass\LICENSE"
@@ -402,6 +406,14 @@ Section Uninstall
     ${If} ${FileExists} "$INSTDIR\${EXE}"
       ExecWait '"$INSTDIR\${EXE}" --leave'
     ${EndIf}
+    !if "${Id}" == "SkylightControl"
+      ; The only part that is not in the user's own folder, so Windows asks before it goes.
+      ReadRegStr $0 HKLM "SYSTEM\CurrentControlSet\Services\SkylightControlHelper" "ImagePath"
+      ${If} $0 != ""
+      ${AndIf} ${FileExists} "$INSTDIR\${HELPEREXE}"
+        ExecShellWait "runas" "$INSTDIR\${HELPEREXE}" "--remove" SW_HIDE
+      ${EndIf}
+    !endif
   ${EndIf}
   !insertmacro CLOSE "$INSTDIR\${EXE}"
   StrCpy $1 0
@@ -419,6 +431,7 @@ Section Uninstall
     SetErrorLevel 2
     Abort
   ${EndIf}
+  Delete "$INSTDIR\${HELPEREXE}"
   Delete "$INSTDIR\licenses\skylight-control.txt"
   Delete "$INSTDIR\licenses\glass.txt"
   Delete "$INSTDIR\licenses\notices.txt"

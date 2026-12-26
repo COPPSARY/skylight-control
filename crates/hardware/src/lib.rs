@@ -12,6 +12,7 @@ pub mod device;
 mod display;
 pub mod downloads;
 mod fans;
+pub mod helper;
 mod keyboard;
 pub mod keys;
 #[cfg(debug_assertions)]

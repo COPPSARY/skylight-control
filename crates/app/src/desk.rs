@@ -490,7 +490,7 @@ impl Desk {
         let mut all = vec![];
         if let Some(muted) = s.mic_muted {
             all.push(head("Sound"));
-            all.push(switch("Microphone", if s.own { "The same as the M3 key, for every app." } else { "For every app." }, !muted, |on| {
+            all.push(switch("Microphone", if s.keyboard_supported { "The same as the M3 key, for every app." } else { "For every app." }, !muted, |on| {
                 Plan::Run(run("set_mic_muted", json!({"on": !on}), "", ""))
             }));
         }
@@ -505,7 +505,7 @@ impl Desk {
                 Plan::Run(run("set_auto_hz", json!({"on": on}), text, ""))
             }));
         }
-        if let Some(gpu) = s.gpu {
+        if let Some(gpu) = s.gpu.filter(|_| !s.gpu_lacks[Gpu::Eco as usize]) {
             let leaves = s.ac == Some(false) && gpu == Gpu::Standard;
             let note = "Offers Eco when you unplug, and asks each time. Comes back on when you plug in.";
             all.push(switch("Graphics card off on battery", note, s.auto_gpu, move |on| {
@@ -626,6 +626,11 @@ impl Desk {
         if s.own || s.driver.is_some() {
             all.push(fact("Firmware", if s.own { "Connected" } else { "Not connected" }));
         }
+        if s.offer.is_some() {
+            let does = |_| Plan::Run(run("set_up_helper", json!({}), "Approve the Windows question\u{2026}", ""));
+            let note = "Its firmware only listens to an administrator, so Windows asks for permission, once.";
+            all.push(buttons("Laptop controls", note, vec![button("Set up")], does).wait(self.waits("set_up_helper")));
+        }
         if let Some(gpu) = s.gpu {
             let later = if s.gpu_restart_pending { " after a restart" } else { "" };
             all.push(fact("Graphics", format!("{gpu:?}{later}")));
@@ -647,7 +652,7 @@ impl Desk {
             all.push(buttons("BIOS and drivers", &format!("The support page of {maker}."), vec![button("Open")], open));
         }
         let degrees = |t: Option<u32>, or: &str| t.map_or(or.to_string(), |t| format!("{t} \u{b0}C"));
-        if !s.own {
+        if !s.sensors {
             let known = [
                 s.load.map(|l| fact("Processor", format!("{l}% busy"))), s.memory.map(|m| fact("Memory", format!("{m}% used"))),
                 s.gpu_temp.map(|t| fact("Graphics card", degrees(Some(t), ""))), s.gpu_fan.map(|f| fact("Graphics fan", format!("{f} rpm"))),
@@ -759,7 +764,7 @@ mod tests {
     fn desk() -> Desk {
         let mut d = Desk::new(Look { black: 0.5, seen: false });
         d.open(Subject::Details);
-        d.set(State { mode: Some(0), mode_supported: true, curves_supported: true, own: true, power_cap_supported: true, ..Default::default() });
+        d.set(State { mode: Some(0), mode_supported: true, curves_supported: true, own: true, sensors: true, power_cap_supported: true, ..Default::default() });
         d
     }
 

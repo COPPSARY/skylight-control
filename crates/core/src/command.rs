@@ -67,7 +67,7 @@ pub fn card(s: &State) -> Value {
         Some(TURBO) => "bolt",
         _ => "gauge",
     };
-    let others = [SILENT, BALANCED, TURBO].into_iter().filter(|m| mode.is_some_and(|now| now != *m));
+    let others = [SILENT, BALANCED, TURBO].into_iter().filter(|m| mode.is_some_and(|now| now != *m) && !s.mode_lacks[*m as usize]);
     let mut actions: Vec<Value> = others.map(|m| {
         json!({"id": format!("set mode {}", mode_name(m).to_lowercase()), "label": mode_name(m)})
     }).collect();

@@ -12,8 +12,14 @@ This is about version 0.2.3 on Windows. On any computer, the panel shows what Wi
 
 | Maker | Level | What |
 | --- | --- | --- |
+| Acer Nitro and Predator | Built | Silent, Balanced and Turbo, temperatures and fan speeds. Models up to about 2020 only tell the sensors |
+| Alienware and Dell G | Built | The modes the firmware lists, G mode included, temperatures and fan speeds. Not every G series laptop has them |
 | ASUS ROG and TUF | Partial | Fan modes and curves, graphics mode, charge limit, power limit, panel overdrive, keyboard light and laptop keys, through the driver of ASUS (ATKACPI). Which of them appear depends on the firmware. Updates from the ASUS catalog |
-| Other makers | Built | What Windows offers on any computer, and the support page of the maker. Their own fan modes, charge limits and lights are being built: Acer, Dell and Alienware, Gigabyte, HP, Lenovo, MSI, Razer and more |
+| HP | Built | The thermal modes of the BIOS, on models that have them. OMEN and Victus: their own modes for the boards that are known, processor temperature and fan speeds. Four boards that forget their mode after two minutes are left out |
+| Lenovo Legion, LOQ, IdeaPad Gaming and Slim Pro | Built | Silent, Balanced and Turbo, graphics mode, panel overdrive, battery care, temperatures and fan speeds. On battery some of them refuse Turbo |
+| Other makers | Built | What Windows offers on any computer, and the support page of the maker. Their own fan modes, charge limits and lights are being built: Gigabyte, MSI, Razer and more |
+
+Acer, Dell, HP and Lenovo were made from the firmware tables of 29 laptops in [linuxhw/ACPI](https://github.com/linuxhw/ACPI), and the calls were tried in an ACPI simulator with tables of these makers. Nobody has tried them on a real laptop yet, so [tell us](https://github.com/COPPSARY/skylight-control/issues/new?template=laptop.yml). Their firmware only listens to an administrator, which is why the panel offers to set up a helper first. [Windows guide](docs/windows.md) tells what it is.
 
 ## Accessories
 
@@ -50,6 +56,8 @@ Preferences and opt-in device rules live in `%APPDATA%\SkylightControl\settings.
 6. Test offline startup, a failed refresh, an overdue wake, notification deduplication, and a user-selected download. Check CPU and memory with the panel closed and test at multiple Windows display scales.
 
 ## Protocol references and fixtures
+
+The laptop protocols are facts from the firmware tables themselves and from the Linux drivers for them (`hp-wmi`, `alienware-wmi`, `acer-wmi`, `lenovo/wmi-*`, `ideapad-laptop`). The code is our own. The commands of Lenovo's battery driver were compared with [LenovoLegionToolkit](https://github.com/BartoszCichecki/LenovoLegionToolkit) (GPL-3.0).
 
 The device library in `crates/hardware/data` is made by `tools/firmware/library.py` from public sources. Each file names its source in the first line. Logitech needs no list. Its messages are described by [libratbag](https://github.com/libratbag/libratbag) (MIT) and [Solaar](https://github.com/pwr-Solaar/Solaar), of which only facts are used. `via.z` is packed and holds names, key positions and effects from the [VIA definitions](https://github.com/the-via/keyboards), under GPL-3.0. Vial keyboards need no list either. Their messages are those of [vial-qmk](https://github.com/vial-kb/vial-qmk) (GPL-2.0 or later), of which only facts are used. The Razer table holds facts from [OpenRazer](https://github.com/openrazer/openrazer): product IDs, names, limits and message numbers.
 

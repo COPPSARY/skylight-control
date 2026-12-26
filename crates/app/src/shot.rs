@@ -11,7 +11,7 @@ use std::time::Instant;
 
 pub fn sample() -> State {
     State {
-        model: "Gaming Laptop 16".into(), own: true, curves_supported: true, boost: Some(true), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: Some(47),
+        model: "Gaming Laptop 16".into(), own: true, sensors: true, curves_supported: true, boost: Some(true), battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: Some(47),
         cpu_fan: Some(2300), gpu_fan: Some(2100), mode: Some(BALANCED), mode_supported: true, gpu: Some(Gpu::Standard),
         charge_limit: Some(80), charge_supported: true, overdrive: Some(true), keyboard: Some(2), keyboard_supported: true,
         display: Some(Display { hz: 240, rates: vec![60, 240] }),
@@ -33,7 +33,7 @@ fn plain() -> State {
         model: "Everyday Laptop 14".into(), mode: s.mode, mode_supported: true, boost: Some(true), load: Some(12), memory: Some(46),
         battery: s.battery, ac: Some(false), power: Some(Battery { rate_mw: Some(-9_400), remaining_mwh: Some(41_000), ..s.power.unwrap_or_default() }),
         display: s.display, skylight: s.skylight, mic_muted: s.mic_muted, bios: s.bios, bios_date: s.bios_date, support: Some("Lenovo".into()),
-        greet: true, ..Default::default()
+        offer: Some("Lenovo".into()), greet: true, ..Default::default()
     }
 }
 
@@ -210,6 +210,10 @@ pub fn pretend(name: &str, args: serde_json::Value) -> Result<serde_json::Value,
             (s.gpu, s.gpu_restart_pending) = (to, restart);
             return Ok(json!(restart));
         }
+        "set_up_helper" => {
+            s.offer = None;
+            return Ok(json!(true));
+        }
         "set_greet" => s.greet = args["on"] == true,
         "set_skylight" => s.skylight = Some(args["on"] == true),
         "set_autostart" => s.autostart = args["on"] == true,
@@ -270,6 +274,12 @@ pub fn run(mut args: impl Iterator<Item = String>) -> Result<(), String> {
             let mut d = crate::desk::Desk::new(crate::desk::Look { black: 1.0, seen: false });
             d.set(plain());
             panel.batteries(d.batteries());
+        }
+        if view == "panel:care" {
+            panel.set(State {
+                mode_lacks: [false, false, true], gpu_lacks: [true, false, false], charge_care: true, overdrive: None, keyboard_supported: false,
+                lighting: None, ..sample()
+            });
         }
         if view == "panel:levels" {
             let mut d = crate::desk::Desk::new(crate::desk::Look { black: 1.0, seen: false });

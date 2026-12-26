@@ -152,6 +152,11 @@ pub fn change(id: &str, action: &str, confirmed: bool) -> Result<(), String> {
 }
 
 pub(crate) fn run_elevated(arguments: &str, timeout: u32) -> Result<u32, String> {
+    elevate(&std::env::current_exe().map_err(|e| e.to_string())?, arguments, timeout)
+}
+
+/// Asks Windows for administrator rights for one program, and waits for it.
+pub(crate) fn elevate(exe: &std::path::Path, arguments: &str, timeout: u32) -> Result<u32, String> {
     use windows::{
         core::{w, PCWSTR},
         Win32::{
@@ -163,7 +168,6 @@ pub(crate) fn run_elevated(arguments: &str, timeout: u32) -> Result<u32, String>
             },
         },
     };
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let path: Vec<u16> = exe
         .as_os_str()
         .to_string_lossy()

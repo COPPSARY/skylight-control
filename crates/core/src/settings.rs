@@ -33,6 +33,8 @@ pub struct Settings {
     pub skylight: Option<bool>,
     /// No message when something is connected.
     pub quiet: bool,
+    /// The version whose helper found nothing to do on this computer.
+    pub no_helper: Option<String>,
     /// The panel shows up in screenshots.
     pub seen: bool,
 }

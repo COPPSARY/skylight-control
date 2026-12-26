@@ -65,6 +65,10 @@ pub struct State {
     pub own: bool,
     /// Why it does not, although it should.
     pub driver: Option<String>,
+    /// The maker whose controls are there as soon as the helper is installed.
+    pub offer: Option<String>,
+    /// The firmware tells temperatures and fans.
+    pub sensors: bool,
     pub battery: Option<u8>,
     pub ac: Option<bool>,
     pub cpu_temp: Option<u32>,
@@ -74,6 +78,8 @@ pub struct State {
     /// Write-only in some firmware, so there it is the last value Skylight Control set.
     pub mode: Option<u32>,
     pub mode_supported: bool,
+    /// By number: Balanced, Turbo, Silent.
+    pub mode_lacks: [bool; 3],
     pub curves_supported: bool,
     /// The processor may go faster than its base speed.
     pub boost: Option<bool>,
@@ -81,9 +87,13 @@ pub struct State {
     pub load: Option<u32>,
     pub memory: Option<u32>,
     pub gpu: Option<Gpu>,
+    /// Eco, Standard, Ultimate.
+    pub gpu_lacks: [bool; 3],
     pub gpu_restart_pending: bool,
     pub charge_limit: Option<u32>,
     pub charge_supported: bool,
+    /// It can only stop early or not, and the maker decides where.
+    pub charge_care: bool,
     pub overdrive: Option<bool>,
     pub keyboard: Option<u32>,
     pub keyboard_supported: bool,

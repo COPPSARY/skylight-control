@@ -31,13 +31,13 @@ pub const SHORTCUTS: &[(&str, Action, &str)] = &[
 
 const ORDER: [u32; 3] = [BALANCED, TURBO, SILENT];
 
-/// Mode an action leads to from the current one.
-pub fn next_mode(action: Action, now: u32) -> Option<u32> {
+/// Mode an action leads to from the current one. `lacks` says which ones are missing, by number.
+pub fn next_mode(action: Action, now: u32, lacks: [bool; 3]) -> Option<u32> {
     let i = ORDER.iter().position(|m| *m == now).unwrap_or(0);
     match action {
         Action::Mode(m) => Some(m),
-        Action::NextMode => Some(ORDER[(i + 1) % 3]),
-        Action::PrevMode => Some(ORDER[(i + 2) % 3]),
+        Action::NextMode => [1, 2, 3].map(|n| ORDER[(i + n) % 3]).into_iter().find(|m| !lacks[*m as usize]),
+        Action::PrevMode => [2, 1, 0].map(|n| ORDER[(i + n) % 3]).into_iter().find(|m| !lacks[*m as usize]),
         _ => None,
     }
 }
@@ -74,10 +74,13 @@ mod tests {
     }
     #[test]
     fn modes_go_round_both_ways() {
-        let go = |action| ORDER.map(|m| next_mode(action, m).unwrap());
+        let go = |action| ORDER.map(|m| next_mode(action, m, [false; 3]).unwrap());
         assert_eq!(go(Action::NextMode), [TURBO, SILENT, BALANCED]);
         assert_eq!(go(Action::PrevMode), [SILENT, BALANCED, TURBO]);
         assert_eq!(go(Action::Mode(TURBO)), [TURBO; 3]);
-        assert_eq!(next_mode(Action::MicMute, 0), None);
+        assert_eq!(next_mode(Action::MicMute, 0, [false; 3]), None);
+        let no_silent = [false, false, true];
+        assert_eq!([BALANCED, TURBO].map(|m| next_mode(Action::NextMode, m, no_silent)), [Some(TURBO), Some(BALANCED)]);
+        assert_eq!([BALANCED, TURBO].map(|m| next_mode(Action::PrevMode, m, no_silent)), [Some(TURBO), Some(BALANCED)]);
     }
 }

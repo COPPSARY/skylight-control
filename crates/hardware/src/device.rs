@@ -44,19 +44,26 @@ pub fn state() -> State {
     s.support = crate::support::page().map(|p| p.0.into());
     s.power_cap = saved.mode.and_then(|m| saved.power_caps.get(&m.to_string()).copied());
     s.boost = system_mode::boost();
-    let laptop::Open { laptop, own, trouble } = laptop::open();
-    (s.own, s.driver) = (own, trouble);
-    if !own {
+    let laptop::Open { laptop, own, trouble, offer } = laptop::open();
+    (s.own, s.driver, s.offer) = (own, trouble, offer.map(Into::into));
+    let (read, has) = (laptop.sensors(), laptop.has());
+    s.sensors = read != laptop::Sensors::default();
+    if !own || !s.sensors {
+        s.sensors = false;
         (s.load, s.memory) = (laptop::system::load(), laptop::system::memory());
     }
-    let (read, has) = (laptop.sensors(), laptop.has());
     (s.cpu_temp, s.gpu_temp, s.cpu_fan, s.gpu_fan) = (read.cpu_temp, read.gpu_temp, read.cpu_fan, read.gpu_fan);
+    if own && (s.gpu_temp, s.gpu_fan) == (None, None) {
+        // Not every maker tells about the graphics card, but its own driver does.
+        (s.gpu_temp, s.gpu_fan) = laptop::system::graphics();
+    }
     s.mode_supported = has.mode;
     s.mode = laptop.mode().or(saved.mode).filter(|_| has.mode);
     s.curves_supported = has.curves;
     s.custom_fans &= has.curves;
-    s.charge_supported = has.charge;
-    s.charge_limit = saved.charge_limit.filter(|_| has.charge);
+    (s.mode_lacks, s.gpu_lacks) = (has.lacks, has.gpu_lacks);
+    (s.charge_supported, s.charge_care) = (has.charge, has.care);
+    s.charge_limit = has.limit.or(saved.charge_limit).filter(|_| has.charge);
     s.overdrive = has.overdrive;
     s.power_cap_supported = has.cap;
     (s.gpu, s.gpu_restart_pending) = (has.gpu, has.restart);
@@ -105,10 +112,11 @@ pub fn set_mode(mode: u32) -> Result<(), String> {
     Ok(())
 }
 
-/// The mode it is in now, for the keys that go on from there.
-pub fn mode_now() -> u32 {
+/// The mode it is in now, and which ones it lacks, for the keys that go on from there.
+pub fn mode_now() -> (u32, [bool; 3]) {
     let _g = LOCK.lock().unwrap_or_else(|e| e.into_inner());
-    laptop::open().laptop.mode().or(settings::load().mode).unwrap_or(0)
+    let laptop = laptop::open().laptop;
+    (laptop.mode().or(settings::load().mode).unwrap_or(0), laptop.has().lacks)
 }
 
 pub fn set_boost(on: bool) -> Result<(), String> {

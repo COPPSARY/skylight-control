@@ -17,6 +17,13 @@ For Windows 11, and Windows 10 from version 2004, on 64-bit Intel and AMD proces
 
 If you have Armourless, the setup replaces it and keeps your settings.
 
+### Acer, Alienware, Dell, HP and Lenovo
+
+The firmware of these laptops only listens to an administrator. The app itself never runs as one. If your laptop has
+such firmware, the panel shows **Set up**. After one question from Windows, a small helper is installed as a service. It
+knows a short, fixed list of requests, such as "Silent mode", checks each one, starts when the app needs it, and ends
+after a minute without work. Without it, everything that Windows offers still works.
+
 ## Update
 
 New versions show up in the panel under **Updates**. A click downloads the new version, checks its signature and
@@ -25,7 +32,7 @@ starts it. Running a newer setup does the same.
 ## Remove
 
 Windows Settings, Apps, Installed apps, Skylight Control, Uninstall. Tick **Also remove my settings** if you want
-that. What you set on the laptop itself, such as the charge limit or the graphics mode, stays. Set it the way you
+that. If you set up the helper, Windows asks once more to remove it. What you set on the laptop itself, such as the charge limit or the graphics mode, stays. Set it the way you
 want before you remove the app.
 
 ## Files
@@ -33,6 +40,7 @@ want before you remove the app.
 | Where | What |
 |---|---|
 | `%LOCALAPPDATA%\SkylightControl` | The program |
+| `%ProgramFiles%\Skylight Control` | The helper, only if you set it up. Its service is called `SkylightControlHelper` |
 | `%LOCALAPPDATA%\SkylightControl\data` | The last list of drivers, and backups of accessory profiles |
 | `%APPDATA%\SkylightControl\settings.json` | Your settings. Delete it to start over |
 

@@ -51,6 +51,7 @@ pub fn plan(act: &Act, s: &State) -> Plan {
         Act::Charge(l) => task(What::Charge, "set_charge_limit", json!({"limit": l}), ""),
         Act::Keys(l) => task(What::Keys, "set_keyboard", json!({"level": l}), ""),
         Act::Graphics(to) => return graphics(*to, s),
+        Act::SetUp => task(None, "set_up_helper", json!({}), "Approve the Windows question\u{2026}"),
         Act::Restart => {
             let task = task(None, "restart_pc", json!({"confirmed": true}), "Restarting\u{2026}");
             return ask("Restart now?", "Save your work first. The computer restarts immediately.", "Restart", task);
@@ -141,6 +142,11 @@ pub fn outcome(task: &Task, result: &Result<Value, String>) -> Option<(String, b
             let text = if restart == &json!(true) { "Restart to finish switching." } else { "Graphics changed." };
             Some((text.into(), false))
         }
+        Ok(there) if task.name == "set_up_helper" => Some(if there == &json!(true) {
+            ("Ready. Your laptop's controls are here now.".into(), false)
+        } else {
+            ("This model has no controls that are known yet.".into(), false)
+        }),
         Ok(file) if task.name == "download_hardware_update" => {
             Some((format!("Saved to Downloads: {}", file.as_str().unwrap_or_default()), false))
         }

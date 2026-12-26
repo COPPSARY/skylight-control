@@ -42,7 +42,7 @@ impl Laptop for Asus {
     }
 
     fn has(&self) -> Has {
-        let mux = value(self.0.get(GPU_MUX));
+        let (eco, mux) = (value(self.0.get(GPU_ECO)), value(self.0.get(GPU_MUX)));
         let boot = *BOOT_MUX.get_or_init(|| mux);
         Has {
             mode: present(self.0.get(PERF_MODE)),
@@ -50,8 +50,10 @@ impl Laptop for Asus {
             charge: present(self.0.get(CHARGE_LIMIT)),
             cap: present(self.0.get(PPT_SUSTAINED)),
             overdrive: value(self.0.get(OVERDRIVE)).map(|v| v == 1),
-            gpu: gpu_mode(value(self.0.get(GPU_ECO)), mux),
+            gpu: gpu_mode(eco, mux),
+            gpu_lacks: [eco.is_none(), false, mux.is_none()],
             restart: mux.is_some() && boot != mux,
+            ..Default::default()
         }
     }
 

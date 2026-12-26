@@ -61,7 +61,8 @@ pub fn perform(action: Action) {
     }
     std::thread::spawn(move || match action {
         Action::NextMode | Action::PrevMode | Action::Mode(_) => {
-            let Some(next) = next_mode(action, device::mode_now()) else { return };
+            let (now, lacks) = device::mode_now();
+            let Some(next) = next_mode(action, now, lacks) else { return };
             match device::set_mode(next) {
                 Ok(()) => feedback("mode", mode_name(next), next),
                 Err(e) => failed(e),

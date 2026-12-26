@@ -103,6 +103,10 @@ pub fn page() -> Option<(&'static str, &'static str)> {
 pub fn bios_date() -> Option<String> {
     bios_value(w!("BIOSReleaseDate"))
 }
+/// The number of the board. HP's gaming laptops are told apart by it.
+pub fn board() -> Option<String> {
+    bios_value(w!("BaseBoardProduct"))
+}
 /// Model code such as "G713PV"; letters and digits only, so it is safe in a URL. Only ASUS has pages for them.
 pub fn code() -> Option<String> {
     if !is_asus() {

@@ -1,16 +1,24 @@
 //! The computer itself. Each maker has its own way to talk to its firmware, and each way is a
 //! provider here. Where there is none, Windows still offers something on every computer.
+mod acer;
 mod acpi;
 mod asus;
+mod dell;
+mod energy;
+mod firmware;
+mod hp;
+mod lenovo;
 pub mod system;
 pub mod windows;
 
 use control_core::state::Gpu;
+use serde::{Deserialize, Serialize};
 
 /// Eight temperatures, then eight fan speeds.
 pub type Curve = [u8; 16];
 
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Sensors {
     pub cpu_temp: Option<u32>,
     pub gpu_temp: Option<u32>,
@@ -19,14 +27,23 @@ pub struct Sensors {
 }
 
 /// What this one really has. A control is only shown if it is in here.
-#[derive(Clone, Copy, Debug, Default, PartialEq)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Has {
     pub mode: bool,
+    /// Modes that are missing here, by their number: Balanced, Turbo, Silent.
+    pub lacks: [bool; 3],
     pub curves: bool,
     pub charge: bool,
+    /// Charging only knows to stop early or not. The maker decides where.
+    pub care: bool,
+    /// The limit that is set, where that can be read.
+    pub limit: Option<u32>,
     pub cap: bool,
     pub overdrive: Option<bool>,
     pub gpu: Option<Gpu>,
+    /// Graphics modes that are missing here: Eco, Standard, Ultimate.
+    pub gpu_lacks: [bool; 3],
     /// The graphics mode changes with the next restart.
     pub restart: bool,
 }
@@ -73,14 +90,56 @@ pub trait Laptop {
 pub struct Provider {
     /// As the firmware names the maker, in capitals. It only has to start like this.
     makers: &'static [&'static str],
+    name: &'static str,
+    /// The class in its firmware, if that only listens to an administrator. Then the helper asks it.
+    class: Option<&'static str>,
     open: fn() -> Result<Box<dyn Laptop>, String>,
 }
 
-const PROVIDERS: &[Provider] = &[Provider { makers: &["ASUS"], open: asus::open }];
+const PROVIDERS: &[Provider] = &[
+    Provider { makers: &["ACER"], name: "Acer", class: Some(acer::CLASS), open: || Ok(Box::new(acer::Acer(firmware::Wmi::open()?))) },
+    Provider { makers: &["ALIENWARE"], name: "Alienware", class: Some(dell::CLASS), open: open_dell },
+    Provider { makers: &["ASUS"], name: "ASUS", class: None, open: asus::open },
+    Provider { makers: &["DELL"], name: "Dell", class: Some(dell::CLASS), open: open_dell },
+    Provider { makers: &["HP", "HEWLETT-PACKARD"], name: "HP", class: Some(hp::CLASS), open: || {
+        Ok(Box::new(hp::Hp::new(firmware::Wmi::open()?, &crate::support::board().unwrap_or_default())))
+    } },
+    Provider { makers: &["LENOVO"], name: "Lenovo", class: Some(lenovo::CLASS), open: || {
+        let energy = energy::Driver::open().map(|d| Box::new(d) as Box<dyn lenovo::Energy>);
+        Ok(Box::new(lenovo::Lenovo { firmware: firmware::Wmi::open()?, energy }))
+    } },
+];
+
+fn open_dell() -> Result<Box<dyn Laptop>, String> {
+    Ok(Box::new(dell::Dell::new(firmware::Wmi::open()?, &crate::support::model())))
+}
 
 fn provider(maker: &str) -> Option<&'static Provider> {
     let maker = maker.trim().to_uppercase();
-    PROVIDERS.iter().find(|p| p.makers.iter().any(|m| maker.starts_with(m)))
+    // A whole word, or more of the same one at ASUSTeK. Never another maker that starts the same.
+    let is = |m: &str| maker.strip_prefix(m).is_some_and(|rest| m == "ASUS" || !rest.starts_with(|c: char| c.is_alphanumeric()));
+    PROVIDERS.iter().find(|p| p.makers.iter().any(|m| is(m)))
+}
+
+/// It has anything to show or to set.
+pub fn useful(laptop: &dyn Laptop) -> bool {
+    laptop.has() != Has::default() || laptop.sensors() != Sensors::default()
+}
+
+/// For the helper: the firmware without a detour. It works out itself what it runs on.
+pub fn firmware_itself() -> Result<Box<dyn Laptop>, String> {
+    match ours() {
+        Some(p) if p.class.is_some() => (p.open)(),
+        _ => Err("The helper is not needed on this computer.".into()),
+    }
+}
+
+/// The provider for this computer, if its firmware has what the provider needs. That never changes.
+fn ours() -> Option<&'static Provider> {
+    static OURS: std::sync::OnceLock<Option<&'static Provider>> = std::sync::OnceLock::new();
+    *OURS.get_or_init(|| {
+        crate::support::maker().and_then(|m| provider(&m)).filter(|p| p.class.is_none_or(firmware::offers))
+    })
 }
 
 pub struct Open {
@@ -89,15 +148,29 @@ pub struct Open {
     pub own: bool,
     /// Why it does not, although it should.
     pub trouble: Option<String>,
+    /// The maker whose controls are there as soon as the user lets the helper in.
+    pub offer: Option<&'static str>,
 }
 
 pub fn open() -> Open {
-    let answer = crate::support::maker().and_then(|m| provider(&m)).map(|p| (p.open)());
-    match answer {
-        Some(Ok(laptop)) => Open { laptop, own: true, trouble: None },
-        // A desktop with a board from the same maker lacks nothing.
-        Some(Err(why)) => Open { laptop: Box::new(windows::Any), own: false, trouble: system::portable().then_some(why) },
-        None => Open { laptop: Box::new(windows::Any), own: false, trouble: None },
+    let any = |trouble, offer| Open { laptop: Box::new(windows::Any), own: false, trouble, offer };
+    let Some(p) = ours() else { return any(None, None) };
+    if p.class.is_none() {
+        return match (p.open)() {
+            Ok(laptop) => Open { laptop, own: true, trouble: None, offer: None },
+            // A desktop with a board from the same maker lacks nothing.
+            Err(why) => any(system::portable().then_some(why), None),
+        };
+    }
+    if !crate::helper::there() {
+        return any(None, (!crate::helper::useless()).then_some(p.name));
+    }
+    match crate::helper::open() {
+        // It has the class, and nothing that is known here. Windows still offers its own.
+        Ok(Some(laptop)) if !useful(&*laptop) => any(None, None),
+        Ok(Some(laptop)) => Open { laptop, own: true, trouble: None, offer: None },
+        Ok(None) => any(None, Some(p.name)),
+        Err(why) => any(Some(why), None),
     }
 }
 
@@ -107,7 +180,12 @@ mod tests {
     #[test]
     fn only_the_maker_itself_gets_its_commands() {
         assert!(provider("ASUSTeK COMPUTER INC.").is_some());
-        for other in ["LENOVO", "HP", "Dell Inc.", "Acer", "Micro-Star International Co., Ltd.", "Razer", "", "Not ASUS"] {
+        for (maker, name) in [
+            ("LENOVO", "Lenovo"), ("HP", "HP"), ("Hewlett-Packard", "HP"), ("Dell Inc.", "Dell"), ("Alienware", "Alienware"), ("Acer", "Acer"),
+        ] {
+            assert_eq!(provider(maker).map(|p| p.name), Some(name));
+        }
+        for other in ["Micro-Star International Co., Ltd.", "Razer", "", "Not ASUS", "HPE", "Acerola", "Dellinger"] {
             assert!(provider(other).is_none(), "{other}");
         }
     }

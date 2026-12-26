@@ -29,6 +29,8 @@ const TITLE: Style = style(16.0, 680.0, Align::Left);
 const NAME: Style = style(13.5, 580.0, Align::Left);
 /// Room for what is wrong with the driver.
 const TROUBLE: f32 = 72.0;
+/// Room for the offer to let the helper in.
+const OFFER: f32 = 58.0;
 const NOTE_BELOW: Style = style(12.5, 460.0, Align::Left);
 const NOTE: Style = style(12.0, 460.0, Align::Right);
 const VALUE: Style = style(20.0, 640.0, Align::Center);
@@ -60,6 +62,8 @@ pub enum Act {
     Device(String),
     Updates,
     Restart,
+    /// The helper with administrator rights.
+    SetUp,
     Close,
     /// To the question that is open.
     Answer(bool),
@@ -89,6 +93,7 @@ enum Spot {
     Devices,
     Updates,
     Restart,
+    SetUp,
 }
 
 /// The battery of something that is connected.
@@ -123,6 +128,8 @@ pub struct Panel {
     updates: Button,
     swatch: (Rect, Feel),
     restart: Button,
+    /// Lets the helper in, where the firmware needs one.
+    set_up: Button,
     hint: String,
     /// What just happened, until it is taken back.
     notice: Option<(String, bool)>,
@@ -144,7 +151,20 @@ const MODES: [(u32, &str, &Icon); 3] =
 const GRAPHICS: [(Gpu, &str, &Icon); 3] = [
     (Gpu::Eco, "Eco", &icons::LEAF), (Gpu::Standard, "Standard", &icons::LAYERS), (Gpu::Ultimate, "Ultimate", &icons::ROCKET),
 ];
-const LIMITS: [u32; 3] = [60, 80, 100];
+const LIMITS: [(u32, &str); 3] = [(60, "60%"), (80, "80%"), (100, "100%")];
+/// Where the maker decides at which level it stops.
+const CARE: [(u32, &str); 2] = [(80, "Protect"), (100, "Full")];
+
+/// Only what this laptop has, in the order it is shown.
+fn modes(s: &State) -> Vec<(u32, &'static str, &'static Icon)> {
+    MODES.into_iter().filter(|m| !s.mode_lacks[m.0 as usize]).collect()
+}
+fn graphics(s: &State) -> Vec<(Gpu, &'static str, &'static Icon)> {
+    GRAPHICS.into_iter().filter(|g| !s.gpu_lacks[g.0 as usize]).collect()
+}
+fn limits(s: &State) -> &'static [(u32, &'static str)] {
+    if s.charge_care { &CARE } else { &LIMITS }
+}
 
 fn choices(all: impl IntoIterator<Item = (String, Option<&'static Icon>)>) -> Vec<Choice> {
     all.into_iter().map(|(label, icon)| Choice { label, icon }).collect()
@@ -154,20 +174,23 @@ fn choices(all: impl IntoIterator<Item = (String, Option<&'static Icon>)>) -> Ve
 fn offers(s: &State) -> Vec<(What, Vec<Choice>, Option<usize>)> {
     let mut all = vec![];
     if s.mode_supported {
-        let on = MODES.iter().position(|m| Some(m.0) == s.mode);
-        all.push((What::Mode, choices(MODES.map(|m| (m.1.into(), Some(m.2)))), on));
+        let has = modes(s);
+        let on = has.iter().position(|m| Some(m.0) == s.mode);
+        all.push((What::Mode, choices(has.into_iter().map(|m| (m.1.into(), Some(m.2)))), on));
     }
     if let Some(gpu) = s.gpu {
-        let on = GRAPHICS.iter().position(|g| g.0 == gpu);
-        all.push((What::Graphics, choices(GRAPHICS.map(|g| (g.1.into(), Some(g.2)))), on));
+        let has = graphics(s);
+        let on = has.iter().position(|g| g.0 == gpu);
+        all.push((What::Graphics, choices(has.into_iter().map(|g| (g.1.into(), Some(g.2)))), on));
     }
     if let Some(d) = s.display.as_ref().filter(|d| d.rates.len() > 1) {
         let on = d.rates.iter().position(|r| *r == d.hz);
         all.push((What::Screen, choices(d.rates.iter().map(|r| (format!("{r} Hz"), None))), on));
     }
     if s.charge_supported {
-        let on = LIMITS.iter().position(|l| Some(*l) == s.charge_limit);
-        all.push((What::Charge, choices(LIMITS.map(|l| (format!("{l}%"), None))), on));
+        let has = limits(s);
+        let on = has.iter().position(|l| Some(l.0) == s.charge_limit);
+        all.push((What::Charge, choices(has.iter().map(|l| (l.1.into(), None))), on));
     }
     if s.keyboard_supported {
         all.push((What::Keys, choices(BACKLIGHT.map(|l| (l.into(), None))), s.keyboard.map(|k| k as usize)));
@@ -196,6 +219,7 @@ impl View for Panel {
         all.extend(self.overdrive.iter().map(|s| s.area));
         all.extend(self.levels.iter().map(|l| l.1));
         all.extend([self.details.area, self.close.area, self.devices.area, self.updates.area, self.swatch.0]);
+        all.extend(self.state.offer.iter().map(|_| self.set_up.area));
         if self.sheet.is_some() {
             // It lies over everything.
             self.dirty.clear();
@@ -273,6 +297,12 @@ impl View for Panel {
             p.write("Can't reach the laptop's firmware", NAME, r, ORANGE, 1.0);
             p.paragraph(why, NOTE_BELOW, Rect { y: r.y + 21.0, ..r }, WHITE, 0.6);
         }
+        if let Some(maker) = &self.state.offer {
+            let r = rect(PAD, self.set_up.area.y - 3.0, self.set_up.area.x - PAD - 8.0, 20.0);
+            p.write(&format!("Controls for {maker} laptops"), NAME, r, WHITE, 1.0);
+            p.write("Windows asks for permission, once.", NOTE_BELOW, Rect { y: r.y + 19.0, ..r }, WHITE, 0.6);
+            self.set_up.draw(p, theme);
+        }
         for r in &self.rows {
             self.draw_row(p, theme, r);
         }
@@ -298,7 +328,7 @@ impl Panel {
             state: State::default(), rows: vec![], levels: vec![], overdrive: None, details: Button::new(Some(&icons::MIXER), ""),
             close: Button::new(Some(&icons::CROSS), ""), devices: Button::new(Some(&icons::MOUSE), "My devices"),
             updates: Button::new(Some(&icons::DOWNLOAD), "Updates"), swatch: (Rect::default(), Feel::default()),
-            restart: Button::new(None, "Restart"), hint: String::new(), notice: None, pending: None, line: Line::default(), sheet: None,
+            restart: Button::new(None, "Restart"), set_up: Button::new(None, "Set up"), hint: String::new(), notice: None, pending: None, line: Line::default(), sheet: None,
             focus: None, time: 0.0, dirty: vec![], all: false, height: 0.0,
         };
         me.set(state);
@@ -393,16 +423,16 @@ impl Panel {
         let Some(task) = self.pending.as_ref().or(asked) else { return };
         let number = |name: &str| task.args[name].as_u64();
         let to = match task.what {
-            Some(What::Mode) => MODES.iter().position(|m| Some(m.0 as u64) == number("mode")),
+            Some(What::Mode) => modes(&self.state).iter().position(|m| Some(m.0 as u64) == number("mode")),
             Some(What::Graphics) => {
                 // Without a mode it is the automatic switch, which only ever goes to Eco.
                 let to = serde_json::from_value(task.args["mode"].clone()).unwrap_or(Gpu::Eco);
-                GRAPHICS.iter().position(|g| g.0 == to)
+                graphics(&self.state).iter().position(|g| g.0 == to)
             }
             Some(What::Screen) => {
                 self.state.display.as_ref().and_then(|d| d.rates.iter().position(|r| Some(*r as u64) == number("hz")))
             }
-            Some(What::Charge) => LIMITS.iter().position(|l| Some(*l as u64) == number("limit")),
+            Some(What::Charge) => limits(&self.state).iter().position(|l| Some(l.0 as u64) == number("limit")),
             Some(What::Keys) => number("level").map(|l| l as usize),
             None => None,
         };
@@ -417,6 +447,7 @@ impl Panel {
             let busy = task.as_ref().is_some_and(|t| t.what == Some(r.what));
             r.set.busy = busy.then_some(self.time);
         }
+        self.set_up.busy = task.as_ref().filter(|t| t.name == "set_up_helper").map(|_| self.time);
         self.notice = None;
         self.pending = task;
         self.aim();
@@ -478,7 +509,7 @@ impl Panel {
             Some(rect(set.area.x + w * i as f32, set.area.y, w, set.area.h).grow(-2.5))
         };
         match act {
-            Act::Graphics(g) => part(What::Graphics, GRAPHICS.iter().position(|x| x.0 == *g)?),
+            Act::Graphics(g) => part(What::Graphics, graphics(&self.state).iter().position(|x| x.0 == *g)?),
             Act::Restart => Some(self.restart.area),
             _ => None,
         }
@@ -491,6 +522,10 @@ impl Panel {
         let mut y = HEAD + STATS + 12.0;
         if self.state.driver.is_some() {
             y += TROUBLE;
+        }
+        if self.state.offer.is_some() {
+            self.set_up.area = rect(right - 76.0, y + 5.0, 76.0, 32.0);
+            y += OFFER;
         }
         for r in &mut self.rows {
             r.top = y;
@@ -548,8 +583,14 @@ impl Panel {
         for (b, does) in [
             (&mut self.details, Act::Details), (&mut self.close, Act::Close),
             (&mut self.devices, Act::Devices), (&mut self.updates, Act::Updates), (&mut self.restart, Act::Restart),
+            (&mut self.set_up, Act::SetUp),
         ] {
-            if (does != Act::Restart || self.state.gpu_restart_pending && self.pending.is_none()) && b.pointer(e) {
+            let there = match does {
+                Act::Restart => self.state.gpu_restart_pending && self.pending.is_none(),
+                Act::SetUp => self.state.offer.is_some(),
+                _ => true,
+            };
+            if there && b.pointer(e) {
                 act = Some(does);
             }
         }
@@ -566,7 +607,7 @@ impl Panel {
 
     /// Everything the keyboard can reach, in the order it is read.
     fn spots(&self) -> Vec<Spot> {
-        let mut all = vec![];
+        let mut all: Vec<Spot> = self.state.offer.iter().map(|_| Spot::SetUp).collect();
         for (i, r) in self.rows.iter().enumerate() {
             match r.what {
                 What::Screen if self.overdrive.is_some() => all.push(Spot::Overdrive),
@@ -636,6 +677,7 @@ impl Panel {
                     Spot::Devices => (&mut self.devices, Act::Devices),
                     Spot::Updates => (&mut self.updates, Act::Updates),
                     Spot::Restart => (&mut self.restart, Act::Restart),
+                    Spot::SetUp => (&mut self.set_up, Act::SetUp),
                 };
                 button.0.feel.tap(button.0.area);
                 return Some(button.1);
@@ -647,10 +689,10 @@ impl Panel {
     /// Something else was chosen in a row.
     fn chosen(&self, row: usize, i: usize) -> Option<Act> {
         Some(match self.rows[row].what {
-            What::Mode => Act::Mode(MODES[i].0),
-            What::Graphics => Act::Graphics(GRAPHICS[i].0),
+            What::Mode => Act::Mode(modes(&self.state).get(i)?.0),
+            What::Graphics => Act::Graphics(graphics(&self.state).get(i)?.0),
             What::Screen => Act::Refresh(*self.state.display.as_ref()?.rates.get(i)?),
-            What::Charge => Act::Charge(LIMITS[i]),
+            What::Charge => Act::Charge(limits(&self.state).get(i)?.0),
             What::Keys => Act::Keys(i as u32),
         })
     }
@@ -675,6 +717,7 @@ impl Panel {
             Some(Spot::Devices) => self.devices.area,
             Some(Spot::Updates) => self.updates.area,
             Some(Spot::Restart) => self.restart.area,
+            Some(Spot::SetUp) => self.set_up.area,
             _ => return,
         };
         ring(p, r);
@@ -703,6 +746,13 @@ impl Panel {
         }
         let Some(r) = self.rows.iter().find(|r| r.set.area.holds(at)) else { return "" };
         let i = (((at.0 - r.set.area.x) / r.set.area.w) * r.set.choices.len() as f32) as usize;
+        // By what is behind it, since not every laptop has all of them.
+        let i = match r.what {
+            What::Mode => modes(&self.state).get(i).and_then(|m| MODES.iter().position(|x| x.0 == m.0)),
+            What::Graphics => graphics(&self.state).get(i).and_then(|g| GRAPHICS.iter().position(|x| x.0 == g.0)),
+            What::Charge => limits(&self.state).get(i).map(|l| if l.0 == 100 { 2 } else { 0 }),
+            _ => Some(i),
+        }.unwrap_or(0);
         match (r.what, i) {
             // The power modes of Windows know nothing about fans.
             (What::Mode, 0) if !self.state.own => "Lower power. Longest battery life.",
@@ -717,6 +767,7 @@ impl Panel {
             (What::Screen, 0) => "Saves battery.",
             (What::Screen, _) => "Smoother motion, more power.",
             (What::Charge, 2) => "Use before a day away from a charger.",
+            (What::Charge, _) if self.state.charge_care => "Stops where the maker says it is best for the battery.",
             (What::Charge, _) => "Stops early to slow battery wear.",
             (What::Keys, _) => "Keyboard backlight.",
         }
@@ -739,7 +790,7 @@ impl Panel {
         let fans = fans.map_or("\u{2014}".into(), |f| if f == 0 { "Off".into() } else { f.to_string() });
         let off = if s.gpu == Some(Gpu::Eco) { "Off" } else { "Idle" };
         let percent = |v: u32| format!("{v}%");
-        let all: Vec<(String, &str, Colour)> = if s.own || s.cpu_temp.is_some() {
+        let all: Vec<(String, &str, Colour)> = if s.sensors || s.cpu_temp.is_some() {
             vec![
                 (degrees(s.cpu_temp, "\u{2014}"), "Processor", heat(s.cpu_temp)),
                 (degrees(s.gpu_temp, off), "Graphics", heat(s.gpu_temp)),
@@ -770,7 +821,7 @@ impl Panel {
             What::Mode => (&icons::FAN, "Mode"),
             What::Graphics => (&icons::CARD, "Graphics"),
             What::Screen => (&icons::SCREEN, "Screen"),
-            What::Charge => (&icons::BATTERY, "Charge limit"),
+            What::Charge => (&icons::BATTERY, if s.charge_care { "Charging" } else { "Charge limit" }),
             What::Keys => (&icons::KEYBOARD, "Keyboard"),
         };
         let line = rect(PAD, r.top, WIDTH - 2.0 * PAD, 20.0);
@@ -831,7 +882,7 @@ fn battery(s: &State, level: u8) -> (Colour, String) {
         return (GREEN, "charging".into());
     }
     if s.ac == Some(true) {
-        let held = s.charge_limit.is_some_and(|l| l < 100 && level as u32 + 2 >= l);
+        let held = s.charge_limit.is_some_and(|l| l < 100 && (s.charge_care || level as u32 + 2 >= l));
         return (GREEN, if level >= 99 { "full" } else if held { "holding" } else { "plugged in" }.into());
     }
     let left = power.and_then(|p| Some((p.remaining_mwh?, p.rate_mw.filter(|r| *r < -500)?)));
@@ -865,7 +916,7 @@ fn draw_battery(p: &mut Painter, (x, y): Point, level: u8, ink: Colour) {
 pub fn sample() -> State {
     use control_core::state::{Battery, Display, Lighting};
     State {
-        model: "Gaming Laptop 16".into(), own: true, curves_supported: true, battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: None,
+        model: "Gaming Laptop 16".into(), own: true, sensors: true, curves_supported: true, battery: Some(78), ac: Some(true), cpu_temp: Some(54), gpu_temp: None,
         cpu_fan: Some(2300), gpu_fan: Some(2100), mode: Some(BALANCED), mode_supported: true, gpu: Some(Gpu::Standard),
         charge_limit: Some(80), charge_supported: true, overdrive: Some(true), keyboard: Some(2), keyboard_supported: true,
         display: Some(Display { hz: 240, rates: vec![60, 240] }),
@@ -989,6 +1040,44 @@ mod tests {
         let tall = Text::new().height(why, NOTE_BELOW, WIDTH - 2.0 * PAD);
         assert!(21.0 + tall + 8.0 <= TROUBLE, "{tall}");
         assert!(p.rows[0].top >= HEAD + STATS + TROUBLE);
+    }
+
+    #[test]
+    fn a_laptop_without_some_choices() {
+        let mut p = Panel::new(State {
+            mode_lacks: [false, false, true], gpu_lacks: [true, false, false], charge_care: true, mode: Some(TURBO), charge_limit: Some(80), ..sample()
+        });
+        while p.step(0.02) {}
+        let labels: Vec<Vec<_>> = p.rows.iter().map(|r| r.set.choices.iter().map(|c| c.label.as_str()).collect()).collect();
+        assert_eq!((&labels[0], &labels[1], &labels[3]), (&vec!["Balanced", "Turbo"], &vec!["Standard", "Ultimate"], &vec!["Protect", "Full"]));
+        assert_eq!([0, 1, 3].map(|i| p.rows[i].set.chosen), [Some(1), Some(0), Some(0)]);
+        let at = |p: &Panel, row: usize, part: f32| {
+            let a = p.rows[row].set.area;
+            (a.x + a.w * part, a.center().1)
+        };
+        assert!(p.hint_of(at(&p, 0, 0.2)).starts_with("Everyday"));
+        assert!(p.hint_of(at(&p, 1, 0.8)).contains("Needs a restart"));
+        let (mode, card, charge) = (at(&p, 0, 0.2), at(&p, 1, 0.8), at(&p, 3, 0.8));
+        assert_eq!(tap(&mut p, mode), Some(Act::Mode(BALANCED)));
+        assert_eq!(tap(&mut p, card), Some(Act::Graphics(Gpu::Ultimate)));
+        assert_eq!(tap(&mut p, charge), Some(Act::Charge(100)));
+    }
+
+    #[test]
+    fn the_offer_is_only_there_when_it_is_needed() {
+        let without = Panel::new(sample());
+        let mut p = Panel::new(State { offer: Some("Alienware".into()), ..sample() });
+        assert_eq!(p.height - without.height, OFFER);
+        let text = Text::new();
+        for (words, look) in [("Controls for Alienware laptops", NAME), ("Windows asks for permission, once.", NOTE_BELOW)] {
+            assert!(PAD + text.width(words, look) < p.set_up.area.x - 8.0, "{words}");
+        }
+        let at = p.set_up.area.center();
+        assert_eq!(tap(&mut p, at), Some(Act::SetUp));
+        p.key(Key::Next);
+        assert_eq!(p.key(Key::Press), Some(Act::SetUp));
+        let mut without = without;
+        assert_ne!(tap(&mut without, at), Some(Act::SetUp));
     }
 
     #[test]

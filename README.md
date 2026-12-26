@@ -45,6 +45,7 @@ while it is open, and about 9 MB while it waits in the tray.
 | Laptop | Fans, graphics, charge limit, keyboard light | Power mode, processor boost, screen, battery health, microphone, sound |
 |---|---|---|
 | ASUS ROG and TUF | Whatever the firmware offers | Yes |
+| Acer Nitro and Predator, Alienware and Dell G, HP, OMEN and Victus, Lenovo Legion and LOQ | Modes and sensors. On Lenovo also graphics, overdrive and battery care. Made from their firmware, and not yet tried on a real one | Yes |
 | Other makers | Not yet, being built | Yes, where Windows offers it |
 
 A control only appears if the laptop has it. [COMPATIBILITY.md](COMPATIBILITY.md) has the details.
@@ -63,7 +64,8 @@ A control only appears if the laptop has it. [COMPATIBILITY.md](COMPATIBILITY.md
 ## Install
 
 Open [SkylightControlSetup.exe][exe] and choose **Install**. It needs no administrator rights and nothing
-else, not even Skylight. Windows may warn you, because the setup is not signed: compare the SHA-256 with
+else, not even Skylight. On Acer, Dell, HP and Lenovo laptops the panel then offers **Set up**: their firmware only
+listens to an administrator, so Windows asks once. Windows may warn you, because the setup is not signed: compare the SHA-256 with
 the one in the release, then choose **More info** and **Run anyway**.
 
 If you have Armourless, the setup replaces it and keeps your settings.
