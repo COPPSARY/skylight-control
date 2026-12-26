@@ -1,6 +1,6 @@
 # What works on which device
 
-This is about version 0.2.3 on Windows. On any computer, the panel shows what Windows offers by itself: power mode, processor boost, refresh rate, battery level and health, processor load, memory, graphics card temperature, microphone and sound. Everything else depends on the device.
+This is about version 0.2.4 on Windows. On any computer, the panel shows what Windows offers by itself: power mode, processor boost, refresh rate, battery level and health, processor load, memory, graphics card temperature, microphone and sound. Everything else depends on the device.
 
 | Level | Meaning |
 | --- | --- |
