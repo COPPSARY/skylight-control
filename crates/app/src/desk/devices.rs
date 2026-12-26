@@ -138,6 +138,8 @@ pub enum Step {
 
 const DPI: [u32; 4] = [400, 800, 1600, 3200];
 const MEDIA: [&str; 6] = ["Play / pause", "Mute", "Volume up", "Volume down", "Next track", "Previous track"];
+/// Of a device that takes settings and never says which it has.
+const FORGETFUL: &str = "It cannot tell how it is set. This is what was last saved here, or else how it came from the factory.";
 const EXTRA: [&str; 4] = ["F13", "F14", "F15", "F16"];
 const SHORT: [&str; 6] = ["Ctrl+C", "Ctrl+V", "Ctrl+Z", "Ctrl+A", "Ctrl+S", "Ctrl+X"];
 const SLEEP: [u8; 6] = [1, 2, 3, 5, 10, 0];
@@ -445,6 +447,9 @@ impl Devices {
             "Power" => self.power(d, c, &me, busy, &mut all),
             "Profile" => self.profile(d, c, busy, &mut all),
             "Buttons" => {
+                if d.has("remembered") {
+                    all.push(text(FORGETFUL));
+                }
                 all.push(head("What the buttons do"));
                 for b in &d.limits.buttons {
                     let does = c.bindings.get(b).map_or("Default", String::as_str);
@@ -455,7 +460,12 @@ impl Devices {
                 }
                 all.push(text("One button always stays the left click."));
             }
-            "Options" => Self::options(d, c, &me, &mut all),
+            "Options" => {
+                if d.has("remembered") {
+                    all.push(text("It cannot tell how it is set. Only what was chosen here is marked."));
+                }
+                Self::options(d, c, &me, &mut all);
+            }
             "Keys" if d.has("keymap") => self.keymap(d, c, &me, &mut all),
             "Keys" => self.keys(c, &me, &mut all),
             _ => self.more(d, busy, &mut all),
@@ -515,7 +525,8 @@ impl Devices {
             let labels: Vec<_> = m.dpi.iter().map(u32::to_string).collect();
             let labels: Vec<_> = labels.iter().map(String::as_str).collect();
             let set = me.clone();
-            all.push(pick("Stage in use", "", &labels, Some(which[0]), move |i| set.mouse(|m| m.active = i as u8 + 1)));
+            let (title, note) = if d.has("switched") { ("Stage", "The button on the mouse switches between them.") } else { ("Stage in use", "") };
+            all.push(pick(title, note, &labels, Some(which[0]), move |i| set.mouse(|m| m.active = i as u8 + 1)));
         }
         let now = m.dpi.get(which[0]).copied().unwrap_or(least);
         let words = if which.iter().any(|i| m.dpi.get(*i) != Some(&now)) { "different".into() } else { format!("{now} DPI") };
@@ -543,6 +554,9 @@ impl Devices {
 
     fn speed(&self, d: &Accessory, c: &Profile, me: &Draft, all: &mut Vec<Item>) {
         let Some(m) = &c.mouse else { return all.push(text("Its speed could not be read.")) };
+        if d.has("remembered") {
+            all.push(text(FORGETFUL));
+        }
         if d.has("dpi") {
             self.sensitivity(d, m, me, all);
         }
