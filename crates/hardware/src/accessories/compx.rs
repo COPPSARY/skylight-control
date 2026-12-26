@@ -193,6 +193,9 @@ impl Extra {
 
 type Buttons = &'static [(u8, &'static str)];
 const SIX: Buttons = &[(0, "Left"), (1, "Right"), (2, "Middle"), (4, "Forward"), (3, "Back"), (5, "DPI")];
+/// These have the last one too, but it is not known to take anything else.
+const PAWS: Buttons = &[(0, "Left"), (1, "Right"), (2, "Middle"), (4, "Forward"), (3, "Back")];
+const TURNED: Buttons = &[(0, "Left"), (1, "Right"), (2, "Middle"), (3, "Forward"), (4, "Back"), (5, "DPI")];
 const M719: Buttons = &[(0, "Left"), (1, "Right"), (2, "Middle"), (8, "Fire"), (4, "Forward"), (3, "Back"), (10, "DPI +"), (11, "DPI -")];
 const M686: Buttons = &[(0, "Left"), (1, "Right"), (2, "Middle"), (4, "Side 1"), (8, "Side 2"), (5, "Side 3"), (10, "DPI +"), (11, "DPI -")];
 
@@ -227,8 +230,18 @@ const OLD: [Old; 22] = [
     endgame(0x1961, "Endgame Gear wireless mouse", true), endgame(0x1970, "Endgame Gear wireless mouse", true),
     endgame(0x1960, "Endgame Gear XM2we", true), endgame(0x1968, "Endgame Gear XM2we", true), endgame(0x1982, "Endgame Gear XM2we", true),
 ];
-/// Compx itself, ATK and VXE, Pulsar, VGN, and one more that borrowed it.
-const NEW: [u16; 5] = [0x3554, 0x373b, 0x3710, 0x391d, 0x379a];
+/// Compx itself, ATK and VXE, Pulsar, VGN, one more that borrowed it, and the two below.
+const NEW: [u16; 7] = [0x3554, 0x373b, 0x3710, 0x391d, 0x379a, WOLVES, HITSCAN];
+/// G-Wolves has other mice too, which do not have this report.
+const WOLVES: u16 = 0x33e4;
+/// One receiver for all of them. By cable each has its own number.
+const DEN: u16 = 0x3854;
+const PACK: [(u16, u8); 12] = [
+    (0x5418, 2), (0x4718, 4), (0x5618, 5), (0x4719, 6), (0x5619, 7), (0x5419, 8), (0x3619, 9), (0x2719, 10), (0x5219, 11), (0x4219, 12), (0x2619, 13), (0x3519, 17),
+];
+/// By cable, by receiver, and by the faster one.
+const HITSCAN: u16 = 0x3770;
+const HITS: [(u16, u16); 3] = [(0x0100, 4000), (0x0200, 4000), (0x0300, 8000)];
 /// Keyboards under the same number, and a receiver that keeps its settings otherwise.
 const KEYBOARDS: [u16; 2] = [0xfa09, 0xfb40];
 const LIVE: (u16, u16) = (0x373b, 0x1085);
@@ -245,6 +258,8 @@ fn library(vendor: u16, who: [u8; 2]) -> Option<(&'static str, Option<Speed>, Na
     let (sensor, name) = line(who[1]).or_else(|| line(0))?.split_once(' ')?;
     let single = u32::MAX;
     let (speed, lift): (_, Names) = match sensor {
+        "3395" if vendor == WOLVES => (Speed::Fifties(26_000, single), THREE),
+        "3395" if vendor == HITSCAN => (Speed::Fifties(26_000, 4050), LOW_HIGH),
         "3395" if vendor == 0x373b => (Speed::Fifties(30_000, single), &[]),
         "3395" => (Speed::Fifties(26_000, single), LOW_HIGH),
         "3395+" => (Speed::Fifties(36_000, 26_000), LOW_HIGH),
@@ -378,19 +393,29 @@ impl<P: Pipe> Link<P> {
         let mut link = Link { pipe, model };
         if link.model.old.is_none() {
             let [brand, number, way] = link.who()?;
-            if [brand, number] == [0, 0] {
+            if [brand, number] == [0, 0] && vendor != WOLVES {
                 return Err(OFFLINE.into());
             }
             let m = &mut link.model;
             (m.who, m.air) = ([brand, number], !matches!(way, 2 | 3));
-            if (vendor, id) != LIVE {
+            let mut who = m.who;
+            if let Some((_, rate)) = HITS.iter().find(|h| (HITSCAN, h.0) == (vendor, id)) {
+                (m.air, m.rate, m.buttons) = (id != HITS[0].0, *rate, TURNED);
+            } else if vendor == WOLVES {
+                (m.air, m.rate, m.buttons) = (id == DEN, 8000, PAWS);
+                // The first of them says nothing.
+                let number = if number == 0 { PACK[0].1 } else { number };
+                who = [0, PACK.iter().find(|p| p.0 == id).map_or(number, |p| p.1)];
+            } else if (vendor, id) != LIVE {
                 (m.rate, m.buttons) = (*RATES.get(way as usize).unwrap_or(&1000), SIX);
             }
-            if let Some((name, speed, lift)) = library(vendor, m.who) {
-                (m.name, m.speed) = (name.into(), speed);
+            if let Some((name, speed, lift)) = library(vendor, who) {
+                // Its maker does not say which of its mice this is.
+                (m.name, m.speed) = (if vendor == HITSCAN { nobody(name) } else { name.into() }, speed);
                 // Some of them mean something else at these places.
                 let fits = |e: &&Extra| match e.at {
                     LIFT => !lift.is_empty(),
+                    EAGER | SLEEP if vendor == HITSCAN => false,
                     SNAP | EAGER => vendor != 0x373b && brand != 7,
                     SLEEP => brand != 7,
                     _ => true,
@@ -403,7 +428,7 @@ impl<P: Pipe> Link<P> {
                 if vendor != 0x373b && ["VGN", "VXE R1"].iter().any(|b| name.starts_with(b)) {
                     m.profiles = 4;
                 }
-                if name.starts_with("Teevolution") {
+                if name.starts_with("Teevolution") || vendor == HITSCAN {
                     m.stages = 4;
                 }
             } else {
@@ -1014,6 +1039,18 @@ mod tests {
         // The same two numbers are something else at another maker.
         assert_eq!(know([2, 36, 2], 0x373b).unwrap().model.name, "ATK F1 Pro");
         assert_eq!(know([14, 200, 3], 0x3554).unwrap().model.name, "Teevolution Terra Pro");
+        // By cable this maker's mice are told apart by their number, through the receiver by their answer.
+        let wolf = |who, id| Link::know(fake(who, library(WOLVES, [0, 5]).unwrap().1, false), WOLVES, id, "").unwrap().model;
+        let named = [([9, 0, 0], DEN), ([0, 0, 0], DEN), ([9, 11, 0], DEN), ([9, 2, 0], 0x3519)].map(|(who, id)| (wolf(who, id).name, wolf(who, id).air));
+        let expected = [("G-Wolves HTS Plus", true), ("G-Wolves HTS Plus", true), ("G-Wolves HTS Plus Pro", true), ("G-Wolves Fenrir Asym", false)];
+        assert_eq!(named.each_ref().map(|(n, a)| (n.as_str(), *a)), expected);
+        let speed = library(HITSCAN, [50, 1]).unwrap().1;
+        for (id, rate, air) in [(0x0100, 4000, false), (0x0200, 4000, true), (0x0300, 8000, true)] {
+            let m = Link::know(fake([50, 1, 0], speed, false), HITSCAN, id, "Hyperlight").unwrap().model;
+            assert_eq!((m.name.as_str(), m.rate, m.air, m.stages, m.extras.iter().any(|e| [SLEEP, EAGER].contains(&e.at))), ("Hyperlight", rate, air, 4, false));
+        }
+        // As its own program writes it: in hundreds beyond 4050.
+        assert_eq!([4050, 4100, 26_000].map(|d| speed.unwrap().write(d).unwrap()[..3].to_vec()), [[80, 80, 0], [40, 40, 0x11], [3, 3, 0x55]]);
         // One that nobody knows keeps its name and gets no DPI.
         let link = know([99, 1, 0], 0x3554).unwrap();
         assert_eq!((link.model.name.as_str(), link.model.speed.is_none(), link.model.extras.len(), link.model.buttons.len()), ("USB Gaming Mouse", true, 0, 6));

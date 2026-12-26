@@ -1,4 +1,4 @@
-# Maker, brand, model, sensor and name, from the lists in the programs of ATK, Pulsar, GravaStar and VGN, and the notes of OpenMouse and hrtz
+# Maker, brand, model, sensor and name, from the lists in the programs of ATK, Pulsar, GravaStar, VGN and G-Wolves, and the notes of OpenMouse and hrtz
 3554 2 1 3395 VGN Dragonfly F1 Pro
 3554 2 2 3395 VGN Dragonfly F1 Pro
 3554 2 3 3395 VGN Dragonfly F1 Pro Max
@@ -486,3 +486,17 @@
 373b 2 135 3955 ATK X1 MAG
 373b 2 136 26K VXE R1 SE+
 373b 2 137 26K VXE R1 SE+ Silent
+33e4 0 2 3395 G-Wolves HTS Plus
+33e4 0 4 3395 G-Wolves Lycan
+33e4 0 5 3395 G-Wolves HTX Ultra
+33e4 0 6 3395 G-Wolves Lycan
+33e4 0 7 3395 G-Wolves HTX Ultra
+33e4 0 8 3395 G-Wolves HTS Plus
+33e4 0 9 3395 G-Wolves Fenrir Pro
+33e4 0 10 3395 G-Wolves HTX Mini
+33e4 0 11 3395 G-Wolves HTS Plus Pro
+33e4 0 12 3395 G-Wolves WARG
+33e4 0 13 3395 G-Wolves HTX Mini Asym
+33e4 0 17 3395 G-Wolves Fenrir Asym
+3770 50 1 3395 Hitscan mouse
+3770 50 2 3395 Hitscan mouse
