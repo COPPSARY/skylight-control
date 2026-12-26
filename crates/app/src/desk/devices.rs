@@ -498,8 +498,7 @@ impl Devices {
         all
     }
 
-    fn speed(&self, d: &Accessory, c: &Profile, me: &Draft, all: &mut Vec<Item>) {
-        let Some(m) = &c.mouse else { return all.push(text("Its speed could not be read.")) };
+    fn sensitivity(&self, d: &Accessory, m: &Mouse, me: &Draft, all: &mut Vec<Item>) {
         let (range, axes) = (d.limits.dpi, d.has("axes"));
         let [least, most, step] = range;
         // Which of the numbers the slider moves.
@@ -539,6 +538,13 @@ impl Devices {
                 m.dpi = (0..n).map(|k| m.dpi.get(k).copied().unwrap_or(DPI[k.min(3)])).collect();
                 m.active = m.active.min(n as u8);
             })));
+        }
+    }
+
+    fn speed(&self, d: &Accessory, c: &Profile, me: &Draft, all: &mut Vec<Item>) {
+        let Some(m) = &c.mouse else { return all.push(text("Its speed could not be read.")) };
+        if d.has("dpi") {
+            self.sensitivity(d, m, me, all);
         }
         if d.has("polling") {
             all.push(head("Sensor"));

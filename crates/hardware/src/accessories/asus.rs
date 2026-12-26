@@ -7,7 +7,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 pub struct Asus;
 const MOUSE: &str = "ROG Harpe Ace Mini";
 const KEYBOARD: &str = "ROG Azoth";
-const OMNI: u16 = 0x1ace;
+pub(super) const OMNI: u16 = 0x1ace;
 const ADVANCED: bool = cfg!(feature = "hardware-validation");
 const INVALID: &str = "Unsupported device setting or value.";
 const READBACK: &str = "The device did not confirm the change. Reload to check its settings.";
@@ -46,15 +46,15 @@ const LEDS: [u8; 81] = [
     5, 13, 21, 53, 85, 93, 101, 109, 117, 125,
 ];
 
-fn key(s: &str) -> String {
+pub(super) fn key(s: &str) -> String {
     let mut h = DefaultHasher::new();
     s.hash(&mut h);
     format!("{:016x}", h.finish())
 }
-fn path(d: &DeviceInfo) -> String {
+pub(super) fn path(d: &DeviceInfo) -> String {
     d.path().to_string_lossy().to_ascii_lowercase()
 }
-fn instance(s: &str) -> Option<&str> {
+pub(super) fn instance(s: &str) -> Option<&str> {
     Some(s.split('#').nth(2)?.rsplit_once('&')?.0)
 }
 fn model(pid: u16, path: &str, paired: &[u16]) -> Option<(&'static str, &'static str, u8)> {
@@ -133,7 +133,7 @@ impl Link {
         Err(OFFLINE.into())
     }
 }
-fn paired(api: &HidApi, path: &CString) -> Result<Vec<u16>> {
+pub(super) fn paired(api: &HidApi, path: &CString) -> Result<Vec<u16>> {
     let link = Link {
         dev: api.open_path(path).map_err(|_| OFFLINE)?,
         report: 1,
