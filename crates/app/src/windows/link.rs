@@ -141,13 +141,20 @@ fn ask(name: &str, text: &str) -> Option<String> {
 pub const ISLAND: &str = r"\\.\pipe\skylight";
 /// Skylight answers in a few milliseconds. Later than this the pill has to be there.
 const PATIENCE: Duration = Duration::from_millis(40);
+/// For what nobody pressed a key for. An island that is busy shows it a little later, and with
+/// less patience the pill would show it as well.
+const TIME: Duration = Duration::from_secs(1);
+
+fn patience(n: &Notice) -> Duration {
+    if matches!(n.kind.as_str(), "device" | "low" | "updates") { TIME } else { PATIENCE }
+}
 
 /// Tells the island on `name` one after the other. `rest` gets what it does not show.
 pub fn island(name: String, rest: impl Fn(Notice) + Send + 'static) -> Sender<Notice> {
     let (send, get) = channel::<Notice>();
     std::thread::spawn(move || {
         for n in get {
-            if !shown(&name, &alert(&n)) {
+            if !shown(&name, &alert(&n), patience(&n)) {
                 rest(n);
             }
         }
@@ -157,8 +164,8 @@ pub fn island(name: String, rest: impl Fn(Notice) + Send + 'static) -> Sender<No
 
 /// Without Skylight this is over at once. One that is older, or where the plugin is
 /// switched off, hangs up without a word.
-fn shown(name: &str, alert: &Value) -> bool {
-    let end = Instant::now() + PATIENCE;
+fn shown(name: &str, alert: &Value, patience: Duration) -> bool {
+    let end = Instant::now() + patience;
     let mut pipe = loop {
         match File::options().read(true).write(true).security_qos_flags(SECURITY_IDENTIFICATION.0).open(name) {
             Ok(p) => break p,
@@ -288,6 +295,22 @@ mod tests {
         assert!(left.try_recv().is_err(), "nothing is shown twice");
     }
 
+    #[test]
+    fn a_busy_island_gets_time_for_what_can_wait() {
+        let name = pretend("busy", |mut pipe, _| {
+            std::thread::sleep(Duration::from_millis(250));
+            let _ = pipe.write_all(b"shown");
+            let _ = pipe.sync_all();
+        });
+        let (rest, left) = channel();
+        let send = island(name, move |n| rest.send(n).unwrap());
+        for kind in ["device", "mode"] {
+            send.send(Notice { kind: kind.into(), label: "x".into(), value: 1 }).unwrap();
+        }
+        assert_eq!(left.recv_timeout(Duration::from_secs(5)).unwrap().kind, "mode", "a key gets its answer at once");
+        assert!(left.recv_timeout(Duration::from_millis(400)).is_err(), "the other one is on the island only");
+    }
+
     /// To look at it: SKYLIGHT_PIPE names a Skylight that was started for this.
     #[test]
     #[ignore = "needs a Skylight that runs"]
@@ -299,7 +322,7 @@ mod tests {
         ] {
             let n = Notice { kind: kind.into(), label: label.into(), value };
             let start = Instant::now();
-            assert!(shown(&name, &alert(&n)), "{kind}");
+            assert!(shown(&name, &alert(&n), PATIENCE), "{kind}");
             println!("{kind} {:?}", start.elapsed());
             std::thread::sleep(Duration::from_millis(2600));
         }

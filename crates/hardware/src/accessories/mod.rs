@@ -303,6 +303,11 @@ fn only_what_is_new_is_told() {
     let tooth = one("tooth", "Bluetooth");
     assert!(told(&tooth, || true) && !told(&tooth, || false), "Skylight tells of it, if it is there");
     assert!(!told(&usb, || true) && !told(&air, || true), "Skylight does not know these");
+    let full = Device { battery: Some(73), ..air.clone() };
+    assert_eq!(greeting(&[]), None);
+    assert_eq!(greeting(&[&usb]), Some(("usb \u{b7} Connected".into(), 1)));
+    assert_eq!(greeting(&[&full]), Some(("air \u{b7} 73%".into(), 1)));
+    assert_eq!(greeting(&[&usb, &full]), Some(("2 devices \u{b7} usb, air".into(), 0)));
     let mut g = Greeter::default();
     let start = Instant::now();
     let mut at = |s: u64, all: &[&Device]| {
@@ -480,11 +485,15 @@ fn skylight() -> bool {
     // Its settings stay when it is closed.
     unsafe { FindWindowW(w!("SkylightInput"), None) }.is_ok() && control_core::skylight::tells_bluetooth()
 }
-fn greet(d: &Device) {
+/// One message for all that came at once, as with a dock. The next would take its place.
+fn greeting(new: &[&Device]) -> Option<(String, u32)> {
+    let [d] = new else {
+        let names: Vec<_> = new.iter().map(|d| d.model.as_str()).collect();
+        return (!new.is_empty()).then(|| (format!("{} devices \u{b7} {}", new.len(), names.join(", ")), 0));
+    };
     let value = match d.kind { "mouse" => 1, "keyboard" => 2, "headset" => 3, "controller" => 4, _ => 0 };
     let how = d.battery.map_or("Connected".into(), |b| format!("{b}%"));
-    event::news("device-arrived", &d.id);
-    event::notice("device", format!("{} \u{b7} {how}", d.model), value);
+    Some((format!("{} \u{b7} {how}", d.model), value))
 }
 
 static WAKE: OnceLock<mpsc::SyncSender<()>> = OnceLock::new();
@@ -579,7 +588,12 @@ pub fn start() {
                 let after = list_devices();
                 let new = greeter.news(&after, Instant::now());
                 if !prefs.quiet {
-                    new.into_iter().filter(|d| !told(d, skylight)).for_each(greet);
+                    let new: Vec<_> = new.into_iter().filter(|d| !told(d, skylight)).collect();
+                    if let Some((label, value)) = greeting(&new) {
+                        // A click opens the first one.
+                        event::news("device-arrived", &new[0].id);
+                        event::notice("device", label, value);
+                    }
                 }
                 if before != after {
                     let name = if before.iter().map(|d| &d.id).eq(after.iter().map(|d| &d.id)) {
