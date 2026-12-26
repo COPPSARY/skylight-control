@@ -66,6 +66,8 @@ const MICE: [(u16, u16, Kind, u32, &str); 25] = [
     (KEYCHRON, 0xd045, FourK, 26_000, "Keychron M2 4K"),
 ];
 const CALLED: [(u16, u16); 6] = [(0x0621, 0xd040), (0x0624, 0xd046), (0x07a0, 0xd03c), (0x0620, 0xd037), (0x0622, 0xd041), (0x0623, 0xd045)];
+/// Those of Keychron that are always spoken to in this way: two mice and two receivers.
+pub(super) const NEWEST: [u16; 4] = [0xd077, 0x2801, 0xd05b, 0xd078];
 const RECEIVERS: [(u16, Kind); 7] =
     [(0x0801, Darmoshark), (0x0805, Darmoshark), (0x080b, Orbital), (0x0746, Pathfinder), (0x0723, Level), (0x0725, Level), (0x0734, Level)];
 
@@ -626,7 +628,7 @@ pub(super) fn ours(d: &DeviceInfo) -> bool {
 }
 fn wire(api: &HidApi, d: &DeviceInfo) -> Result<Wire> {
     // Others of Keychron have this way in too, but are to be spoken to through another one.
-    let other = |o: &DeviceInfo| (o.vendor_id(), o.product_id(), o.usage_page()) == (d.vendor_id(), d.product_id(), 0xffc1);
+    let other = |o: &DeviceInfo| !NEWEST.contains(&d.product_id()) && (o.vendor_id(), o.product_id(), o.usage_page()) == (d.vendor_id(), d.product_id(), 0xffc1);
     if outputs(d) != [0] || api.device_list().any(other) {
         return Err(INVALID.into());
     }

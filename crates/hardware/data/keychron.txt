@@ -1,0 +1,59 @@
+# Maker, number, lowest and highest DPI, reports a second, lift-off steps and levels in mm, buttons, effects, whether the sensor has options, and name
+248a ff12 50 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=front,4=rear - 1 Darmoshark M3
+3434 d033 100 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,7=light,13=downScroll,14=upScroll 123456 1 Keychron M3
+3434 d035 100 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,5=forward,6=backward,13=downScroll,14=upScroll 123456 1 Keychron M1
+3434 d036 100 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,13=downScroll,14=upScroll - 1 Keychron M3 Mini
+3434 d03b 100 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,13=downScroll,14=upScroll - 1 Keychron M2
+3434 d03d 100 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,13=downScroll,14=upScroll - 1 Keychron M2 Mini
+3434 d03f 100 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,8=leftTilt,9=rightTilt,10=rightScroll,11=leftScroll,13=downScroll,14=upScroll - 1 Keychron M6
+3434 d043 100 26000 1000 1=1,2=2 - 0=left,1=right,2=middle,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron M4
+3434 d044 100 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,7=pageDown,13=downScroll,14=upScroll - 1 Keychron M7
+3434 d048 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,8=downScroll,9=upScroll,10=rightScroll,11=leftScroll - 1 Keychron M5 8K
+3434 d049 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,8=rightTilt,9=leftTilt,10=rightScroll,11=leftScroll,13=downScroll,14=upScroll - 1 Keychron M6 8K
+3434 d04a 50 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,5=light,6=upScroll,7=downScroll 123456 1 Keychron M3 KM
+3434 d04c 50 12000 1000 - - 0=left,1=middle,2=right,3=forward,4=backward,5=pageDown,6=upScroll,7=downScroll - 0 Keychron M3 Combo
+3434 d04d 50 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,6=upScroll,7=downScroll - 1 Keychron M2 Mini Combo
+3434 d04e 50 12000 1000 - - 0=left,1=middle,2=right,3=forward,4=backward,5=pageDown,6=upScroll,7=downScroll - 0 Keychron M3 Combo
+3434 d04f 50 12000 1000 - - 0=left,1=middle,2=right,3=forward,4=backward,6=upScroll,7=downScroll - 0 Keychron M3 Mini
+3434 d050 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=pageDown,13=downScroll,14=upScroll - 1 Keychron M3 8K
+3434 d051 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,13=downScroll,14=upScroll - 1 Keychron M3 Mini 8K
+3434 d052 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,13=downScroll,14=upScroll - 1 Keychron M2 8K
+3434 d053 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron M4 8K
+3434 d054 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,5=pageUp,6=pageDown,13=upScroll,14=downScroll - 1 Keychron M1 8K
+3434 d055 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,13=downScroll,14=upScroll - 1 Keychron M2 Mini 8K
+3434 d056 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=pageDown,13=downScroll,14=upScroll - 1 Keychron M7 8K
+3434 d058 100 2400 1000 - - 0=left,1=middle,2=right,3=backward,4=forward,5=dpiLoop,6=upScroll,7=downScroll - 0 Keychron BM22
+3434 d059 100 26000 1000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,5=forward,6=backward,13=downScroll,14=upScroll 123456 1 Keychron M1
+3434 d060 100 26000 1000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,8=rightTilt,9=leftTilt,10=rightScroll,11=leftScroll,13=downScroll,14=upScroll - 1 Keychron M6
+3434 d061 100 2400 1000 - - 0=left,1=middle,2=right,3=backward,4=forward,5=dpiLoop,6=upScroll,7=downScroll - 0 Keychron BM24
+3434 d062 100 2400 1000 - - 0=left,1=middle,2=right,3=backward,4=forward,5=dpiLoop,6=upScroll,7=downScroll - 0 Keychron BM25
+3434 d063 100 2400 1000 - - 0=left,1=middle,2=right,6=upScroll,7=downScroll - 0 Keychron BM26
+3434 d064 50 12000 1000 - - 0=left,1=middle,2=right,3=backward,4=forward,8=rightTilt,9=leftTilt,10=rightScroll,11=leftScroll,13=downScroll,14=upScroll - 0 Keychron M6
+3434 d067 50 12000 1000 - - 0=left,1=middle,2=right,3=backward,4=forward,8=rightTilt,9=leftTilt,10=rightScroll,11=leftScroll,13=downScroll,14=upScroll - 0 Keychron M6 SE
+3434 d068 50 12000 1000 - - 0=left,1=middle,2=right,3=forward,4=backward,10=rightScroll,11=leftScroll,13=upScroll,14=downScroll - 0 Keychron M5
+3434 d069 50 12000 1000 - - 0=left,1=middle,2=right,3=forward,4=backward,7=pageDown,13=upScroll,14=downScroll - 0 Keychron M7
+3434 d06b 50 26000 8000 1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron LM7
+3434 d06c 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron LM7 Ultra
+3434 d06d 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,13=downScroll,14=upScroll - 1 Keychron G4
+3434 d06e 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron G3
+3434 d06f 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron G5
+3434 d070 100 2400 1000 - - 0=left,1=middle,2=right,3=forward,4=backward,7=dpiLoop,13=upScroll,14=downScroll - 0 Keychron BM27
+3434 d073 100 2400 1000 - - 0=left,1=middle,2=right,3=forward,4=backward,7=dpiLoop,13=upScroll,14=downScroll - 0 Keychron M5 SE
+3434 d074 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron G3 HE
+3434 d075 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron M8
+3434 d076 50 26000 8000 1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,5=upScroll,6=downScroll 123 1 Keychron M3 V2
+3434 d079 100 2400 1000 - - 0=left,1=middle,2=right,3=forward,4=backward,7=dpiLoop,13=upScroll,14=downScroll - 0 Keychron BM28
+3434 d080 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron G4 HE
+3434 d082 50 6000 8000 - - 0=left,1=middle,2=right,3=backward,4=forward,5=dpiLoop,10=rightScroll,11=leftScroll,13=upScroll,14=downScroll - 0 Keychron BM28 8K
+3434 d083 50 40000 8000 3=0.7,1=1,2=2 2=0.9,3=1.2,4=1.4,5=1.6 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron G3 HE
+3434 d084 100 2400 1000 - - 0=left,1=middle,2=right,3=forward,4=backward,7=dpiLoop,13=upScroll,14=downScroll - 0 Keychron T1 HE
+3434 d085 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 JamesDonkey RSR7 Ultra+
+3434 d086 50 40000 8000 - 1=0.7,2=0.8,3=0.9,4=1,5=1.1,6=1.2,7=1.3,8=1.4,9=1.5,10=1.6,11=1.7 0=left,1=middle,2=right,3=forward,4=backward,13=upScroll,14=downScroll - 1 Keychron G6 HE 8K
+3434 d087 50 40000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron G5 HE
+3434 d08a 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=forward,4=backward,8=rightTilt,9=leftTilt,10=rightScroll,11=leftScroll,13=downScroll,14=upScroll - 1 Keychron M6 HE 8K
+3434 d08c 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron G10 HE
+3434 d091 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron M8 HE
+3434 d092 50 30000 8000 3=0.7,1=1,2=2 - 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron G9 HE 8K
+3434 d09d 50 40000 8000 - 1=0.7,2=0.8,3=0.9,4=1,5=1.1,6=1.2,7=1.3,8=1.4,9=1.5,10=1.6,11=1.7 0=left,1=middle,2=right,3=forward,4=backward,13=upScroll,14=downScroll - 1 Keychron G6 HE 8K
+3434 d0a2 50 40000 8000 - 1=0.7,2=0.8,3=0.9,4=1,5=1.1,6=1.2,7=1.3,8=1.4,9=1.5,10=1.6,11=1.7 0=left,1=middle,2=right,3=forward,4=backward,13=upScroll,14=downScroll - 1 Keychron G6 HE 8K
+3434 d0a3 50 40000 8000 - 1=0.7,2=0.8,3=0.9,4=1,5=1.1,6=1.2,7=1.3,8=1.4,9=1.5,10=1.6,11=1.7 0=left,1=middle,2=right,3=backward,4=forward,7=upScroll,8=downScroll - 1 Keychron G3 HE
