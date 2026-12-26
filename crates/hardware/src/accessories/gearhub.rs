@@ -494,7 +494,7 @@ impl Pipe for Wire {
         std::thread::sleep(Duration::from_millis(ms));
     }
 }
-fn part(d: &DeviceInfo) -> Option<bool> {
+pub(super) fn part(d: &DeviceInfo) -> Option<bool> {
     let fits = (d.vendor_id(), d.usage_page(), d.usage()) == (RONGYUAN, 0xffff, 2);
     PRODUCTS.iter().find(|p| fits && p.0 == d.product_id()).map(|p| p.1)
 }

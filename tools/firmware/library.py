@@ -21,6 +21,7 @@ SOURCES = {
     "via": "https://github.com/the-via/keyboards (GPL-3.0)",
     "via-reader": "https://github.com/the-via/reader (GPL-3.0)",
     "via-app": "https://github.com/the-via/app (GPL-3.0)",
+    "sharkfin": "https://github.com/dniminenn/sharkfin (GPL-3.0)",
 }
 
 
@@ -350,6 +351,77 @@ def via(root, out):
     print(f"via.z: {len(boards)} keyboards, {len(lists)} lists of effects, {unsure} without a picture, {len(raw)} bytes packed to {(out / 'via.z').stat().st_size}")
 
 
+# ---------- keyboards of ROYUAN ----------
+
+# How the brands write themselves. Of others only the name of the keyboard is shown.
+BRANDS = {
+    "akko": "Akko", "attackshark": "Attack Shark", "hator": "Hator", "monsgeek": "MonsGeek", "yunzii": "YUNZII", "epomaker": "Epomaker", "keydous": "Keydous",
+    "腹灵": "FL ESPORTS", "凯酷": "Keycool", "eweadnv": "EWEADN", "ajazzmouse": "AJAZZ", "ajazz": "AJAZZ", "gamakay2": "GamaKay", "gamakay": "GamaKay", "ousaid": "Ousaid",
+    "royalaxe": "Royalaxe", "ikbc": "iKBC", "kiiboom": "KiiBOOM", "noppoo": "NOPPOO", "magegee": "MageGee", "abko": "ABKO", "vgn": "VGN", "vgnneon": "VGN", "meetion": "MeeTion",
+    "womier": "Womier", "skyloong": "Skyloong", "cherry": "CHERRY", "micropack": "Micropack", "evofox": "EvoFox", "feker": "FEKER", "darmoshark": "Darmoshark", "freewolf": "Freewolf",
+    "ardorgaming": "ARDOR GAMING", "msi": "MSI", "coolkiller": "CoolKiller", "jedel": "JEDEL", "fantech": "Fantech", "machenike": "Machenike", "luminkey": "Luminkey", "typhoon": "Typhoon",
+    "mechlands": "MechLands", "delux": "Delux", "qwertykeys": "Qwertykeys", "firstblood": "FirstBlood", "kwumsy": "Kwumsy", "kreo": "Kreo", "colorful": "Colorful", "adx": "ADX", "tecknet": "TECKNET",
+    "redthunder_k75_ultra": "RedThunder", "acirakb": "Acira", "xiberia": "XIBERIA",
+}
+
+
+def royuan(root, out):
+    data, places = root / "sharkfin/app/src-tauri/data", root / "sharkfin/app/src/lib/layouts/vendor"
+    read = lambda f: json.loads(f.read_text(encoding="utf-8"))
+    devices, by_id, by_layout, lights = (read(data / f"{n}.json") for n in ("devices", "keymap-evidence", "matrix-evidence", "light-layouts"))
+    told, claimed = read(data / "led-flags.json"), read(data / "led-flags.vendor.json")
+    tables, rows, seen = {"*": {}, "#": {}, "=": {}}, [], set()
+
+    def shared(kind, text):
+        return tables[kind].setdefault(text, len(tables[kind])) if text else "-"
+
+    def light(name):
+        table = lights.get(name)
+        if not table:
+            return ""
+        # r: takes a colour. Then the first way it can move that the board has.
+        first = lambda e: next((str(i) for i, o in enumerate(e.get("options") or []) if o), "0")
+        return "|".join([str(table["brightnessMax"]), *(f"{e['mode']}{'r' if e.get('rgb') and table['rgb'] else 'n'}{first(e)}" for e in table["effects"])])
+
+    def layout(name):
+        # The one of the author's own keyboard is kept apart. "Unknown" is no picture of any.
+        f = places.parent / "x86.json" if name == "Common80_k72x86" else places / f"{name}.json"
+        if name == "Unknown" or not f.exists():
+            return ""
+        keys = [k for k in read(f)["keys"] if k["matrixEntry"]]
+        row = sorted(k["x"] for k in keys if k["code"] in ("KeyQ", "KeyW"))
+        wide = row[1] - row[0] if len(row) == 2 else 46
+        left, top = min(k["x"] for k in keys), min(k["y"] for k in keys)
+        n = lambda v: round(v * 8 / wide)
+        return ";".join(",".join(map(str, (
+            n(k["x"] - left), n(k["y"] - top), max(n(k["w"] + 6), 4), max(n(k["h"] + 6), 4), bytes(k["matrixEntry"]).hex(), "-" if k["matrixIndex"] is None else k["matrixIndex"],
+        ))) for k in sorted(keys, key=lambda k: (k["y"], k["x"])))
+
+    for d in sorted(devices, key=lambda d: d["id"]):
+        if d["id"] in seen:
+            raise SystemExit(f"{d['id']} is there twice")
+        seen.add(d["id"])
+        can, id, family = d["features"], str(d["id"]), {"yc500": "y", "gen2": "g"}.get(d["family"], "-")
+        flag = {"rainbow": 7} if d.get("ledFlagsSwapped") else told.get(id) or claimed.get(id)
+        inner = d["internalName"]
+        flags = "".join(letter for letter, does in (
+            ("s", flag and flag["rainbow"] == 7), ("c", flag), ("b", d.get("bulkKeymap")), ("d", can["debounce"]), ("n", can["sleep24"] or can["sleepBT"]), ("e", can["sideLight"]), ("m", d["magnetic"]),
+            # Only where its firmware was read, or someone tried it.
+            ("w", d["magnetic"] and (d.get("hallRoundTrip") or inner.startswith({"g": "ry5088_", "y": "yc3121_"}.get(family, "?")))),
+        ) if does)
+        matrix = (by_id.get(id) or by_layout.get(d["keyLayout"]) or {}).get("matrix", [])
+        brand, name = BRANDS.get(d["company"].lower(), ""), " ".join((d["displayName"] or d["name"]).split())
+        rows.append((
+            id, name if name.lower().startswith(brand.lower()) else f"{brand} {name}", family, flags, shared("*", light(d["lightLayout"])), shared("#", layout(d["keyLayout"])),
+            shared("=", bytes(matrix).hex().rstrip("0")), d["profiles"], d.get("ledColourScale", 255),
+        ))
+    makers = sorted({d["vendorId"] for d in devices})
+    lines = ["@" + ",".join(f"{v:04x}" for v in makers)] + [f"{kind}{text}" for kind, all in tables.items() for text in all] + ["\t".join(map(str, r)) for r in rows]
+    raw = "\n".join(lines).encode()
+    (out / "royuan.z").write_bytes(zlib.compress(raw, 9))
+    print(f"royuan.z: {len(rows)} keyboards, {[len(t) for t in tables.values()]} lights, layouts and wirings, {len(raw)} bytes packed to {(out / 'royuan.z').stat().st_size}")
+
+
 if __name__ == "__main__":
     root, out = map(pathlib.Path, sys.argv[1:3])
     out.mkdir(parents=True, exist_ok=True)
@@ -358,3 +430,4 @@ if __name__ == "__main__":
         list(pool.map(lambda name: fetch(root, name), SOURCES))
     razer(root, out)
     via(root, out)
+    royuan(root, out)

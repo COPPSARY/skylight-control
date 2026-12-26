@@ -832,7 +832,7 @@ impl Devices {
                 [] => {
                     let [least, most, step] = o.range;
                     let part = (now - least) as f32 / (most - least).max(1) as f32;
-                    slide(&o.name, part.clamp(0.0, 1.0), &format!("{now}{}", o.unit), move |v, _| {
+                    slide(&o.name, part.clamp(0.0, 1.0), &amount(now, &o.unit), move |v, _| {
                         set((least + (v * (most - least) as f32 / step as f32).round() as i32 * step).clamp(least, most))
                     })
                 }
@@ -953,6 +953,15 @@ impl Devices {
     }
 }
 
+/// A number as it is shown. Some come in hundredths, and less than zero is not one number.
+fn amount(now: i32, unit: &str) -> String {
+    match unit.strip_prefix("/100") {
+        Some(_) if now < 0 => "Not the same for all".into(),
+        Some(unit) => format!("{:.2}{unit}", now as f32 / 100.0),
+        None => format!("{now}{unit}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -989,6 +998,11 @@ mod tests {
                 assert!(!d.items(tab, &[]).is_empty(), "{id} {tab}");
             }
         }
+    }
+
+    #[test]
+    fn numbers_are_shown_with_their_unit() {
+        assert_eq!([amount(8, " ms"), amount(130, "/100 mm"), amount(-1, "/100 mm"), amount(-1, "\u{b0}")], ["8 ms", "1.30 mm", "Not the same for all", "-1\u{b0}"]);
     }
 
     #[test]
