@@ -3,6 +3,7 @@ mod asus;
 mod atk;
 mod beken;
 mod compx;
+mod corsair;
 mod dms;
 mod gearhub;
 mod keychron;
@@ -156,27 +157,22 @@ fn reports(d: &hidapi::DeviceInfo) -> Vec<u8> {
 fn outputs(d: &hidapi::DeviceInfo) -> Vec<u8> {
     numbers(d, false)
 }
+/// How many bytes one message to it has, without its number.
+fn length(d: &hidapi::DeviceInfo) -> usize {
+    described(d, |_, caps| caps.OutputReportByteLength.saturating_sub(1) as usize).unwrap_or(0)
+}
 fn numbers(d: &hidapi::DeviceInfo, feature: bool) -> Vec<u8> {
-    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
-    use windows::Win32::{Devices::HumanInterfaceDevice::*, Foundation::HANDLE};
-    let Ok(file) = std::fs::OpenOptions::new().access_mode(0).open(d.path().to_string_lossy().as_ref()) else {
-        return vec![];
-    };
-    let mut data = PHIDP_PREPARSED_DATA::default();
-    let mut caps = HIDP_CAPS::default();
-    let mut all = vec![];
-    unsafe {
-        if HidD_GetPreparsedData(HANDLE(file.as_raw_handle()), &mut data) == 0 {
-            return vec![];
-        }
-        if HidP_GetCaps(data, &mut caps).is_ok() {
-            let (kind, mut n, mut m) = if feature {
-                (HidP_Feature, caps.NumberFeatureValueCaps, caps.NumberFeatureButtonCaps)
-            } else {
-                (HidP_Output, caps.NumberOutputValueCaps, caps.NumberOutputButtonCaps)
-            };
-            let mut values = vec![HIDP_VALUE_CAPS::default(); n as usize];
-            let mut buttons = vec![HIDP_BUTTON_CAPS::default(); m as usize];
+    use windows::Win32::Devices::HumanInterfaceDevice::*;
+    let all = described(d, |data, caps| {
+        let (kind, mut n, mut m) = if feature {
+            (HidP_Feature, caps.NumberFeatureValueCaps, caps.NumberFeatureButtonCaps)
+        } else {
+            (HidP_Output, caps.NumberOutputValueCaps, caps.NumberOutputButtonCaps)
+        };
+        let mut all = vec![];
+        let mut values = vec![HIDP_VALUE_CAPS::default(); n as usize];
+        let mut buttons = vec![HIDP_BUTTON_CAPS::default(); m as usize];
+        unsafe {
             if n > 0 && HidP_GetValueCaps(kind, values.as_mut_ptr(), &mut n, data).is_ok() {
                 all.extend(values.iter().take(n as usize).map(|v| v.ReportID));
             }
@@ -184,11 +180,31 @@ fn numbers(d: &hidapi::DeviceInfo, feature: bool) -> Vec<u8> {
                 all.extend(buttons.iter().take(m as usize).map(|v| v.ReportID));
             }
         }
-        HidD_FreePreparsedData(data);
-    }
+        all
+    });
+    let mut all = all.unwrap_or_default();
     all.sort_unstable();
     all.dedup();
     all
+}
+/// What Windows knows of its messages.
+fn described<T>(
+    d: &hidapi::DeviceInfo,
+    look: impl FnOnce(windows::Win32::Devices::HumanInterfaceDevice::PHIDP_PREPARSED_DATA, &windows::Win32::Devices::HumanInterfaceDevice::HIDP_CAPS) -> T,
+) -> Option<T> {
+    use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
+    use windows::Win32::{Devices::HumanInterfaceDevice::*, Foundation::HANDLE};
+    let file = std::fs::OpenOptions::new().access_mode(0).open(d.path().to_string_lossy().as_ref()).ok()?;
+    let mut data = PHIDP_PREPARSED_DATA::default();
+    let mut caps = HIDP_CAPS::default();
+    unsafe {
+        if HidD_GetPreparsedData(HANDLE(file.as_raw_handle()), &mut data) == 0 {
+            return None;
+        }
+        let told = HidP_GetCaps(data, &mut caps).is_ok().then(|| look(data, &caps));
+        HidD_FreePreparsedData(data);
+        told
+    }
 }
 
 #[derive(Clone, Serialize, PartialEq, Eq, Debug)]
@@ -227,7 +243,7 @@ trait Provider: Sync + Send {
     fn verify(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
 }
 
-const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth, &redragon::Redragon, &compx::Compx, &atk::Atk, &beken::Beken, &rapoo::Rapoo, &mchose::Mchose, &xvi::Xvi, &dms::Dms, &keychron::Keychron, &gearhub::GearHub, &ninjutso::Ninjutso, &rog::Rog, &steelseries::SteelSeries];
+const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth, &redragon::Redragon, &compx::Compx, &atk::Atk, &beken::Beken, &rapoo::Rapoo, &mchose::Mchose, &xvi::Xvi, &dms::Dms, &keychron::Keychron, &gearhub::GearHub, &ninjutso::Ninjutso, &rog::Rog, &steelseries::SteelSeries, &corsair::Corsair];
 const OFFLINE: &str = "Device disconnected or asleep. Reconnect it and try again.";
 #[derive(Default)]
 struct Manager {
@@ -639,7 +655,7 @@ pub fn start() {
                 // Pair changes behind a receiver do not generate USB arrival events.
                 if api
                     .device_list()
-                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff) | (0x258a, 0x002f)) || compx::ours(d) || atk::ours(d) || beken::ours(d) || rapoo::ours(d) || mchose::ours(d) || xvi::ours(d) || dms::ours(d) || keychron::ours(d) || gearhub::ours(d) || ninjutso::ours(d) || rog::ours(d) || steelseries::ours(d))
+                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff) | (0x258a, 0x002f)) || compx::ours(d) || atk::ours(d) || beken::ours(d) || rapoo::ours(d) || mchose::ours(d) || xvi::ours(d) || dms::ours(d) || keychron::ours(d) || gearhub::ours(d) || ninjutso::ours(d) || rog::ours(d) || steelseries::ours(d) || corsair::ours(d))
                 {
                     interval = 15;
                 }

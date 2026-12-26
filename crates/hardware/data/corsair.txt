@@ -1,0 +1,53 @@
+# Corsair's newer mice (m) and keyboards (k), by the number they have on the cable and behind a receiver.
+# Numbers, kind, name, lowest and highest DPI, fastest polling (4 is 1000 Hz, 7 is 8000 Hz, 0 is not known).
+# From OpenLinkHub, OpenRGB and ckb-next. Where they disagree the model or the value is left out.
+1b70|m|M55 RGB Pro|200 12400|4
+2b03|m|M55|100 16000|4
+1bfb|m|M55 Wireless|100 16000|0
+1b93|m|Katar Pro|200 12400|4
+1bac|m|Katar Pro XT|100 18000|4
+1b9e|m|M65 RGB Ultra|100 26000|7
+1bb5 1bd6|m|M65 RGB Ultra Wireless|100 26000|4
+1bf0|m|M75|100 26000|7
+1bf1 2b08|m|M75 Wireless|100 26000|7
+1bf2|m|M75 Air Wireless|100 26000|4
+1b79|m|Sabre RGB Pro|100 18000|7
+1b7a|m|Sabre Pro Champion Series|100 18000|7
+1b98|m|Sabre RGB Pro Wireless|100 26000|4
+1b80|m|Dark Core RGB Pro|100 18000|4
+1b7e|m|Dark Core RGB Pro SE|100 18000|4
+1bb2|m|Darkstar Wireless|100 26000|4
+1b5e|m|Harpoon RGB Wireless|200 10000|4
+2b2e|m|Harpoon V2|100 26000|4
+1b4c|m|Ironclaw RGB Wireless|200 18000|4
+2b32|m|Ironclaw Wireless SE|100 26000|4
+1bb8|m|Nightsabre Wireless|100 26000|4
+1be3|m|Scimitar RGB Elite|100 18000|4
+1bdb|m|Scimitar RGB Elite Wireless|100 26000|4
+2b22|m|Scimitar Elite Wireless SE|100 33000|4
+1ba4|k|K55 RGB Pro||4
+1ba1|k|K55 RGB Pro XT||4
+1bfe 2b05|k|K55 Core RGB||4
+2b20|k|K55 Core TKL RGB||4
+1b6e|k|K57 RGB Wireless||4
+1ba0|k|K60 RGB Pro||4
+1bad|k|K60 RGB Pro Low Profile||4
+1b8d|k|K60 RGB Pro SE||0
+1b83|k|K60 Pro||0
+1bc7 1bed|k|K60 Pro TKL||0
+1baf 1bc3 1bcf|k|K65 RGB Mini||7
+1bd7|k|K65 Pro Mini||7
+2b10 2b11 2b23|k|K65 Plus Wireless||0
+1bfd 1bff 2b0a|k|K70 Core RGB||4
+2b01|k|K70 Core RGB TKL||4
+2b02|k|K70 Core RGB TKL Wireless||4
+1b73|k|K70 RGB TKL||7
+1bb9|k|K70 RGB TKL Champion Series||7
+1bb6 1bd3|k|K70 Pro Mini Wireless||7
+1bb3 1bc4 1bc6 1bd4|k|K70 RGB Pro||7
+1bc0|k|K70 Max||7
+2b14|k|K70 Pro TKL||7
+1b89|k|K95 RGB Platinum XT||4
+1b7c 1b7d 1bc5|k|K100 RGB||7
+1bab|k|K100 Air Wireless||7
+2b04|k|Makr 75||7

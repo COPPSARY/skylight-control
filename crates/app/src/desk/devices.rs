@@ -647,17 +647,20 @@ impl Devices {
             all.push(head("Strength"));
             all.append(&mut sliders);
         }
-        all.push(head("Effect"));
         let names: Vec<String> = effects.iter().map(|e| e.to_string()).collect();
-        all.push(chips(&effects, chosen, move |i| set.light(|l| {
-            if names[i] != "Per key" {
-                l.keys.clear();
-            }
-            l.effect = names[i].clone();
-            if let (Some(c), "Unchanged") = (unknown, names[i].as_str()) {
-                l.color = c;
-            }
-        })));
+        // Some only have their brightness here.
+        if !d.limits.effects.is_empty() {
+            all.push(head("Effect"));
+            all.push(chips(&effects, chosen, move |i| set.light(|l| {
+                if names[i] != "Per key" {
+                    l.keys.clear();
+                }
+                l.effect = names[i].clone();
+                if let (Some(c), "Unchanged") = (unknown, names[i].as_str()) {
+                    l.color = c;
+                }
+            })));
+        }
         all.append(&mut sliders);
         if !l.keys.is_empty() {
             all.push(text("Colours of single keys need Skylight Control running. It sets them again whenever the keyboard connects."));
