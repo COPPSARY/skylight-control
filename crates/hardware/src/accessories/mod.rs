@@ -1,5 +1,6 @@
 //! The tray owns discovery, HID serialization and rules, even without a webview.
 mod asus;
+mod atk;
 mod compx;
 mod logitech;
 mod razer;
@@ -216,7 +217,7 @@ trait Provider: Sync + Send {
     fn verify(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
 }
 
-const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth, &redragon::Redragon, &compx::Compx];
+const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth, &redragon::Redragon, &compx::Compx, &atk::Atk];
 const OFFLINE: &str = "Device disconnected or asleep. Reconnect it and try again.";
 #[derive(Default)]
 struct Manager {
@@ -628,7 +629,7 @@ pub fn start() {
                 // Pair changes behind a receiver do not generate USB arrival events.
                 if api
                     .device_list()
-                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff) | (0x258a, 0x002f)) || compx::ours(d))
+                    .any(|d| matches!((d.vendor_id(), d.product_id()), (0x0b05, 0x1ace) | (0x046d, 0xc500..=0xc5ff) | (0x258a, 0x002f)) || compx::ours(d) || atk::ours(d))
                 {
                     interval = 15;
                 }

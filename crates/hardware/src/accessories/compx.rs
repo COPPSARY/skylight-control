@@ -158,13 +158,13 @@ fn whole(b: &[u8]) -> bool {
     b.iter().fold(0u8, |s, b| s.wrapping_add(*b)) == 0x55
 }
 
-type Names = &'static [(u8, &'static str)];
-const LOW_HIGH: Names = &[(1, "1 mm"), (2, "2 mm")];
+pub(super) type Names = &'static [(u8, &'static str)];
+pub(super) const LOW_HIGH: Names = &[(1, "1 mm"), (2, "2 mm")];
 const THREE: Names = &[(3, "0.7 mm"), (1, "1 mm"), (2, "2 mm")];
-const ELEVEN: Names = &[
+pub(super) const ELEVEN: Names = &[
     (1, "0.7 mm"), (2, "0.8 mm"), (3, "0.9 mm"), (4, "1 mm"), (5, "1.1 mm"), (6, "1.2 mm"), (7, "1.3 mm"), (8, "1.4 mm"), (9, "1.5 mm"), (10, "1.6 mm"), (11, "1.7 mm"),
 ];
-const SWITCH: Names = &[(0, "Off"), (1, "On")];
+pub(super) const SWITCH: Names = &[(0, "Off"), (1, "On")];
 
 /// One more value: where it is, and what its numbers mean. Without names it is the number itself.
 #[derive(Clone, Copy)]
