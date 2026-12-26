@@ -80,11 +80,6 @@ struct Model {
     report: u8,
 }
 
-trait Wire {
-    fn put(&self, b: &[u8]) -> Result<()>;
-    /// Windows wants room for the longest report, whichever it is.
-    fn get(&self, report: u8) -> Result<Vec<u8>>;
-}
 /// Windows shows the short commands and the long blocks as two parts, or as one.
 struct Pipe {
     short: HidDevice,
@@ -95,16 +90,12 @@ impl Pipe {
         self.long.as_ref().filter(|_| report != COMMAND).unwrap_or(&self.short)
     }
 }
-impl Wire for Pipe {
+impl Features for Pipe {
     fn put(&self, b: &[u8]) -> Result<()> {
-        self.part(b[0]).send_feature_report(b).map_err(|_| OFFLINE.into())
+        self.part(b[0]).put(b)
     }
     fn get(&self, report: u8) -> Result<Vec<u8>> {
-        let mut b = vec![0; REPORT];
-        b[0] = report;
-        let n = self.part(report).get_feature_report(&mut b).map_err(|_| OFFLINE)?;
-        b.truncate(n);
-        Ok(b)
+        self.part(report).get(report)
     }
 }
 
@@ -119,7 +110,7 @@ struct Link<W> {
     wire: W,
     model: Arc<Model>,
 }
-impl<W: Wire> Link<W> {
+impl<W: Features> Link<W> {
     fn command(wire: &W, air: bool, what: u8) -> Result<()> {
         assert_ne!(what, UPDATE);
         let mut b = vec![0; if air { 8 } else { 6 }];
@@ -310,11 +301,7 @@ impl Model {
         if !ok {
             return Err(INVALID.into());
         }
-        let clicks = |c: &Config| c.bindings.values().any(|v| v == CLICKS[0]);
-        if clicks(old) && !clicks(new) {
-            return Err("One button has to stay the left click.".into());
-        }
-        Ok(())
+        keeps_a_click(old, new)
     }
 
     fn edit(&self, b: &mut [u8], old: &Config, new: &Config) -> Result<()> {
@@ -408,7 +395,6 @@ impl Model {
     }
 }
 
-const CLICKS: [&str; 5] = ["Left click", "Right click", "Middle click", "Back", "Forward"];
 /// One bit each, from the lowest.
 const MEDIA: [(u32, &str); 6] =
     [(0x08_0000, "Play / pause"), (0x10_0000, "Mute"), (0x40_0000, "Volume up"), (0x80_0000, "Volume down"), (0x01_0000, "Next track"), (0x02_0000, "Previous track")];
@@ -448,13 +434,7 @@ fn code(name: &str) -> Option<[u8; 4]> {
 }
 fn choices() -> Vec<(&'static str, Vec<String>)> {
     let own = |some: std::ops::Range<usize>| OWN[some].iter().map(|o| o.1.to_string());
-    let mut all = vec![
-        ("", own(5..6).collect()), ("Mouse", CLICKS.map(String::from).into_iter().chain(own(0..5)).collect()),
-        ("Media", MEDIA.map(|m| m.1.to_string()).into()),
-    ];
-    all.extend(via::typed().into_iter().map(|(title, names)| (title, names.into_iter().filter(|n| code(n).is_some()).collect())));
-    all.retain(|(_, names): &(_, Vec<_>)| !names.is_empty());
-    all
+    grouped(CLICKS.map(String::from).into_iter().chain(own(0..5)).collect(), MEDIA.map(|m| m.1.to_string()).into(), |n| code(n).is_some())
 }
 
 type Known = HashMap<CString, Arc<Model>>;
@@ -545,7 +525,7 @@ mod tests {
         padded: bool,
         awake: bool,
     }
-    impl Wire for Fake {
+    impl Features for Fake {
         fn put(&self, b: &[u8]) -> Result<()> {
             assert_ne!(b[1], UPDATE);
             if b[0] == COMMAND {

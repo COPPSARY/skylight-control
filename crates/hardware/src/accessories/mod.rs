@@ -2,6 +2,7 @@
 mod asus;
 mod logitech;
 mod razer;
+mod redragon;
 mod sinowealth;
 mod via;
 use crate::device;
@@ -103,6 +104,39 @@ fn family(d: &hidapi::DeviceInfo) -> String {
     let hardware = hardware.split('&').filter(|p| !p.starts_with("col")).collect::<Vec<_>>().join("&");
     format!("{hardware}#{}", instance.rsplit_once('&').map_or(instance, |p| p.0))
 }
+/// Feature reports, the first byte of which is their number.
+trait Features {
+    fn put(&self, b: &[u8]) -> Result<()>;
+    fn get(&self, report: u8) -> Result<Vec<u8>>;
+}
+impl Features for hidapi::HidDevice {
+    fn put(&self, b: &[u8]) -> Result<()> {
+        self.send_feature_report(b).map_err(|_| OFFLINE.into())
+    }
+    fn get(&self, report: u8) -> Result<Vec<u8>> {
+        // Windows wants room for the longest one, whichever it is.
+        let mut b = vec![0; 1025];
+        b[0] = report;
+        let n = self.get_feature_report(&mut b).map_err(|_| OFFLINE)?;
+        b.truncate(n);
+        Ok(b)
+    }
+}
+
+const CLICKS: [&str; 5] = ["Left click", "Right click", "Middle click", "Back", "Forward"];
+fn keeps_a_click(old: &Config, new: &Config) -> Result<()> {
+    let clicks = |c: &Config| c.bindings.values().any(|v| v == CLICKS[0]);
+    if clicks(old) && !clicks(new) {
+        return Err("One button has to stay the left click.".into());
+    }
+    Ok(())
+}
+/// What a button can do, in groups. Of the keys only those that the mouse can press.
+fn grouped(mouse: Vec<String>, media: Vec<String>, can: impl Fn(&str) -> bool) -> Vec<(&'static str, Vec<String>)> {
+    let keys = via::typed().into_iter().map(|(title, names)| (title, names.into_iter().filter(|n| can(n)).collect::<Vec<_>>()));
+    let all = [("", vec!["Nothing".to_string()]), ("Mouse", mouse), ("Media", media)];
+    all.into_iter().chain(keys).filter(|g| !g.1.is_empty()).collect()
+}
 /// The numbers of its feature reports. Asks Windows only, not the device.
 fn reports(d: &hidapi::DeviceInfo) -> Vec<u8> {
     use std::os::windows::{fs::OpenOptionsExt, io::AsRawHandle};
@@ -171,7 +205,7 @@ trait Provider: Sync + Send {
     fn verify(&self, t: &Target, old: &Config, new: &Config) -> Result<()>;
 }
 
-const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth];
+const PROVIDERS: &[&dyn Provider] = &[&asus::Asus, &razer::Razer, &logitech::Logitech, &via::Via, &sinowealth::SinoWealth, &redragon::Redragon];
 const OFFLINE: &str = "Device disconnected or asleep. Reconnect it and try again.";
 #[derive(Default)]
 struct Manager {

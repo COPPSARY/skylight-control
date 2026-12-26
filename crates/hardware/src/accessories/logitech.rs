@@ -607,7 +607,6 @@ fn settled(k: &Known, c: &Config) -> Config {
     c
 }
 
-const CLICKS: [&str; 5] = ["Left click", "Right click", "Middle click", "Back", "Forward"];
 const MEDIA: [(u16, &str); 6] = [
     (0xcd, "Play / pause"), (0xe2, "Mute"), (0xe9, "Volume up"), (0xea, "Volume down"), (0xb5, "Next track"), (0xb6, "Previous track"),
 ];
@@ -702,11 +701,7 @@ fn check(k: &Known, old: &Config, new: &Config) -> Result<()> {
     if !ok {
         return Err(INVALID.into());
     }
-    let clicks = |c: &Config| c.bindings.values().any(|v| v == CLICKS[0]);
-    if clicks(old) && !clicks(new) {
-        return Err("One button has to stay the left click.".into());
-    }
-    Ok(())
+    keeps_a_click(old, new)
 }
 /// Changes nothing but what is meant. Everything else stays as it is.
 fn edit(k: &Known, d: &mut [u8], old: &Config, new: &Config) -> Result<()> {
