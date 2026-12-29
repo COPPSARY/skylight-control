@@ -685,10 +685,13 @@ impl Desk {
                 look.seen, |on| Plan::Edit(Edit::Seen(on)),
             ),
             head("General"),
-            switch("Run on startup", "Opens the panel when you sign in.", self.state.autostart, |on| {
-                Plan::Run(run("set_autostart", json!({"on": on}), "", ""))
-            }),
         ];
+        // Skylight does that for its plugins.
+        if !control_core::skylight::guest() {
+            all.push(switch("Run on startup", "Opens the panel when you sign in.", self.state.autostart, |on| {
+                Plan::Run(run("set_autostart", json!({"on": on}), "", ""))
+            }));
+        }
         all.push(switch("Tell me when something connects", "With its name and battery.", self.state.greet, |on| {
             Plan::Run(run("set_greet", json!({"on": on}), "", ""))
         }));

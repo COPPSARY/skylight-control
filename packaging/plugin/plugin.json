@@ -1,0 +1,51 @@
+{
+  "name": "Skylight Control",
+  "description": "Fans, graphics, screen, battery and lights of your laptop",
+  "author": "nithkidd",
+  "command": [
+    "skylight-control.exe",
+    "--plugin"
+  ],
+  "website": "https://github.com/COPPSARY/skylight-control",
+  "settings": [
+    {
+      "group": "Panel",
+      "id": "show",
+      "type": "button",
+      "label": "Open the panel",
+      "note": "Also with M4 or Ctrl+Shift+F12"
+    },
+    {
+      "id": "black",
+      "type": "number",
+      "label": "Glass to black",
+      "note": "0% is clear glass",
+      "default": 100,
+      "min": 0,
+      "max": 100,
+      "unit": "%"
+    },
+    {
+      "id": "seen",
+      "type": "switch",
+      "label": "Visible in screenshots",
+      "note": "The glass then stays as it was when it opened",
+      "default": false
+    },
+    {
+      "group": "By itself",
+      "id": "hz",
+      "type": "switch",
+      "label": "Refresh rate by power",
+      "note": "Lowest on battery, highest when plugged in",
+      "default": false
+    },
+    {
+      "id": "greet",
+      "type": "switch",
+      "label": "Tell me when something connects",
+      "note": "With its name and battery",
+      "default": true
+    }
+  ]
+}

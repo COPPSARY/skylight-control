@@ -5,6 +5,7 @@ use crate::settings;
 use crate::state::{SILENT, TURBO};
 use serde_json::{json, Value};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::{fs, io};
 
 const NAME: &str = "skylight-control";
@@ -30,8 +31,23 @@ fn home() -> Option<PathBuf> {
     base.map(|b| b.join("Skylight")).filter(|p| p.is_dir())
 }
 
-/// Whether Skylight Control is one of the plugins. None without Skylight.
+static GUEST: AtomicBool = AtomicBool::new(false);
+
+/// Skylight started it, as the plugin that comes with it.
+pub fn join() {
+    GUEST.store(true, Ordering::Relaxed);
+}
+
+/// Whether Skylight starts, ends and updates it, so it does none of that by itself.
+pub fn guest() -> bool {
+    GUEST.load(Ordering::Relaxed)
+}
+
+/// Whether Skylight Control is one of the plugins. None without Skylight, and when it came with it.
 pub fn added() -> Option<bool> {
+    if guest() {
+        return None;
+    }
     home().map(|h| ours(&h.join("plugins").join(NAME)))
 }
 
@@ -171,7 +187,7 @@ fn change(folder: &Path, exe: &Path, on: bool) -> Result<(), String> {
     let done = if on {
         let program = way(folder, exe).ok_or("Skylight Control is in a folder whose name is too long for Skylight.")?;
         let plugin = json!({
-            "name": "Skylight Control", "command": [program, "card"], "interval": EVERY, "author": "Skylight",
+            "name": "Skylight Control", "command": [program, "card"], "interval": EVERY, "author": "nithkidd",
             "description": "Fan modes, temperatures and battery of your laptop",
             "version": env!("CARGO_PKG_VERSION"), "website": "https://github.com/COPPSARY/skylight-control",
         });
@@ -291,7 +307,7 @@ mod tests {
         assert!(ours(&folder));
         let v: Value = serde_json::from_slice(&fs::read(folder.join("plugin.json")).unwrap()).unwrap();
         assert_eq!(v["command"], json!(["../../skylight-control", "card"]));
-        assert_eq!((v["version"].as_str(), v["author"].as_str()), (Some(env!("CARGO_PKG_VERSION")), Some("Skylight")));
+        assert_eq!((v["version"].as_str(), v["author"].as_str()), (Some(env!("CARGO_PKG_VERSION")), Some("nithkidd")));
         assert!(v["website"].as_str().unwrap().starts_with("https://"), "Skylight opens no other");
         assert_eq!(fs::read(folder.join("logo.png")).unwrap(), LOGO);
         assert!(!starts(&folder, &exe), "there is no such program");

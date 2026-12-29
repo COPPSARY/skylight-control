@@ -78,7 +78,7 @@ fn state(ask: Ask) -> Result<State, String> {
     serde_json::from_value(state).map_err(|e| e.to_string())
 }
 
-fn answer(ask: Ask, text: &str) -> Value {
+pub fn answer(ask: Ask, text: &str) -> Value {
     let words: Vec<&str> = text.split_whitespace().collect();
     match Command::read(&words) {
         Some(Command::Card) => state(ask).map_or_else(|why| json!({"title": "Skylight Control", "text": why, "icon": "alert"}), |s| card(&s)),

@@ -16,6 +16,7 @@
 | `cargo run -p control-app --features preview -- --try` | The panel with made-up data. It changes nothing |
 | `cargo build --release -p control-app` | `target/release/skylight-control.exe` |
 | `node scripts/setup.mjs` | `target/setup/SkylightControlSetup.exe` |
+| `node scripts/setup.mjs --plugin` | `target/setup/control`, the folder that comes with Skylight |
 | `node scripts/linux.mjs` | The tests on Linux, in Docker |
 | `python -I tools/firmware/library.py <empty folder> crates/hardware/data` | Brings the device library up to date |
 
@@ -33,6 +34,7 @@ tells how to run them.
 | `crates/hardware/data` | The device library: which model understands what |
 | `tools/firmware` | Makes the device library from public sources |
 | `packaging/windows` | The setup, and its test on a clean Windows |
+| `packaging/plugin` | What Skylight shows about it, and its settings there |
 
 ## Publish a version
 

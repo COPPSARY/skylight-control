@@ -1,7 +1,7 @@
 //! New versions of Skylight Control itself. Only a setup signed with the project's own
 //! key is ever started, wherever it came from.
 use super::network;
-use control_core::{event, settings};
+use control_core::{event, settings, skylight};
 use minisign_verify::{PublicKey, Signature};
 use reqwest::{blocking::Response, Url};
 use serde::Serialize;
@@ -114,7 +114,8 @@ fn folder() -> PathBuf {
 pub fn check(now: bool) -> Result<Report, String> {
     let mut known = known();
     let fresh = known.as_ref().is_some_and(|(at, r)| at.elapsed() < Duration::from_secs(if r.is_ok() { 6 * 3600 } else { 900 }));
-    if now || !fresh && settings::load().hardware_updates.automatic {
+    // What comes with Skylight is updated with it, so nobody is asked.
+    if !skylight::guest() && (now || !fresh && settings::load().hardware_updates.automatic) {
         // From the last update.
         let _ = std::fs::remove_dir_all(folder());
         let found = get(FEED, 30).and_then(|r| read(r, 64 << 10)).and_then(|list| offer(&list, HERE));
@@ -130,6 +131,9 @@ pub fn check(now: bool) -> Result<Report, String> {
 
 /// The setup closes this program, replaces it and opens it again.
 pub fn install(version: String) -> Result<(), String> {
+    if skylight::guest() {
+        return Err("It updates with Skylight.".into());
+    }
     let known = known();
     let Some((_, Ok(Some(o)))) = known.as_ref().filter(|k| matches!(&k.1, Ok(Some(o)) if o.version == version)) else {
         return Err("Check for updates again.".into());

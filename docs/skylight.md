@@ -11,6 +11,18 @@ the laptop. Each works without the other.
 The card needs Skylight 0.8.6 or newer. Messages in the island need Skylight 0.8.7 and Skylight
 Control 0.2.1, or newer. With older versions they show as a pill below the island.
 
+## As a part of Skylight
+
+Newer versions of Skylight for Windows bring Skylight Control along, turned off. Switch it on under Plugins, and there is
+no second app: Skylight starts, ends and updates it, and it has no icon next to the clock. Its panel opens with **Open**
+on the card, with M4 or with Ctrl+Shift+F12.
+
+If this app runs too, the one in Skylight closes it and keeps your settings. It also turns off **Run on startup**, if
+Skylight itself opens when you sign in. Both never set the hardware at the same time. The firmware keeps the fan mode and curve you chose, also when Skylight quits.
+
+Skylight starts it with `skylight-control --plugin` and talks with it over its input and output, in lines of JSON. No
+other program can listen. The rest of this page is about the app with a Skylight that does not bring it along.
+
 ## Connect them
 
 In the settings of Skylight, under Plugins, switch Skylight Control on. That is all: when Skylight is there,

@@ -231,6 +231,7 @@ impl Updates {
         let check = |_| Plan::Run(run("check_app_update", Value::Null, "", ""));
         let again = |label: &str, note: &str| buttons(label, note, vec![button("Check now")], check).wait(waits(busy, "check_app_update"));
         all.push(match &self.app {
+            Got::Here(a) if control_core::skylight::guest() => fact(&format!("Version {}", a.version), "Updates with Skylight"),
             Got::Here(App { version, new: Some(new), .. }) => {
                 let to = new.clone();
                 let mut get = button("Update");

@@ -4,6 +4,7 @@ mod link;
 #[cfg(feature = "preview")]
 pub mod pace;
 mod surface;
+mod plugin;
 mod tray;
 
 use crate::control::{self, Plan, Task};
@@ -479,6 +480,7 @@ impl App {
             let look = self.desk.look;
             std::thread::spawn(move || {
                 control_core::settings::update(|s| (s.black, s.seen) = (Some(look.black), look.seen));
+                plugin::look();
             });
         }
     }
@@ -862,6 +864,13 @@ impl App {
                 self.show()?;
             }
             Event::News("device-arrived", id) => self.arrived = id.as_str().map(|id| (Instant::now(), id.into())),
+            // Chosen on its page in Skylight, which wrote it down.
+            Event::News("look", _) => {
+                let (before, saved) = (self.desk.look, control_core::settings::load());
+                self.desk.look = Look { black: saved.black.unwrap_or(before.black).clamp(0.0, 1.0), seen: saved.seen };
+                self.dress(before, false);
+                self.lay();
+            }
             Event::News(name, data) => {
                 self.desk.news(name, data);
                 self.count();
@@ -1099,7 +1108,12 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     let play = cfg!(feature = "preview") && args.first().is_some_and(|a| a == "--try");
     let has = |name: &str| play && args.iter().any(|a| a == name);
-    if !play && !tray::alone()? {
+    // Skylight started it, so it is no app of its own.
+    let guest = args.first().is_some_and(|a| a == plugin::OPTION);
+    if guest {
+        control_core::skylight::join();
+        tray::take_over()?;
+    } else if !play && !tray::alone()? {
         return Ok(());
     }
     let _ = unsafe { SetProcessDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2) };
@@ -1117,14 +1131,19 @@ pub fn run(args: &[String]) -> Result<()> {
     if !play {
         control_core::paths::adopt();
     }
-    let added = !play && control_core::skylight::renew();
+    let added = !play && !guest && control_core::skylight::renew();
     let saved = if play { Default::default() } else { control_core::settings::load() };
     let black = saved.black.unwrap_or(Theme::default().black).clamp(0.0, 1.0);
     let look = Look { black, seen: saved.seen || has("--seen") };
     let (send, post) = channel();
     let mail = Mail(send, window.0 as isize);
     let events = mail.clone();
-    control_core::event::listen(move |e| events.send(Post::Event(e)));
+    control_core::event::listen(move |e| {
+        if matches!(e, Event::Changed) {
+            plugin::look();
+        }
+        events.send(Post::Event(e))
+    });
     #[cfg(feature = "preview")]
     let pretend: Ask = if has("--real") { crate::shot::look } else { crate::shot::pretend };
     #[cfg(not(feature = "preview"))]
@@ -1144,15 +1163,20 @@ pub fn run(args: &[String]) -> Result<()> {
     }
     if !play {
         let _ = TASKBAR.set(unsafe { RegisterWindowMessageW(w!("TaskbarCreated")) });
-        app.tray = Some(Tray::new(window));
+        app.tray = (!guest).then(|| Tray::new(window));
         tray::shortcuts(window);
         control_hardware::start();
         link::listen(control_hardware::requests::call);
     }
+    if guest {
+        plugin::start(control_hardware::requests::call);
+    }
     if added {
         control_core::event::notice("skylight", "Switch it on under Plugins", 0);
     }
-    app.show()?;
+    if !guest {
+        app.show()?;
+    }
     if has("--greet") {
         std::thread::spawn(|| {
             std::thread::sleep(std::time::Duration::from_secs(2));

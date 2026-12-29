@@ -4,7 +4,7 @@ use control_glass::icons;
 use control_glass::paint::ink;
 use control_glass::Pixmap;
 use control_hardware::{keys, startup};
-use windows::core::{w, Result, PCSTR};
+use windows::core::{w, Error, Result, PCSTR, PCWSTR};
 use windows::Win32::Foundation::*;
 use windows::Win32::Graphics::Gdi::*;
 use windows::Win32::System::LibraryLoader::{GetProcAddress, LoadLibraryW};
@@ -185,6 +185,49 @@ fn older() -> bool {
     })
 }
 
+const MINE: PCWSTR = w!("Local\\com.nithkidd.skylight-control");
+const INPUT: PCWSTR = w!("SkylightControlInput");
+
+/// Asks the window called `class` to end its program as Windows does when the user signs out,
+/// and waits until `name` is free. Two of them would set the same hardware.
+fn succeed(name: PCWSTR, class: PCWSTR, patience: std::time::Duration) -> Result<()> {
+    use windows::Win32::System::Threading::CreateMutexW;
+    let start = std::time::Instant::now();
+    let mut asked = false;
+    loop {
+        unsafe {
+            // Kept until the program ends, if it is the only one.
+            let mine = CreateMutexW(None, false, name)?;
+            if GetLastError() != ERROR_ALREADY_EXISTS {
+                return Ok(());
+            }
+            let _ = CloseHandle(mine);
+            if start.elapsed() >= patience {
+                return Err(Error::new(E_ACCESSDENIED, "Another Skylight Control does not close."));
+            }
+            if !asked {
+                if let Ok(other) = FindWindowW(class, None) {
+                    asked = PostMessageW(Some(other), WM_ENDSESSION, WPARAM(1), LPARAM(0)).is_ok();
+                }
+            }
+        }
+        std::thread::sleep(std::time::Duration::from_millis(40));
+    }
+}
+
+/// For the one that comes with Skylight: takes the place of an app that runs on its own. If
+/// that Skylight opens when the user signs in, the app does not have to.
+pub fn take_over() -> Result<()> {
+    if older() {
+        return Err(Error::new(E_ACCESSDENIED, "Armourless, the older version, is still running."));
+    }
+    succeed(MINE, INPUT, std::time::Duration::from_secs(6))?;
+    if startup::enabled() && startup::with_skylight() {
+        let _ = startup::set(false);
+    }
+    Ok(())
+}
+
 /// True for the first one. A second start brings the first one forward and ends.
 pub fn alone() -> Result<bool> {
     use windows::Win32::System::Threading::CreateMutexW;
@@ -195,11 +238,11 @@ pub fn alone() -> Result<bool> {
     }
     unsafe {
         // Kept until the program ends.
-        let _mine = CreateMutexW(None, false, w!("Local\\com.nithkidd.skylight-control"))?;
+        let _mine = CreateMutexW(None, false, MINE)?;
         if GetLastError() != ERROR_ALREADY_EXISTS {
             return Ok(true);
         }
-        if let Ok(other) = FindWindowW(w!("SkylightControlInput"), None) {
+        if let Ok(other) = FindWindowW(INPUT, None) {
             let mut pid = 0;
             GetWindowThreadProcessId(other, Some(&mut pid));
             let _ = AllowSetForegroundWindow(pid);
@@ -212,6 +255,40 @@ pub fn alone() -> Result<bool> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    unsafe extern "system" fn ends(h: HWND, m: u32, w: WPARAM, l: LPARAM) -> LRESULT {
+        if m == WM_ENDSESSION && w.0 != 0 {
+            unsafe { PostQuitMessage(0) };
+        }
+        unsafe { DefWindowProcW(h, m, w, l) }
+    }
+
+    /// Made-up names, so the one that really runs is left alone.
+    #[test]
+    fn one_that_runs_on_its_own_makes_room() {
+        use std::time::Duration;
+        use windows::Win32::System::Threading::CreateMutexW;
+        const NAME: PCWSTR = w!("Local\\skylight-control-test-place");
+        const CLASS: PCWSTR = w!("SkylightControlTestPlace");
+        let (send, ready) = std::sync::mpsc::channel();
+        let other = std::thread::spawn(move || unsafe {
+            let held = CreateMutexW(None, false, NAME).unwrap();
+            RegisterClassW(&WNDCLASSW { lpfnWndProc: Some(ends), lpszClassName: CLASS, ..Default::default() });
+            CreateWindowExW(WS_EX_TOOLWINDOW, CLASS, None, WS_POPUP, 0, 0, 1, 1, None, None, None, None).unwrap();
+            send.send(()).unwrap();
+            let mut m = MSG::default();
+            while GetMessageW(&mut m, None, 0, 0).as_bool() {
+                DispatchMessageW(&m);
+            }
+            let _ = CloseHandle(held);
+        });
+        ready.recv().unwrap();
+        succeed(NAME, CLASS, Duration::from_secs(5)).unwrap();
+        other.join().unwrap();
+        // Now it is this one's, and nobody is there to ask.
+        assert!(succeed(NAME, CLASS, Duration::from_millis(100)).is_err());
+    }
+
     #[test]
     fn every_shortcut_can_be_read() {
         for (keys, _, _) in SHORTCUTS {
